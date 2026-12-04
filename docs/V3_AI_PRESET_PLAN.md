@@ -172,7 +172,30 @@ C++ には公式 SDK が無いため、JUCE の `juce::URL` / `WebInputStream` �
 | 一部 DAW の通信制限・サンドボックス（macOS AU など） | エラーを明示する。Standalone でも同機能を提供 |
 | オフライン・企業環境 | 機能はオプトイン、無効時は UI を隠す設定 |
 
-## 10. 将来拡張（V3.x）
+## 10. JUCE 最新版（8 系）への追従
+
+V3 では、AI 機能の実装前に JUCE を 7.0.14-security から最新の 8 系へ上げる。ネットワークや UI の新規コードを最初から 8 系の API で書くため。
+
+- **ライセンス確認（最初に行う）**
+  - JUCE 8 のオープンソース版は AGPLv3（7 系は GPLv3）。
+  - 本プロジェクトは GPLv3 なので、AGPLv3 との結合は GPLv3 第 13 条で可能な見込み。配布物の扱いは公式の条文で確認し、README の Licence 欄に追記する。
+  - 8 系では、オープンソース版でもスプラッシュ画面が不要になった。
+- **API 移行**
+  - `Font(float, int)` などの非推奨コンストラクタ → `FontOptions`（`EditorGUI.cpp`, `ComponentUtil.hpp` ほか）
+  - `getStringWidth` → `GlyphArrangement` / `TextLayout` 系
+  - 非推奨警告をすべて解消し、CI で `/WX`（警告をエラー扱い）を検討する。
+- **ビルド・CI**
+  - `build.yml` の `JUCE_VERSION`、README、CLAUDE.md の clone コマンドを 8 系の最新タグにそろえる。
+  - ローカルの `C:/Users/memen/Desktop/JUCE`（現在 8.0.12）と CI を同じバージョンにする。
+- **回帰確認**
+  - Windows の Direct2D 描画への切り替えで、スコープや波形メモリの描画が崩れないか確かめる。
+  - `SANA_8bit_Tests` 全件、pluginval（strictness 5）、auval を通す。
+  - v2.00 で保存した DAW プロジェクトが読み込めることを確かめる（プラグイン ID とステート互換）。
+- **進め方**
+  - `feature/juce8` ブランチで、JUCE の更新と非推奨 API の置換だけを行う PR にする（音の変化ゼロが条件）。
+  - AI 機能はその後に積む。
+
+## 11. 将来拡張（V3.x）
 
 - 生成履歴とお気に入り
 - 「A と B の中間」のようなモーフィング指示
