@@ -57,13 +57,12 @@ EditorGUI::EditorGUI(PluginProcessor &p)
   {
     addAndMakeVisible(midiEchoParamsComponent);
     addAndMakeVisible(filterParamsComponent);
-    addAndMakeVisible(scopeComponent);
   }
 
   setSize(960, 540 + KEY_HEIGHT);
 
   {
-    customLookAndFeel = new LookAndFeel_V4(LookAndFeel_V4::getLightColourScheme());
+    customLookAndFeel = std::make_unique<LookAndFeel_V4>(LookAndFeel_V4::getLightColourScheme());
 
     customLookAndFeel->setColour(TextButton::ColourIds::buttonColourId, Colours::black);
     customLookAndFeel->setColour(TextButton::ColourIds::buttonOnColourId, Colours::black);
@@ -90,7 +89,7 @@ EditorGUI::EditorGUI(PluginProcessor &p)
     customLookAndFeel->setColour(Label::textColourId, Colours::white);
 
     for (Component* child : AudioProcessorEditor::getChildren()) {
-      child->setLookAndFeel(customLookAndFeel);
+      child->setLookAndFeel(customLookAndFeel.get());
     }
 
   }
@@ -115,11 +114,10 @@ EditorGUI::~EditorGUI() {
     child->setLookAndFeel(nullptr);
   }
 
-  delete customLookAndFeel;
 }
 
 void EditorGUI::paint(Graphics& g) {
-  g.fillAll(BACKGROUND_COLOUR());
+  g.fillAll(sana_gui::backgroundColour());
   g.setColour(Colours::white);
   g.setFont(Font(32, Font::bold));
   std::string VersionName = "Version ";

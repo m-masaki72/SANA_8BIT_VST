@@ -2,6 +2,11 @@
 #include "../DSP/SynthParameters.h"
 #include "ComponentUtil.hpp"
 
+// .wfm（波形メモリ）ファイルの読み書き。値は 0..15 に丸め、32個を超える分は無視する
+String waveformToText(const WaveformMemoryParameters& params);
+std::int32_t parseWaveformText(const String& text, WaveformMemoryParameters& params);
+bool loadWaveformFile(const File& file, WaveformMemoryParameters& params);
+
 class BaseComponent : public Component, private juce::Timer {
  public:
   BaseComponent() { startTimerHz(5); };
@@ -56,6 +61,7 @@ class SweepParametersComponent : public BaseComponent,
   virtual void sliderValueChanged(Slider* slider) override;
   virtual void comboBoxChanged(ComboBox* comboBoxThatHasChanged) override;
   bool isEditable();
+  void updateAlpha();
 
   SweepParameters* _sweepParamsPtr;
 
@@ -79,6 +85,7 @@ class VibratoParametersComponent : public BaseComponent,
   virtual void sliderValueChanged(Slider* slider) override;
   virtual void buttonClicked(Button* button) override;
   bool isEditable();
+  void updateAlpha();
 
   VibratoParameters* _vibratoParamsPtr;
 
@@ -104,6 +111,8 @@ class VoicingParametersComponent : public BaseComponent,
   virtual void timerCallback() override;
   virtual void sliderValueChanged(Slider* slider) override;
   virtual void comboBoxChanged(ComboBox* comboBoxThatHasChanged) override;
+
+  void updateAlpha();
 
   VoicingParameters* _voicingParamsPtr;
 
@@ -146,6 +155,7 @@ class MidiEchoParametersComponent : public BaseComponent,
   virtual void sliderValueChanged(Slider* slider) override;
   virtual void buttonClicked(Button* button) override;
   bool isEditable();
+  void updateAlpha();
 
   MidiEchoParameters* _midiEchoParamsPtr;
 
@@ -190,7 +200,7 @@ class WaveformMemoryParametersComponent : public Component,
   std::unique_ptr<FileChooser> fc;
 
   WaveSampleSliders waveRangeSlider;
-  FileBrowserComponent* _fileBrowser = nullptr;
+  std::unique_ptr<FileBrowserComponent> _fileBrowser;
   TextButton saveButton;
   TextButton loadButton;
   TextButton fileBrowserButton;
@@ -214,6 +224,8 @@ class FilterParametersComponent : public BaseComponent,
   virtual void timerCallback() override;
   virtual void sliderValueChanged(Slider* slider) override;
   virtual void buttonClicked(Button* button) override;
+
+  void updateAlpha();
 
   FilterParameters* _filterParamsPtr;
 
@@ -246,12 +258,4 @@ class WavePatternsComponent : public BaseComponent,
   TextSlider _stepTimeSlider;
   TextSelector _waveTypeSelectors[4];
   PatternSliders _rangeSliders;
-
-  const StringArray OSC_WAVE_TYPES {
-  "NES_Square50%",    "NES_Square25%",   "NES_Square12.5%",
-  "NES_Triangle",     "Pure_Square50%",  "Pure_Square25%",
-  "Pure_Square12.5%", "Pure_Triangle",   "Pure_Sine",
-  "Pure_Saw",         "NES_LongNoise",   "NES_ShortNoise",
-  "Pure_Lo-bitNoise", "Waveform Memory",
-};
 };

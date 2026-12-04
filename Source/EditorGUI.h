@@ -35,7 +35,7 @@ class EditorGUI : public AudioProcessorEditor,
   MidiEchoParametersComponent midiEchoParamsComponent;
   FilterParametersComponent filterParamsComponent;
 
-  LookAndFeel* customLookAndFeel;
+  std::unique_ptr<LookAndFeel_V4> customLookAndFeel;
 
   WavePatternsComponent wavePatternsComponent;
 

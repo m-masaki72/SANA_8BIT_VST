@@ -20,15 +20,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-
-namespace {
-const Colour PANEL_COLOUR() { return Colours::cornsilk; }
-const Colour HEADER_COLOUR() { return Colours::darkorange; }
-const Colour FONT_COLOUR() { return Colours::black; }
-const Colour BACKGROUND_COLOUR() { return Colour(60,14,60); }
-const float HEADER_HEIGHT = 24.0f;
-const std::int32_t LOCAL_MARGIN = 2;
-}  // namespace
+#include "ComponentUtil.hpp"
 
 template <typename SampleType>
 class AudioBufferQueue {
@@ -137,7 +129,9 @@ class ScopeDataCollector {
         // 第二条件：前回のサンプルが閾値以下であること
         // 上記2つの条件により、前回と今回のサンプルの変化により閾値を交差するということがif文の条件となる。
         if (currentSample >= triggerLevel && prevSample < triggerLevel) {
-          numCollected = 0;
+          // トリガーを越えたサンプル自体を先頭に保持する（捨てると波形が1サンプルずれる）
+          buffer[0] = currentSample;
+          numCollected = 1;
           currentState = State::Collecting;
           break;
         }
@@ -177,7 +171,7 @@ class ScopeDataCollector {
       buffer;  // std::array<float, 512> buffer;
 
   // バッファにセットしたサンプルの数を監視するための変数
-  size_t numCollected;
+  size_t numCollected = 0;
 
   // 前回のサンプルデータの値を保持する変数
   SampleType prevSample = SampleType(100);
@@ -204,38 +198,17 @@ class ScopeComponent : public juce::Component, private juce::Timer {
     startTimerHz(framePerSecond);
   }
 
-  static void paintHeader(Graphics& g, Rectangle<int> bounds, std::string text) {
-    { // 枠の描画
-      auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
-      auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;
-      auto cornerSize = 8.0f, thickness = 2.0f;
-      g.setColour(Colours::orange);
-      g.drawRoundedRectangle(x, y, width, height, cornerSize, thickness);
-    }
-
-    { // ヘッダー描画
-      g.setFont(Font(24, Font::bold));
-      auto x = 20.f, y = 0.0f;
-      auto width = (float)g.getCurrentFont().getStringWidth(text), height = HEADER_HEIGHT;
-
-      g.setColour(BACKGROUND_COLOUR());
-      g.fillRect(x,y,width,height);
-      g.setColour(Colours::orange);
-      g.drawText(text, x, y, width, height, Justification::centred, false);
-    }
-  }
-
   // ④SCOPEパネルの状態を描画する関数。パネルの領域を塗りつぶす処理と波形をプロットする処理を実行する。
   void paint(Graphics& g) override {
-    paintHeader(g, getLocalBounds(), "Scope");
+    sana_gui::paintPanelHeader(g, getLocalBounds(), "Scope");
 
     // 波形を描画する矩形領域を特定する
     Rectangle<int> drawArea = getLocalBounds();
-    drawArea.removeFromTop(HEADER_HEIGHT);
+    drawArea.removeFromTop((int)sana_gui::HEADER_HEIGHT);
 
     { // 経線描画
       g.setColour( Colour(240,100,240));
-      auto center = drawArea.getHeight() / 2 + HEADER_HEIGHT;
+      auto center = drawArea.getHeight() / 2 + sana_gui::HEADER_HEIGHT;
       g.drawLine(0, center, drawArea.getWidth(), center, 1.0f);
     }
 
@@ -272,8 +245,8 @@ class ScopeComponent : public juce::Component, private juce::Timer {
     auto gain = h * scaler;
 
     auto clipY = [&h](float y) {
-      y = std::fmax(HEADER_HEIGHT, y);
-      y = std::fmin(h + HEADER_HEIGHT, y);
+      y = std::fmax(sana_gui::HEADER_HEIGHT, y);
+      y = std::fmin(h + sana_gui::HEADER_HEIGHT, y);
       return y;
     };
 

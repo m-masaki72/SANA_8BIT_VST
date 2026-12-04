@@ -23,87 +23,59 @@ static File getPreFileDirectory(File* file) {
   }
 }
 
-static std::vector<std::string> split(std::string str, char del) {
-  auto first = 0;
-  auto last = str.find_first_of(del);
-
-  std::vector<std::string> result;
-
-  while (first < str.size()) {
-    std::string subStr(str, first, last - first);
-
-    result.push_back(subStr);
-
-    first = last + 1;
-    last = str.find_first_of(del, first);
-
-    if (last == std::string::npos) {
-      last = str.size();
-    }
-  }
-  return result;
+static void paintHeader(Graphics& g, Rectangle<int> bounds, std::string text) {
+  sana_gui::paintPanelHeader(g, bounds, text);
 }
 
-static void paintHeader(Graphics& g, Rectangle<int> bounds, std::string text) {
-  { // 枠の描画
-    auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
-    auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;
-    auto cornerSize = 8.0f, thickness = 2.0f;
-    g.setColour(Colours::orange);
-    g.drawRoundedRectangle(x, y, width, height, cornerSize, thickness);
+String waveformToText(const WaveformMemoryParameters& params) {
+  String text;
+  for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
+    text << params.WaveSamplesArray[i]->get() << " ";
   }
+  return text;
+}
 
-  { // ヘッダー描画
-    g.setFont(Font(24, Font::bold));
-    auto x = 20.f, y = 0.0f;
-    auto width = (float)g.getCurrentFont().getStringWidth(text), height = HEADER_HEIGHT;
-
-    g.setColour(BACKGROUND_COLOUR());
-    g.fillRect(x,y,width,height);
-    g.setColour(Colours::orange);
-    g.drawText(text, x, y, width, height, Justification::centred, false);
+std::int32_t parseWaveformText(const String& text, WaveformMemoryParameters& params) {
+  auto tokens = StringArray::fromTokens(text, " \t\r\n,", "");
+  tokens.removeEmptyStrings();
+  const auto count = std::min(tokens.size(), (int)WAVESAMPLE_LENGTH);
+  for (auto i = 0; i < count; ++i) {
+    sana_gui::setParameter(params.WaveSamplesArray[i], jlimit(0, 15, tokens[i].getIntValue()));
   }
+  return count;
+}
+
+bool loadWaveformFile(const File& file, WaveformMemoryParameters& params) {
+  if (!file.existsAsFile() || !file.hasFileExtension("wfm")) {
+    return false;
+  }
+  return parseWaveformText(file.loadFileAsString(), params) > 0;
 }
 
 static void saveWaveFile(WaveformMemoryParameters* _waveformMemoryParamsPtr, std::unique_ptr<FileChooser>& fc) {
-  auto chooser = new FileChooser("Save File As", preFilePath, "*.wfm");
-  fc.reset(chooser);
+  fc = std::make_unique<FileChooser>("Save File As", preFilePath, "*.wfm");
   fc->launchAsync(FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles,
     [_waveformMemoryParamsPtr] (const FileChooser& chooser) {
       const auto result = chooser.getResult();
-      if (result.getFullPathName() == "") {
+      if (result == File()) {
         return;
       }
-      File newFile(result);
-      newFile.create();
-      newFile.replaceWithText("");
-      for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-        newFile.appendText(
-            std::to_string(*_waveformMemoryParamsPtr->WaveSamplesArray[i]));
-        newFile.appendText(" ");
-      }
-      preFilePath = chooser.getResult();
+      result.replaceWithText(waveformToText(*_waveformMemoryParamsPtr));
+      preFilePath = result;
     }
   );
 }
 
 static void loadWaveFile(WaveformMemoryParameters* _waveformMemoryParamsPtr, std::unique_ptr<FileChooser>& fc) {
-  auto chooser = new FileChooser ("Load File From", preFilePath, "*.wfm");
-  fc.reset(chooser);
+  fc = std::make_unique<FileChooser>("Load File From", preFilePath, "*.wfm");
   fc->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
     [_waveformMemoryParamsPtr] (const FileChooser& chooser) {
       const auto result = chooser.getResult();
-      if (result.getFullPathName() == "") {
+      if (result == File()) {
         return;
       }
-      File waveformFile(result);
-      std::string data = waveformFile.loadFileAsString().toStdString();
-      auto count = 0;
-      for (const auto subStr : split(data, ' ')) {
-      *_waveformMemoryParamsPtr->WaveSamplesArray[count] = atoi(subStr.c_str());
-      ++count;
-      }
-      preFilePath = chooser.getResult();
+      loadWaveformFile(result, *_waveformMemoryParamsPtr);
+      preFilePath = result;
     }
   );
 }
@@ -168,25 +140,25 @@ void ChipOscillatorComponent::timerCallback() {
 
 void ChipOscillatorComponent::sliderValueChanged(Slider* slider) {
   if (slider == &volumeLevelSlider.slider) {
-    *_oscParamsPtr->VolumeLevel = (float)volumeLevelSlider.getValue();
+    sana_gui::setParameter(_oscParamsPtr->VolumeLevel, (float)volumeLevelSlider.getValue(), volumeLevelSlider.isDragging());
   } else if (slider == &attackSlider.slider) {
-    *_oscParamsPtr->Attack = (float)attackSlider.getValue();
+    sana_gui::setParameter(_oscParamsPtr->Attack, (float)attackSlider.getValue(), attackSlider.isDragging());
   } else if (slider == &decaySlider.slider) {
-    *_oscParamsPtr->Decay = (float)decaySlider.getValue();
+    sana_gui::setParameter(_oscParamsPtr->Decay, (float)decaySlider.getValue(), decaySlider.isDragging());
   } else if (slider == &sustainSlider.slider) {
-    *_oscParamsPtr->Sustain = (float)sustainSlider.getValue();
+    sana_gui::setParameter(_oscParamsPtr->Sustain, (float)sustainSlider.getValue(), sustainSlider.isDragging());
   } else if (slider == &releaseSlider.slider) {
-    *_oscParamsPtr->Release = (float)releaseSlider.getValue();
+    sana_gui::setParameter(_oscParamsPtr->Release, (float)releaseSlider.getValue(), releaseSlider.isDragging());
   } else if (slider == &colorDurationSlider.slider) {
-    *_oscParamsPtr->ColorDuration = (float)colorDurationSlider.getValue();
+    sana_gui::setParameter(_oscParamsPtr->ColorDuration, (float)colorDurationSlider.getValue(), colorDurationSlider.isDragging());
   }
 }
 
 void ChipOscillatorComponent::comboBoxChanged(ComboBox* comboBoxThatHasChanged) {
   if (comboBoxThatHasChanged == &waveTypeSelector.selector) {
-    *_oscParamsPtr->OscWaveType = waveTypeSelector.getSelectedItemIndex();
+    sana_gui::setParameter(_oscParamsPtr->OscWaveType, waveTypeSelector.getSelectedItemIndex());
   } else if (comboBoxThatHasChanged == &colorTypeSelector.selector) {
-    *_oscParamsPtr->ColorType = colorTypeSelector.getSelectedItemIndex();
+    sana_gui::setParameter(_oscParamsPtr->ColorType, colorTypeSelector.getSelectedItemIndex());
   }
 }
 
@@ -211,30 +183,32 @@ void SweepParametersComponent::resized() {
   Rectangle<int> bounds = getLocalBounds();  // コンポーネント基準の値
   bounds.removeFromTop(HEADER_HEIGHT);
 
-  {
-    float alpha = isEditable() ? 1.0f : 0.4f;
-    timeSlider.setAlpha(alpha);
-  }
+  updateAlpha();
   sweepSwitchSelector.setBounds(bounds.removeFromTop(compHeight * 0.6f));
   timeSlider.setBounds(bounds.removeFromTop(compHeight));
+}
+
+void SweepParametersComponent::updateAlpha() {
+  timeSlider.setAlpha(isEditable() ? 1.0f : 0.4f);
 }
 
 void SweepParametersComponent::timerCallback() {
   sweepSwitchSelector.setSelectedItemIndex(
       _sweepParamsPtr->SweepSwitch->getIndex());
   timeSlider.setValue(_sweepParamsPtr->SweepTime->get());
+  updateAlpha();
 }
 
 void SweepParametersComponent::sliderValueChanged(Slider* slider) {
   if (slider == &timeSlider.slider) {
-    *_sweepParamsPtr->SweepTime = (float)timeSlider.getValue();
+    sana_gui::setParameter(_sweepParamsPtr->SweepTime, (float)timeSlider.getValue(), timeSlider.isDragging());
   }
 }
 
 void SweepParametersComponent::comboBoxChanged(
     ComboBox* comboBoxThatHasChanged) {
   if (comboBoxThatHasChanged == &sweepSwitchSelector.selector) {
-    *_sweepParamsPtr->SweepSwitch = sweepSwitchSelector.getSelectedItemIndex();
+    sana_gui::setParameter(_sweepParamsPtr->SweepSwitch, sweepSwitchSelector.getSelectedItemIndex());
   }
   resized();
 }
@@ -274,12 +248,7 @@ void VibratoParametersComponent::resized() {
   Rectangle<int> bounds = getLocalBounds();  // コンポーネント基準の値
   bounds.removeFromTop(HEADER_HEIGHT);
 
-  {
-    float alpha = isEditable() ? 1.0f : 0.4f;
-    amountSlider.setAlpha(alpha);
-    speedSlider.setAlpha(alpha);
-    attackDeleyTimeSlider.setAlpha(alpha);
-  }
+  updateAlpha();
   {
     auto b = bounds.removeFromTop(compHeight);
     enableSwitch.setBounds(b.removeFromLeft(b.getWidth() * 0.3f));
@@ -288,13 +257,17 @@ void VibratoParametersComponent::resized() {
   amountSlider.setBounds(bounds.removeFromTop(compHeight));
   speedSlider.setBounds(bounds.removeFromTop(compHeight));
   attackDeleyTimeSlider.setBounds(bounds.removeFromTop(compHeight));
+}
+
+void VibratoParametersComponent::updateAlpha() {
+  const float alpha = isEditable() ? 1.0f : 0.4f;
+  amountSlider.setAlpha(alpha);
+  speedSlider.setAlpha(alpha);
+  attackDeleyTimeSlider.setAlpha(alpha);
 
   //切り替えスイッチ処理
-  if (_vibratoParamsPtr->VibratoAttackDeleySwitch->get() == true) {
-    attackDeleyTimeSlider.label.setText("Attack", dontSendNotification);
-  } else {
-    attackDeleyTimeSlider.label.setText("Deley", dontSendNotification);
-  }
+  const auto labelText = _vibratoParamsPtr->VibratoAttackDeleySwitch->get() ? "Attack" : "Deley";
+  attackDeleyTimeSlider.label.setText(labelText, dontSendNotification);
 }
 
 void VibratoParametersComponent::timerCallback() {
@@ -304,25 +277,24 @@ void VibratoParametersComponent::timerCallback() {
   amountSlider.setValue(_vibratoParamsPtr->VibratoAmount->get());
   speedSlider.setValue(_vibratoParamsPtr->VibratoSpeed->get());
   attackDeleyTimeSlider.setValue(_vibratoParamsPtr->VibratoAttackTime->get());
+  updateAlpha();
 }
 
 void VibratoParametersComponent::sliderValueChanged(Slider* slider) {
   if (slider == &amountSlider.slider) {
-    *_vibratoParamsPtr->VibratoAmount = (float)amountSlider.getValue();
+    sana_gui::setParameter(_vibratoParamsPtr->VibratoAmount, (float)amountSlider.getValue(), amountSlider.isDragging());
   } else if (slider == &speedSlider.slider) {
-    *_vibratoParamsPtr->VibratoSpeed = (float)speedSlider.getValue();
+    sana_gui::setParameter(_vibratoParamsPtr->VibratoSpeed, (float)speedSlider.getValue(), speedSlider.isDragging());
   } else if (slider == &attackDeleyTimeSlider.slider) {
-    *_vibratoParamsPtr->VibratoAttackTime =
-        (float)attackDeleyTimeSlider.getValue();
+    sana_gui::setParameter(_vibratoParamsPtr->VibratoAttackTime, (float)attackDeleyTimeSlider.getValue(), attackDeleyTimeSlider.isDragging());
   }
 }
 
 void VibratoParametersComponent::buttonClicked(Button* button) {
   if (button == &enableSwitch.button) {
-    *_vibratoParamsPtr->VibratoEnable = enableSwitch.getToggleState();
+    sana_gui::setParameter(_vibratoParamsPtr->VibratoEnable, enableSwitch.getToggleState());
   } else if (button == &attackDeleySwitch.button) {
-    *_vibratoParamsPtr->VibratoAttackDeleySwitch =
-        attackDeleySwitch.getToggleState();
+    sana_gui::setParameter(_vibratoParamsPtr->VibratoAttackDeleySwitch, attackDeleySwitch.getToggleState());
   }
   resized();
 }
@@ -354,39 +326,34 @@ void VoicingParametersComponent::resized() {
   Rectangle<int> bounds = getLocalBounds();  // コンポーネント基準の値
   bounds.removeFromTop(HEADER_HEIGHT);
 
-  {
-    auto alpha = 0.0f;
-    if (_voicingParamsPtr->VoicingSwitch->getCurrentChoiceName() ==
-            "PORTAMENTO" ||
-        _voicingParamsPtr->VoicingSwitch->getCurrentChoiceName() ==
-            "ARPEGGIO") {
-      alpha = 1.0f;
-    } else {
-      alpha = 0.4f;
-    }
-    stepTimeSlider.setAlpha(alpha);
-  }
+  updateAlpha();
   voicingTypeSelector.setBounds(bounds.removeFromTop(compHeight));
   stepTimeSlider.setBounds(bounds.removeFromTop(compHeight));
+}
+
+void VoicingParametersComponent::updateAlpha() {
+  // StepTime はポルタメント（VOICING_SWITCH の index 2）でのみ有効
+  const bool isPortamento = _voicingParamsPtr->VoicingSwitch->getIndex() == 2;
+  stepTimeSlider.setAlpha(isPortamento ? 1.0f : 0.4f);
 }
 
 void VoicingParametersComponent::timerCallback() {
   voicingTypeSelector.setSelectedItemIndex(
       _voicingParamsPtr->VoicingSwitch->getIndex());
   stepTimeSlider.setValue(_voicingParamsPtr->StepTime->get());
+  updateAlpha();
 }
 
 void VoicingParametersComponent::sliderValueChanged(Slider* slider) {
   if (slider == &stepTimeSlider.slider) {
-    *_voicingParamsPtr->StepTime = (float)stepTimeSlider.getValue();
+    sana_gui::setParameter(_voicingParamsPtr->StepTime, (float)stepTimeSlider.getValue(), stepTimeSlider.isDragging());
   }
 }
 
 void VoicingParametersComponent::comboBoxChanged(
     ComboBox* comboBoxThatHasChanged) {
   if (comboBoxThatHasChanged == &voicingTypeSelector.selector) {
-    *_voicingParamsPtr->VoicingSwitch =
-        voicingTypeSelector.getSelectedItemIndex();
+    sana_gui::setParameter(_voicingParamsPtr->VoicingSwitch, voicingTypeSelector.getSelectedItemIndex());
   }
   resized();
 }
@@ -424,11 +391,9 @@ void OptionsParametersComponent::timerCallback() {
 
 void OptionsParametersComponent::sliderValueChanged(Slider* slider) {
   if (slider == &pitchStandardSlider.slider) {
-    *_optionsParamsPtr->PitchStandard =
-        (std::int32_t)pitchStandardSlider.getValue();
+    sana_gui::setParameter(_optionsParamsPtr->PitchStandard, (std::int32_t)pitchStandardSlider.getValue(), pitchStandardSlider.isDragging());
   } else if (slider == &pitchBendRangeSlider.slider) {
-    *_optionsParamsPtr->PitchBendRange =
-        (std::int32_t)pitchBendRangeSlider.getValue();
+    sana_gui::setParameter(_optionsParamsPtr->PitchBendRange, (std::int32_t)pitchBendRangeSlider.getValue(), pitchBendRangeSlider.isDragging());
   }
 }
 
@@ -458,12 +423,7 @@ void MidiEchoParametersComponent::resized() {
   Rectangle<int> bounds = getLocalBounds();  // コンポーネント基準の値
   bounds.removeFromTop(HEADER_HEIGHT);
 
-  {
-    float alpha = isEditable() ? 1.0f : 0.4f;
-    durationSlider.setAlpha(alpha);
-    repeatSlider.setAlpha(alpha);
-    volumeOffsetSlider.setAlpha(alpha);
-  }
+  updateAlpha();
 
   enableButton.setBounds(bounds.removeFromTop(compHeight));
   durationSlider.setBounds(bounds.removeFromTop(compHeight));
@@ -471,26 +431,34 @@ void MidiEchoParametersComponent::resized() {
   volumeOffsetSlider.setBounds(bounds.removeFromTop(compHeight));
 }
 
+void MidiEchoParametersComponent::updateAlpha() {
+  const float alpha = isEditable() ? 1.0f : 0.4f;
+  durationSlider.setAlpha(alpha);
+  repeatSlider.setAlpha(alpha);
+  volumeOffsetSlider.setAlpha(alpha);
+}
+
 void MidiEchoParametersComponent::timerCallback() {
   enableButton.setToggleState(_midiEchoParamsPtr->IsEchoEnable->get());
   durationSlider.setValue(_midiEchoParamsPtr->EchoDuration->get());
   repeatSlider.setValue(_midiEchoParamsPtr->EchoRepeat->get());
   volumeOffsetSlider.setValue(_midiEchoParamsPtr->VolumeOffset->get());
+  updateAlpha();
 }
 
 void MidiEchoParametersComponent::sliderValueChanged(Slider* slider) {
   if (slider == &durationSlider.slider) {
-    *_midiEchoParamsPtr->EchoDuration = (float)durationSlider.getValue();
+    sana_gui::setParameter(_midiEchoParamsPtr->EchoDuration, (float)durationSlider.getValue(), durationSlider.isDragging());
   } else if (slider == &repeatSlider.slider) {
-    *_midiEchoParamsPtr->EchoRepeat = (std::int32_t)repeatSlider.getValue();
+    sana_gui::setParameter(_midiEchoParamsPtr->EchoRepeat, (std::int32_t)repeatSlider.getValue(), repeatSlider.isDragging());
   } else if (slider == &volumeOffsetSlider.slider) {
-    *_midiEchoParamsPtr->VolumeOffset = (float)volumeOffsetSlider.getValue();
+    sana_gui::setParameter(_midiEchoParamsPtr->VolumeOffset, (float)volumeOffsetSlider.getValue(), volumeOffsetSlider.isDragging());
   }
 }
 
 void MidiEchoParametersComponent::buttonClicked(Button* button) {
   if (button == &enableButton.button) {
-    *_midiEchoParamsPtr->IsEchoEnable = enableButton.getToggleState();
+    sana_gui::setParameter(_midiEchoParamsPtr->IsEchoEnable, enableButton.getToggleState());
   }
   resized();
 }
@@ -512,9 +480,9 @@ WaveformMemoryParametersComponent::WaveformMemoryParametersComponent(
     FileBrowserComponent::FileChooserFlags::filenameBoxIsReadOnly + 
     FileBrowserComponent::FileChooserFlags::doNotClearFileNameOnRootChange;
 
-  _fileBrowser = new FileBrowserComponent(fileMode , preFilePath.getParentDirectory(), nullptr, nullptr);
+  _fileBrowser = std::make_unique<FileBrowserComponent>(fileMode, preFilePath.getParentDirectory(), nullptr, nullptr);
   _fileBrowser->addListener(this);
-  addAndMakeVisible(_fileBrowser);
+  addAndMakeVisible(*_fileBrowser);
 
   saveButton.setButtonText("Save to File");
   saveButton.addListener(this);
@@ -533,7 +501,7 @@ WaveformMemoryParametersComponent::WaveformMemoryParametersComponent(
 }
 
 WaveformMemoryParametersComponent::~WaveformMemoryParametersComponent() {
-  delete _fileBrowser;
+  _fileBrowser->removeListener(this);
 }
 
 void WaveformMemoryParametersComponent::paint(Graphics& g) {
@@ -576,37 +544,26 @@ void WaveformMemoryParametersComponent::buttonClicked(Button* button) {
 
 bool WaveformMemoryParametersComponent::isInterestedInFileDrag(
     const StringArray& files) {
-  return true;
+  for (const auto& path : files) {
+    if (File(path).hasFileExtension("wfm")) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void WaveformMemoryParametersComponent::filesDropped(const StringArray& files,
                                                      int x, int y) {
-  std::string filePath = files.begin()->toStdString();
-
-  if (filePath.find(".wfm")) {
-    File waveformFile(filePath);
-    std::string data = waveformFile.loadFileAsString().toStdString();
-    std::int32_t count = 0;
-    for (const auto subStr : split(data, ' ')) {
-      *_waveformMemoryParamsPtr->WaveSamplesArray[count] = atoi(subStr.c_str());
-      ++count;
+  for (const auto& path : files) {
+    if (loadWaveformFile(File(path), *_waveformMemoryParamsPtr)) {
+      return;
     }
   }
 }
 
 void WaveformMemoryParametersComponent::fileClicked(const File& file, const MouseEvent& event) {
-  std::string filePath = file.getFullPathName().toStdString();
-  
-  if (filePath.substr(filePath.length() - 4) == ".wfm") {
-    File waveformFile(filePath);
-    std::string data = waveformFile.loadFileAsString().toStdString();
-    std::int32_t count = 0;
-    for (const auto subStr : split(data, ' ')) {
-      *_waveformMemoryParamsPtr->WaveSamplesArray[count] = atoi(subStr.c_str());
-      ++count;
-    }
-  }
-}	
+  loadWaveformFile(file, *_waveformMemoryParamsPtr);
+}
 
 void WaveformMemoryParametersComponent::browserRootChanged(const File &file) {
   preFilePath = file.getFullPathName();
@@ -638,14 +595,7 @@ void FilterParametersComponent::resized() {
   Rectangle<int> bounds = getLocalBounds();  // コンポーネント基準の値
   bounds.removeFromTop(HEADER_HEIGHT);
 
-  {
-    float alpha = _filterParamsPtr->HicutEnable->get() ? 1.0f : 0.4f;
-    hicutFreqSlider.setAlpha(alpha);
-  }
-  {
-    float alpha = _filterParamsPtr->LowcutEnable->get() ? 1.0f : 0.4f;
-    lowcutFreqSlider.setAlpha(alpha);
-  }
+  updateAlpha();
 
   hiCutSwitch.setBounds(bounds.removeFromTop(compHeight));
   hicutFreqSlider.setBounds(bounds.removeFromTop(compHeight));
@@ -653,24 +603,32 @@ void FilterParametersComponent::resized() {
   lowcutFreqSlider.setBounds(bounds.removeFromTop(compHeight));
 }
 
+void FilterParametersComponent::updateAlpha() {
+  hicutFreqSlider.setAlpha(_filterParamsPtr->HicutEnable->get() ? 1.0f : 0.4f);
+  lowcutFreqSlider.setAlpha(_filterParamsPtr->LowcutEnable->get() ? 1.0f : 0.4f);
+}
+
 void FilterParametersComponent::timerCallback() {
+  hiCutSwitch.setToggleState(_filterParamsPtr->HicutEnable->get());
+  lowCutSwitch.setToggleState(_filterParamsPtr->LowcutEnable->get());
   hicutFreqSlider.setValue(_filterParamsPtr->HicutFreq->get());
   lowcutFreqSlider.setValue(_filterParamsPtr->LowcutFreq->get());
+  updateAlpha();
 }
 
 void FilterParametersComponent::sliderValueChanged(Slider* slider) {
   if (slider == &hicutFreqSlider.slider) {
-    *_filterParamsPtr->HicutFreq = (float)hicutFreqSlider.getValue();
+    sana_gui::setParameter(_filterParamsPtr->HicutFreq, (float)hicutFreqSlider.getValue(), hicutFreqSlider.isDragging());
   } else if (slider == &lowcutFreqSlider.slider) {
-    *_filterParamsPtr->LowcutFreq = (float)lowcutFreqSlider.getValue();
+    sana_gui::setParameter(_filterParamsPtr->LowcutFreq, (float)lowcutFreqSlider.getValue(), lowcutFreqSlider.isDragging());
   }
 }
 
 void FilterParametersComponent::buttonClicked(Button* button) {
   if (button == &hiCutSwitch.button) {
-    *_filterParamsPtr->HicutEnable = hiCutSwitch.getToggleState();
+    sana_gui::setParameter(_filterParamsPtr->HicutEnable, hiCutSwitch.getToggleState());
   } else if (button == &lowCutSwitch.button) {
-    *_filterParamsPtr->LowcutEnable = lowCutSwitch.getToggleState();
+    sana_gui::setParameter(_filterParamsPtr->LowcutEnable, lowCutSwitch.getToggleState());
   }
   resized();
 }
@@ -727,6 +685,7 @@ void WavePatternsComponent::resized() {
 void WavePatternsComponent::timerCallback() {
   _enableSwitch.setToggleState(_wavePatternParameters->PatternEnabled->get());
   _loopSwitch.setToggleState(_wavePatternParameters->LoopEnabled->get());
+  _stepTimeSlider.setValue(_wavePatternParameters->StepTime->get());
 
   for (auto i = 0; i < WAVEPATTERN_TYPES; ++i) {
     _waveTypeSelectors[i].setSelectedItemIndex(_wavePatternParameters->WaveTypes[i]->getIndex());
@@ -736,7 +695,7 @@ void WavePatternsComponent::timerCallback() {
 void WavePatternsComponent::comboBoxChanged(ComboBox* comboBoxThatHasChanged) {
   for (auto i = 0; i < WAVEPATTERN_TYPES; ++i) {
     if (comboBoxThatHasChanged == &_waveTypeSelectors[i].selector) {
-      *_wavePatternParameters->WaveTypes[i] = _waveTypeSelectors[i].getSelectedItemIndex();
+      sana_gui::setParameter(_wavePatternParameters->WaveTypes[i], _waveTypeSelectors[i].getSelectedItemIndex());
     }
   }
 
@@ -745,15 +704,15 @@ void WavePatternsComponent::comboBoxChanged(ComboBox* comboBoxThatHasChanged) {
 
 void WavePatternsComponent::buttonClicked(Button* button) {
   if (button == &_enableSwitch.button) {
-    *_wavePatternParameters->PatternEnabled = _enableSwitch.getToggleState();
+    sana_gui::setParameter(_wavePatternParameters->PatternEnabled, _enableSwitch.getToggleState());
   } else if (button == &_loopSwitch.button) {
-    *_wavePatternParameters->LoopEnabled = _loopSwitch.getToggleState();
+    sana_gui::setParameter(_wavePatternParameters->LoopEnabled, _loopSwitch.getToggleState());
   }
   resized();
 }
 
 void WavePatternsComponent::sliderValueChanged(Slider* slider) {
   if (slider == &_stepTimeSlider.slider) {
-    *_wavePatternParameters->StepTime = (float)_stepTimeSlider.getValue();
+    sana_gui::setParameter(_wavePatternParameters->StepTime, (float)_stepTimeSlider.getValue(), _stepTimeSlider.isDragging());
   }
 }

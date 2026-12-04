@@ -1,41 +1,46 @@
 #pragma once
 #include "JuceHeader.h"
+#include "../DSP/SynthParameters.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
-struct Trail {
-  Trail(const MouseInputSource& ms) : source(ms) {}
+// 各パネル共通の見た目（パラメータパネルとスコープで共有する）
+namespace sana_gui {
+inline Colour backgroundColour() { return Colour(60, 14, 60); }
+constexpr float HEADER_HEIGHT = 24.0f;
 
-  void pushPoint(Point<float> newPoint, ModifierKeys newMods,
-                  float pressure) {
-    currentPosition = newPoint;
-    modifierKeys = newMods;
-
-    if (lastPoint.getDistanceFrom(newPoint) > 5.0f) {
-      if (lastPoint != Point<float>()) {
-        Path newSegment;
-        newSegment.startNewSubPath(lastPoint);
-        newSegment.lineTo(newPoint);
-
-        auto diameter =
-            20.0f * (pressure > 0 && pressure < 1.0f ? pressure : 1.0f);
-
-        PathStrokeType(diameter, PathStrokeType::curved,
-                        PathStrokeType::rounded)
-            .createStrokedPath(newSegment, newSegment);
-        path.addPath(newSegment);
-      }
-
-      lastPoint = newPoint;
-    }
+inline void paintPanelHeader(Graphics& g, Rectangle<int> bounds, const String& text) {
+  {  // 枠の描画
+    auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
+    auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;
+    g.setColour(Colours::orange);
+    g.drawRoundedRectangle(x, y, width, height, 8.0f, 2.0f);
   }
+  {  // ヘッダー描画
+    g.setFont(Font(24, Font::bold));
+    auto x = 20.f, y = 0.0f;
+    auto width = (float)g.getCurrentFont().getStringWidth(text), height = HEADER_HEIGHT;
+    g.setColour(backgroundColour());
+    g.fillRect(x, y, width, height);
+    g.setColour(Colours::orange);
+    g.drawText(text, x, y, width, height, Justification::centred, false);
+  }
+}
 
-  MouseInputSource source;
-  Path path;
-  Colour colour{Colours::rebeccapurple.withAlpha(0.6f)};
-  Point<float> lastPoint, currentPosition;
-  ModifierKeys modifierKeys;
-
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Trail)
-};
+// GUI からパラメータを書き込む。ホストのオートメーション記録のため beginChangeGesture/endChangeGesture で挟む。
+// スライダーのドラッグ中は onDragStart/onDragEnd 側でジェスチャーを張っているので二重に挟まない
+template <typename Param, typename Value>
+void setParameter(Param* param, Value value, bool alreadyInGesture = false) {
+  if (!alreadyInGesture) {
+    param->beginChangeGesture();
+  }
+  *param = value;
+  if (!alreadyInGesture) {
+    param->endChangeGesture();
+  }
+}
+}  // namespace sana_gui
 
 class TextSlider : public Component {
   public:
@@ -47,7 +52,7 @@ class TextSlider : public Component {
 
   TextSlider(std::string labelName, std::string unit, float value, float start,
              float end, Slider::Listener *listener, float degree = 0.1f,
-             float pivot = NULL)
+             float pivot = 0.0f)
       : slider(Slider::SliderStyle::LinearHorizontal,
                Slider::TextEntryBoxPosition::TextBoxLeft) {
     slider.setRange(start, end, degree);
@@ -55,7 +60,7 @@ class TextSlider : public Component {
     slider.setTextValueSuffix(std::string(" ") + unit);
     slider.addListener(listener);
 
-    if (pivot != NULL) {
+    if (pivot > 0.0f) {
       slider.setSkewFactorFromMidPoint(pivot);
     }
 
@@ -69,13 +74,31 @@ class TextSlider : public Component {
 
   TextSlider(std::string labelName, std::string unit,
              AudioParameterFloat *param, Slider::Listener *listener,
-             float degree = 0.1f, float pivot = NULL)
+             float degree = 0.1f, float pivot = 0.0f)
       : TextSlider(labelName, unit, param->get(), param->range.start,
-                   param->range.end, listener, degree, pivot){};
+                   param->range.end, listener, degree, pivot) {
+    attachGesture(param);
+  };
   TextSlider(std::string labelName, std::string unit, AudioParameterInt *param,
              Slider::Listener *listener)
       : TextSlider(labelName, unit, param->get(), param->getRange().getStart(),
-                   param->getRange().getEnd(), listener, 1.0f){};
+                   param->getRange().getEnd(), listener, 1.0f) {
+    attachGesture(param);
+  };
+
+  // ドラッグ（IncDec ボタン操作を含む）の間はホストにジェスチャー中であることを伝える
+  void attachGesture(AudioProcessorParameter *param) {
+    slider.onDragStart = [this, param] {
+      _dragging = true;
+      param->beginChangeGesture();
+    };
+    slider.onDragEnd = [this, param] {
+      param->endChangeGesture();
+      _dragging = false;
+    };
+  }
+
+  bool isDragging() const { return _dragging; }
 
   virtual void setAlpha(float alpha) {
     slider.setAlpha(alpha);
@@ -92,7 +115,7 @@ class TextSlider : public Component {
     slider.setValue(val, dontSendNotification);
   };
 
-  virtual float getValue() { return slider.getValue(); };
+  virtual float getValue() { return (float)slider.getValue(); };
 
   virtual void addListener(Slider::Listener *listener) {
     slider.addListener(listener);
@@ -100,6 +123,7 @@ class TextSlider : public Component {
 
  private:
   TextSlider();
+  bool _dragging = false;
 };
 
 class TextSliderIncDec : public TextSlider {
@@ -152,7 +176,7 @@ class TextSelector : public Component {
     selector.addListener(listener);
   };
 
-  virtual float getSelectedItemIndex() {
+  virtual int getSelectedItemIndex() {
     return selector.getSelectedItemIndex();
   };
 
@@ -236,253 +260,148 @@ class PageButton : public Component {
   PageButton();
 };
 
-class WaveSampleSliders : public Component, private juce::Timer {
+// 縦棒をマウスでなぞって値を入力するステップ入力UIの共通実装。
+// 値の書き込みはマウス操作時のみ行い、paint() は描画だけに専念する。
+class StepSliders : public Component, private juce::Timer {
  public:
-  WaveSampleSliders(WaveformMemoryParameters* waveformMemoryParams)
-      : _waveformMemoryParamsPtr(waveformMemoryParams), 
-        _sampleSliders{} {
-    for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-      _sampleSliders[i].setRange(0, 15, 1.0);
-      _sampleSliders[i].setValue(7, dontSendNotification);
-    }
+  StepSliders(std::int32_t numSteps, std::int32_t numLevels, std::int32_t gridColumns,
+              std::int32_t gridRows)
+      : _numSteps(numSteps),
+        _numLevels(numLevels),
+        _gridColumns(gridColumns),
+        _gridRows(gridRows),
+        _values((size_t)numSteps, 0) {
     startTimerHz(10);
   }
+
   virtual void paint(Graphics& g) override {
-    // update slider Params
-    for (auto* trail : _trails) {
-      auto compWidth = getWidth();
-      auto compHeight = getHeight();
+    const auto width = (float)getWidth();
+    const auto height = (float)getHeight();
 
-      std::int32_t index = (std::int32_t)(trail->currentPosition.x *
-                                          (float)WAVESAMPLE_LENGTH / compWidth);
-      index = std::min(index, 31);
-      index = std::max(index, 0);
-      float point = trail->currentPosition.y;
-      std::int32_t value = 15 - (std::int32_t)(point * 16.0 / compHeight);
-      _sampleSliders[index].setValue(value, dontSendNotification);
-      updateValue(index);
+    // Draw Scale Line
+    g.setColour(Colours::white);
+    for (auto i = 0; i <= _gridRows; ++i) {
+      const float p_y = height / (float)_gridRows * i;
+      g.drawLine(Line<float>(0.0f, p_y, width, p_y), 1.0f);
     }
-    // repaint Sliders
-    {
-      Rectangle<int> bounds = getLocalBounds();
-      float columnSize = (float)WAVESAMPLE_LENGTH;
-      float rowSize = (float)16;
-      float compWidth = getWidth();
-
-      // Draw Scale Line
-      for (auto i = 0; i <= 4; ++i) {
-        float p_y = getHeight() * 0.25f * i;
-        Line<float> line(0.0f, p_y, (float)getWidth(), p_y);
-        g.setColour(Colours::white);
-        g.drawLine(line, 1.0f);
-      }
-      for (auto i = 0; i <= 8; ++i) {
-        float p_x = getWidth() * 0.125f * i;
-        Line<float> line(p_x, 0.0f, p_x, (float)getHeight());
-        g.setColour(Colours::white);
-        g.drawLine(line, 1.0f);
-      }
-
-      // Draw Slider
-      for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-        auto barHeight = getHeight() * (_sampleSliders[i].getValue() + 1.0f) / rowSize;
-        auto barWidth = compWidth / (float)WAVESAMPLE_LENGTH;
-        Rectangle<float> area2 = Rectangle<float>(
-          i * barWidth, getHeight() - barHeight,
-          barWidth, barHeight);
-        float saturateRate = (i + WAVESAMPLE_LENGTH / 2.f) / (WAVESAMPLE_LENGTH + WAVESAMPLE_LENGTH / 2.f);
-        g.setColour(Colours::lime.withSaturation(saturateRate));
-        g.fillRect(area2.reduced(0.5f));
-      }
+    for (auto i = 0; i <= _gridColumns; ++i) {
+      const float p_x = width / (float)_gridColumns * i;
+      g.drawLine(Line<float>(p_x, 0.0f, p_x, height), 1.0f);
     }
-  };
 
-  void updateValue() {
-    for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-      *_waveformMemoryParamsPtr->WaveSamplesArray[i] = (std::int32_t)_sampleSliders[i].getValue();
+    // Draw Slider
+    const auto barWidth = width / (float)_numSteps;
+    for (auto i = 0; i < _numSteps; ++i) {
+      const auto barHeight = height * (_values[(size_t)i] + 1.0f) / (float)_numLevels;
+      Rectangle<float> area(i * barWidth, height - barHeight, barWidth, barHeight);
+      const float saturateRate = (i + _numSteps / 2.f) / (_numSteps + _numSteps / 2.f);
+      g.setColour(Colours::lime.withSaturation(saturateRate));
+      g.fillRect(area.reduced(0.5f));
     }
-  };
+  }
 
-  void updateValue(std::int32_t index) {
-    *_waveformMemoryParamsPtr->WaveSamplesArray[index] = (std::int32_t)_sampleSliders[index].getValue();
-  };
+  // 座標から (ステップ, 値) を求める。テストからも使えるよう public
+  static std::pair<std::int32_t, std::int32_t> positionToStep(Point<float> pos, float width,
+                                                              float height, std::int32_t numSteps,
+                                                              std::int32_t numLevels) {
+    if (width <= 0.0f || height <= 0.0f) {
+      return {0, 0};
+    }
+    auto index = (std::int32_t)std::floor(pos.x * (float)numSteps / width);
+    index = jlimit(0, numSteps - 1, index);
+    auto value = (numLevels - 1) - (std::int32_t)std::floor(pos.y * (float)numLevels / height);
+    value = jlimit(0, numLevels - 1, value);
+    return {index, value};
+  }
+
+ protected:
+  virtual std::int32_t readParam(std::int32_t index) = 0;
+  virtual void writeParam(std::int32_t index, std::int32_t value) = 0;
 
  private:
   virtual void timerCallback() override {
-    for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-      _sampleSliders[i].setValue(_waveformMemoryParamsPtr->WaveSamplesArray[i]->get(), dontSendNotification);
+    bool changed = false;
+    for (auto i = 0; i < _numSteps; ++i) {
+      const auto v = readParam(i);
+      if (_values[(size_t)i] != v) {
+        _values[(size_t)i] = v;
+        changed = true;
+      }
     }
-    repaint();
-  };
+    if (changed) {
+      repaint();
+    }
+  }
 
-  virtual void mouseDrag(const MouseEvent& e) override {
-    auto* t = getTrail(e.source);
-    if (t == nullptr) {
-      t = new Trail(e.source);
-      t->path.startNewSubPath(e.position);
-      _trails.add(t);
-    } else {
-      t->pushPoint(e.position, e.mods, e.pressure);
+  void applyPosition(Point<float> pos) {
+    const auto step = positionToStep(pos, (float)getWidth(), (float)getHeight(), _numSteps, _numLevels);
+    if (_values[(size_t)step.first] != step.second) {
+      _values[(size_t)step.first] = step.second;
+      writeParam(step.first, step.second);
+      repaint();
     }
-    repaint();
-  };
+  }
+
+  // ドラッグが速いと途中のステップを飛ばすので、前回位置との間を補間して書き込む
+  void applyStroke(Point<float> from, Point<float> to) {
+    const auto stepWidth = getWidth() / (float)_numSteps;
+    const auto distance = std::abs(to.x - from.x);
+    const auto count = std::max(1, (int)std::ceil(distance / std::max(1.0f, stepWidth * 0.5f)));
+    for (auto i = 1; i <= count; ++i) {
+      applyPosition(from + (to - from) * ((float)i / (float)count));
+    }
+  }
 
   virtual void mouseDown(const MouseEvent& e) override {
-    auto* t = getTrail(e.source);
-    if (t == nullptr) {
-      t = new Trail(e.source);
-      t->path.startNewSubPath(e.position);
-      _trails.add(t);
-    }
-    t->pushPoint(e.position, e.mods, e.pressure);
-    repaint();
-  };
+    _lastPosition = e.position;
+    applyPosition(e.position);
+  }
 
-  virtual void mouseUp(const MouseEvent& e) override {
-    auto* t = getTrail(e.source);
-    if (t != nullptr) {
-      _trails.removeObject(t);
-    }
-    repaint();
-  };
-  Trail* getTrail(const MouseInputSource& source) {
-    for (auto* trail : _trails) {
-      if (trail->source == source) return trail;
-    }
+  virtual void mouseDrag(const MouseEvent& e) override {
+    applyStroke(_lastPosition, e.position);
+    _lastPosition = e.position;
+  }
 
-    return nullptr;
-  };
-
-  Slider _sampleSliders[32];
-  WaveformMemoryParameters* _waveformMemoryParamsPtr;
-  OwnedArray<Trail> _trails;
+  const std::int32_t _numSteps;
+  const std::int32_t _numLevels;
+  const std::int32_t _gridColumns;
+  const std::int32_t _gridRows;
+  std::vector<std::int32_t> _values;
+  Point<float> _lastPosition;
 };
 
-class PatternSliders : public Component, private juce::Timer {
+class WaveSampleSliders : public StepSliders {
  public:
-  PatternSliders(WavePatternParameters* wavePatternParameters) 
-    : _wavePatternParameters(wavePatternParameters),
-      _sampleSliders{} {
-    for (auto i = 0; i < sampleNum; ++i) {
-      _sampleSliders[i].setRange(0, 3, 1.0);
-      _sampleSliders[i].setValue(2, dontSendNotification);
-    }
-    startTimerHz(10);
+  WaveSampleSliders(WaveformMemoryParameters* waveformMemoryParams)
+      : StepSliders(WAVESAMPLE_LENGTH, 16, 8, 4),
+        _waveformMemoryParamsPtr(waveformMemoryParams) {}
+
+ protected:
+  virtual std::int32_t readParam(std::int32_t index) override {
+    return _waveformMemoryParamsPtr->WaveSamplesArray[index]->get();
   }
-  virtual void paint(Graphics& g) override {
-    // update slider Params
-    for (auto* trail : _trails) {
-      auto compWidth = getWidth();
-      auto compHeight = getHeight();
-
-      std::int32_t index = (std::int32_t)(trail->currentPosition.x *
-                                          (float)sampleNum / compWidth);
-      index = std::min(index, sampleNum - 1);
-      index = std::max(index, 0);
-      float point = trail->currentPosition.y;
-      std::int32_t value = (valueMax - 1) - (std::int32_t)(point * valueMax / compHeight);
-      _sampleSliders[index].setValue(value, dontSendNotification);
-      updateValue(index);
-    }
-    // repaint Sliders
-    {
-      Rectangle<int> bounds = getLocalBounds();
-      float columnSize = (float)sampleNum;
-      float rowSize = valueMax;
-      float compWidth = getWidth();
-
-      // Draw Scale Line
-      for (auto i = 0; i <= valueMax; ++i) {
-        float p_y = getHeight() / float(valueMax) * i;
-        Line<float> line(0.0f, p_y, (float)getWidth(), p_y);
-        g.setColour(Colours::white);
-        g.drawLine(line, 1.0f);
-      }
-      for (auto i = 0; i <= sampleNum; ++i) {
-        float p_x = getWidth() / float(sampleNum) * i;
-        Line<float> line(p_x, 0.0f, p_x, (float)getHeight());
-        g.setColour(Colours::white);
-        g.drawLine(line, 1.0f);
-      }
-
-      // Draw Slider
-      for (auto i = 0; i < sampleNum; ++i) {
-        auto barHeight = getHeight() * (_sampleSliders[i].getValue() + 1.0f) / rowSize;
-        auto barWidth = compWidth / (float)sampleNum;
-        Rectangle<float> area2 = Rectangle<float>(
-          i * barWidth, getHeight() - barHeight,
-          barWidth, barHeight);
-        float saturateRate = (i + sampleNum / 2.f) / (sampleNum + sampleNum / 2.f);
-        g.setColour(Colours::lime.withSaturation(saturateRate));
-        g.fillRect(area2.reduced(0.5f));
-      }
-    }
-  };
-
-
-  void updateValue() {
-    for (auto i = 0; i < sampleNum; ++i) {
-      *_wavePatternParameters->WavePatternArray[i] = (std::int32_t)_sampleSliders[i].getValue();
-    }
-  };
-
-  void updateValue(std::int32_t index) {
-     *_wavePatternParameters->WavePatternArray[index] = (std::int32_t)_sampleSliders[index].getValue();
-  };
+  virtual void writeParam(std::int32_t index, std::int32_t value) override {
+    sana_gui::setParameter(_waveformMemoryParamsPtr->WaveSamplesArray[index], value);
+  }
 
  private:
-  virtual void timerCallback() override {
-    for (auto i = 0; i < sampleNum; ++i) {
-      _sampleSliders[i].setValue(_wavePatternParameters->WavePatternArray[i]->get(), dontSendNotification);
-    }
-    repaint();
-  };
+  WaveformMemoryParameters* _waveformMemoryParamsPtr;
+};
 
-  virtual void mouseDrag(const MouseEvent& e) override {
-    auto* t = getTrail(e.source);
-    if (t == nullptr) {
-      t = new Trail(e.source);
-      t->path.startNewSubPath(e.position);
-      _trails.add(t);
-    } else {
-      t->pushPoint(e.position, e.mods, e.pressure);
-    }
-    repaint();
-  };
+class PatternSliders : public StepSliders {
+ public:
+  PatternSliders(WavePatternParameters* wavePatternParameters)
+      : StepSliders(WAVEPATTERN_LENGTH, WAVEPATTERN_TYPES, WAVEPATTERN_LENGTH, WAVEPATTERN_TYPES),
+        _wavePatternParameters(wavePatternParameters) {}
 
-  virtual void mouseDown(const MouseEvent& e) override {
-    auto* t = getTrail(e.source);
-    if (t == nullptr) {
-      t = new Trail(e.source);
-      t->path.startNewSubPath(e.position);
-      _trails.add(t);
-    }
-    t->pushPoint(e.position, e.mods, e.pressure);
-    repaint();
-  };
+ protected:
+  virtual std::int32_t readParam(std::int32_t index) override {
+    return _wavePatternParameters->WavePatternArray[index]->get();
+  }
+  virtual void writeParam(std::int32_t index, std::int32_t value) override {
+    sana_gui::setParameter(_wavePatternParameters->WavePatternArray[index], value);
+  }
 
-  virtual void mouseUp(const MouseEvent& e) override {
-    auto* t = getTrail(e.source);
-    if (t != nullptr) {
-      _trails.removeObject(t);
-    }
-    repaint();
-  };
-
-  Trail* getTrail(const MouseInputSource& source) {
-    for (auto* trail : _trails) {
-      if (trail->source == source) return trail;
-    }
-
-    return nullptr;
-  };
-
+ private:
   WavePatternParameters* _wavePatternParameters;
-
-  const int valueMax = 4;
-  const int sampleNum = 16;
-  Slider _sampleSliders[16];
-  
-  OwnedArray<Trail> _trails;
-
 };
