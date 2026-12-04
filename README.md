@@ -7,29 +7,37 @@ This is Simple VSTi Synthesizer for chiptune.
 ![screenshot](./ScreenShot/SANA_Screen_Shot.jpg)
 
 ## Description
-This is VSTi project made by JUCE 5.3.1 Library.
-"SANA 8BIT VST" is name of the Synthesizer.
-It has a Oscillator, pitch sweep function, vibrato function and Wave scope.
-Oscillator can switch several waveforms and has ADSR function. And you can write own waveform on the WAVEFORM MEMORY component.
+"SANA 8BIT VST" is a chiptune synthesizer plugin built with the [JUCE](https://juce.com/) framework.
+It has an oscillator (NES-style square/triangle/noise, pure and quantized waveforms), ADSR envelope, pitch sweep, vibrato, echo, a 16-step wave pattern sequencer and a wave scope.
+You can also draw your own waveform on the WAVEFORM MEMORY component (32 samples).
 
-This is a windows 32bit/64bit Application. It builded as DLL format. And you can install your DAW easily.
+Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
+
+> Note: VST2 (`.dll` / `.vst`) and 32-bit builds were provided up to v2.00 and are no longer built.
 
 ## Demo
 [![IMAGE ALT TEXT HERE](http://img.youtube.com/vi/sYuJSuVvris/0.jpg)](http://www.youtube.com/watch?v=sYuJSuVvris)
 
 ## How to Use
-Japanese use Manual is here.  
-[http://ch.nicovideo.jp/acnochip/blomaga/ar1667053](http://ch.nicovideo.jp/acnochip/blomaga/ar1667053)
+The Japanese manual previously hosted on niconico channel blomaga is no longer available.
+See the [project page](https://morilab-garage.com/projects/sana-8bit-vst/) and the [blog article](https://mementomori7272.hatenablog.com/entry/sana_8bit_vst) instead.
 
 ## Install
-Import SANA_8BIT_VST.dll files to your DAW's Plugin folder.
-If you want to uninstall, delete its dll files.
+Download the zip for your OS from [Releases](https://github.com/m-masaki72/SANA_8BIT_VST/releases).
+
+- **Windows**: copy `SANA_8bit_VST.vst3` to `C:\Program Files\Common Files\VST3\`.
+- **macOS**:
+  - copy `SANA_8bit_VST.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and `SANA_8bit_VST.component` to `~/Library/Audio/Plug-Ins/Components/`.
+  - The binaries are not notarized. If macOS blocks them, run once:
+    `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/SANA_8bit_VST.vst3 ~/Library/Audio/Plug-Ins/Components/SANA_8bit_VST.component`
+
+`WAVE_FORM_SAMPLES/` contains sample waveform memory presets.
+To uninstall, delete the copied files.
 
 ## Environment
-Windows 32bit/64bit
-MacOS VST/AU
+Windows 10/11 64bit, macOS 11+ (Apple Silicon / Intel universal binary).
 
-I tested following DAW.
+Tested DAWs (older versions):
 * Studio One 2, 3, 4
 * REAPER 5.94
 * Cubase8.5, 9.5
@@ -39,17 +47,32 @@ I tested following DAW.
 * Ableton Live 9
 * Waveform 8
 
+## Build Instructions
+Requirements: CMake 3.22+, Visual Studio 2022 (Windows) or Xcode (macOS), Git.
 
-## Build Instructions on Windows
-1. Download Juce (http://www.juce.com/)
-2. Download the VST SDK (http://www.steinberg.net/en/company/developers.html)
-3. Run "The Projucer" executable included in Juce.
-4. Open juce project file "xxx.jucer"
-   1. Make any changes to the configure and build options.
-   1. Save juce project if modified
-5. Hit "Save Project and Open in Visual Studio". I use Visual Studio 2017.
-6. Select the build: "Release - x64" and set platform to x64(64bit). Otherwise, "Release - Win32" and set platform to x86(32bit).
-7. Build and deploy to plugin folder.
+```bash
+git clone --depth 1 --branch 7.0.14-security https://github.com/juce-framework/JUCE.git JUCE
+cmake -B build -A x64                                  # Windows (latest Visual Studio); macOS: cmake -B build -G Xcode
+cmake --build build --config Release
+```
+
+Outputs are placed in `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
+To use a JUCE checkout in another location, pass `-DJUCE_DIR=<path>`.
+
+### Tests
+Unit tests are built as the `SANA_8bit_Tests` console app (JUCE `UnitTest`):
+
+```bash
+cmake --build build --config Release --target SANA_8bit_Tests
+```
+
+Then run the produced executable.
+
+### CI / Release
+GitHub Actions (`.github/workflows/build.yml`) is manual-dispatch only. It builds on Windows and macOS, runs the unit tests and [pluginval](https://github.com/Tracktion/pluginval) / `auval`, and uploads packaged zips.
+`./release.sh v2.1.0` dispatches the workflow with a tag and creates a draft GitHub Release.
+
+The legacy Projucer project (`SANA_8BIT_VST.jucer`) is kept for reference.
 
 ## Licence
 [GPL3.0](./LICENSE)
@@ -64,8 +87,7 @@ I tested following DAW.
 ## Technologies Used
 * C++ for the language
 * JUCE for the framework/library
-* Steinberg VST SDK
-* Visual Studio for the IDE
+* CMake for the build system
 
 ## 紹介ページ
 

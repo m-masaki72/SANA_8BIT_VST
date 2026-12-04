@@ -1,27 +1,13 @@
 #!/bin/sh
-set -u
-
-# variables
-current=$(dirname $0)
-macBuildPath=$current/Builds/MacOSX/build
-macPreBuildPath=$current/PreBuilds/MacOSX
-plugName=SANA_8bit_VST
-
-# copy mac build binaries
-if [ -e macBuildPath ]; then
-    cp -rf $macBuildPath/Release/$plugName.component $macPreBuildPath/AU/
-    cp -rf $macBuildPath/Release/$plugName.vst $macPreBuildPath/VST/
+# GitHub Actions でビルド・検証し、ドラフトリリースを作成する（ローカルビルドは不要）
+# usage: ./release.sh v2.1.0 [ref]
+set -eu
+if [ $# -lt 1 ]; then
+    echo "usage: $0 <tag e.g. v2.1.0> [git ref, default: current branch]" >&2
+    exit 1
 fi
-
-# copy windows build binaries
-if [ -e $current/Builds/VisualStudio2017/build ]; then
-    echo "now developing"
-fi
-
-# remove zip file
-if [ -e $current/$plugName.zip ]; then
-    rm -rf $current/$plugName.zip
-fi
-
-# make zip file
-zip -r $current/$plugName.zip $current/PreBuilds/
+tag=$1
+ref=${2:-$(git rev-parse --abbrev-ref HEAD)}
+gh workflow run build.yml --ref "$ref" -f release_tag="$tag"
+echo "dispatched: build.yml ref=$ref tag=$tag (draft release will appear after CI succeeds)"
+echo "watch: gh run watch \$(gh run list --workflow=build.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
