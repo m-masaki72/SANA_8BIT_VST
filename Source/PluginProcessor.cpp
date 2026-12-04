@@ -217,6 +217,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
 }
 
 void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiMessages) {
+  // IIRフィルタやエンベロープの減衰末尾で出るデノーマルを FTZ/DAZ で潰す（CPU負荷急増とpluginval失敗の防止）
+  ScopedNoDenormals noDenormals;
   const auto numSamples = buffer.getNumSamples();
   const auto upNumSamples = numSamples * UP_SAMPLING_FACTOR;
 

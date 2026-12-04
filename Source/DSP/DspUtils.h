@@ -134,7 +134,6 @@ void CMyFilter::Notch(float freq, float bw, float samplerate) {
 
 void CMyFilter::LowShelf(float freq, float q, float gain, float samplerate) {
   float omega = 2.0f * 3.14159265f * freq / samplerate;
-  float alpha = sin(omega) / (2.0f * q);
   float A = pow(10.0f, (gain / 40.0f));
   float beta = sqrt(A) / q;
 
@@ -149,7 +148,6 @@ void CMyFilter::LowShelf(float freq, float q, float gain, float samplerate) {
 
 void CMyFilter::HighShelf(float freq, float q, float gain, float samplerate) {
   float omega = 2.0f * 3.14159265f * freq / samplerate;
-  float alpha = sin(omega) / (2.0f * q);
   float A = pow(10.0f, (gain / 40.0f));
   float beta = sqrt(A) / q;
 

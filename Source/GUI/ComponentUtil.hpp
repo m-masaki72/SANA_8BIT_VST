@@ -24,7 +24,7 @@ inline void paintPanelHeader(Graphics& g, Rectangle<int> bounds, const String& t
     g.setColour(backgroundColour());
     g.fillRect(x, y, width, height);
     g.setColour(Colours::orange);
-    g.drawText(text, x, y, width, height, Justification::centred, false);
+    g.drawText(text, Rectangle<float>(x, y, width, height), Justification::centred, false);
   }
 }
 

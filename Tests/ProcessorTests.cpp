@@ -79,6 +79,19 @@ class ProcessorTests : public UnitTest {
       expectLessThan(peak(out, f.seconds(0.15), out.getNumSamples()), 1e-4f);
     }
 
+    beginTest("Decaying tails never output subnormal floats (pluginval regression)");
+    {
+      Fixture f;
+      setParam(f.processor, "HICUT_ENABLE", 1.0f);
+      setParam(f.processor, "LOWCUT_ENABLE", 1.0f);
+      const auto out = f.render(f.seconds(2.0), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69)});
+      int subnormals = 0;
+      for (int ch = 0; ch < out.getNumChannels(); ++ch)
+        for (int i = 0; i < out.getNumSamples(); ++i)
+          if (std::fpclassify(out.getSample(ch, i)) == FP_SUBNORMAL) ++subnormals;
+      expectEquals(subnormals, 0);
+    }
+
     beginTest("Wave pattern does not overwrite OSC_WAVE_TYPE");
     {
       Fixture f;
