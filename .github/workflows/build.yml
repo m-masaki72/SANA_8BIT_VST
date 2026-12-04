@@ -1,5 +1,6 @@
 name: Build Test
 
+# Actions分数の節約のため手動実行のみ（release_tag を指定するとドラフトリリースも作成する）
 on:
   workflow_dispatch:
     inputs:
@@ -13,57 +14,174 @@ on:
         required: false
         default: true
         type: boolean
+      validate:
+        description: 'Run unit tests and pluginval / auval'
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: 'Create a draft GitHub Release with this tag (e.g. v2.1.0). Empty = no release'
+        required: false
+        default: ''
+        type: string
+
+env:
+  # JUCE 7.0.9 は macOS 15 SDK でビルド不可（CGWindowListCreateImage 廃止）のため 7系の最新に固定
+  JUCE_VERSION: 7.0.14-security
+  PLUGIN_TARGET: SANA_8bit_VST
+  TEST_TARGET: SANA_8bit_Tests
+  PLUGINVAL_STRICTNESS: 5
 
 jobs:
   build-windows:
     if: ${{ inputs.build_windows }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
 
     - name: Clone JUCE
-      run: git clone --depth 1 --branch 7.0.9 https://github.com/juce-framework/JUCE.git JUCE
+      run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
 
     - name: Configure CMake
       run: cmake -B build -G "Visual Studio 17 2022" -A x64
 
     - name: Build
-      run: cmake --build build --config Release
+      run: cmake --build build --config Release --parallel
+
+    - name: Run unit tests
+      if: ${{ inputs.validate }}
+      run: |
+        exe=$(find build -path "*Release*" -name "${TEST_TARGET}.exe" | head -n 1)
+        if [ -z "$exe" ]; then echo "::warning::test executable not found, skipped"; exit 0; fi
+        "$exe"
+
+    - name: Validate VST3 with pluginval
+      if: ${{ inputs.validate }}
+      run: |
+        vst3=$(find build -path "*Release/VST3*" -maxdepth 5 -name "*.vst3" -type d | head -n 1)
+        curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+        unzip -q -o pluginval.zip -d pluginval
+        ./pluginval/pluginval.exe --strictness-level "$PLUGINVAL_STRICTNESS" --skip-gui-tests \
+          --validate-in-process --timeout-ms 300000 --validate "$vst3"
+
+    - name: Package
+      run: |
+        art=build/${PLUGIN_TARGET}_artefacts/Release
+        mkdir -p dist/VST3 dist/Standalone
+        cp -r "$art"/VST3/*.vst3 dist/VST3/
+        cp "$art"/Standalone/*.exe dist/Standalone/
+        cp -r PreBuilds/WAVE_FORM_SAMPLES dist/
+        cp LICENSE README.md dist/
 
     - name: Upload Windows artifacts
       uses: actions/upload-artifact@v4
       with:
         name: SANA_8bit_VST-Windows-x64
-        path: |
-          build/SANA_8bit_VST_artefacts/Release/VST3/*.vst3
-          build/SANA_8bit_VST_artefacts/Release/Standalone/*.exe
+        path: dist/
 
   build-macos:
     if: ${{ inputs.build_macos }}
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
 
     - name: Clone JUCE
-      run: git clone --depth 1 --branch 7.0.9 https://github.com/juce-framework/JUCE.git JUCE
+      run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
 
     - name: Configure CMake (Universal Binary)
       run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
     - name: Build
-      run: cmake --build build --config Release
+      run: cmake --build build --config Release --parallel -- -quiet
+
+    - name: Ad-hoc codesign
+      run: |
+        art=build/${PLUGIN_TARGET}_artefacts/Release
+        for b in "$art"/VST3/*.vst3 "$art"/AU/*.component "$art"/Standalone/*.app; do
+          codesign --force --deep --sign - "$b"
+        done
+
+    - name: Run unit tests
+      if: ${{ inputs.validate }}
+      run: |
+        exe=$(find build -path "*Release*" -name "${TEST_TARGET}" -type f -perm -u+x | head -n 1)
+        if [ -z "$exe" ]; then echo "::warning::test executable not found, skipped"; exit 0; fi
+        "$exe"
+
+    - name: Validate VST3 with pluginval
+      if: ${{ inputs.validate }}
+      run: |
+        vst3=$(ls -d build/${PLUGIN_TARGET}_artefacts/Release/VST3/*.vst3 | head -n 1)
+        curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+        unzip -q -o pluginval.zip -d pluginval
+        ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level "$PLUGINVAL_STRICTNESS" \
+          --skip-gui-tests --validate-in-process --timeout-ms 300000 --validate "$vst3"
+
+    - name: Validate AU with auval
+      if: ${{ inputs.validate }}
+      run: |
+        manu=$(grep -oE 'PLUGIN_MANUFACTURER_CODE +[A-Za-z0-9]{4}' CMakeLists.txt | awk '{print $2}')
+        code=$(grep -oE 'PLUGIN_CODE +[A-Za-z0-9]{4}' CMakeLists.txt | awk '{print $2}')
+        mkdir -p ~/Library/Audio/Plug-Ins/Components
+        cp -R build/${PLUGIN_TARGET}_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
+        killall -9 AudioComponentRegistrar 2>/dev/null || true
+        auval -strict -v aumu "$code" "$manu"
+
+    - name: Package
+      run: |
+        art=build/${PLUGIN_TARGET}_artefacts/Release
+        mkdir -p dist/VST3 dist/AU dist/Standalone
+        cp -R "$art"/VST3/*.vst3 dist/VST3/
+        cp -R "$art"/AU/*.component dist/AU/
+        cp -R "$art"/Standalone/*.app dist/Standalone/
+        cp -R PreBuilds/WAVE_FORM_SAMPLES dist/
+        cp LICENSE README.md dist/
+
+    # .app/.component の実行属性・シンボリックリンクを保つため zip で固めてからアップロード
+    - name: Zip macOS bundles
+      run: cd dist && ditto -c -k --sequesterRsrc --keepParent . ../SANA_8bit_VST-macOS-Universal.zip
 
     - name: Upload macOS artifacts
       uses: actions/upload-artifact@v4
       with:
         name: SANA_8bit_VST-macOS-Universal
-        path: |
-          build/SANA_8bit_VST_artefacts/Release/VST3/*.vst3
-          build/SANA_8bit_VST_artefacts/Release/AU/*.component
-          build/SANA_8bit_VST_artefacts/Release/Standalone/*.app
+        path: SANA_8bit_VST-macOS-Universal.zip
+
+  release:
+    if: ${{ inputs.release_tag != '' && !cancelled() && !failure() }}
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: artifacts
+
+    - name: Create draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.release_tag }}
+      run: |
+        files=()
+        if [ -d artifacts/SANA_8bit_VST-Windows-x64 ]; then
+          (cd artifacts/SANA_8bit_VST-Windows-x64 && zip -qr ../../SANA_8bit_VST-Windows-x64.zip .)
+          files+=(SANA_8bit_VST-Windows-x64.zip)
+        fi
+        if [ -f artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip ]; then
+          files+=(artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip)
+        fi
+        gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+          --target "$GITHUB_SHA" --draft --generate-notes --title "$TAG"
