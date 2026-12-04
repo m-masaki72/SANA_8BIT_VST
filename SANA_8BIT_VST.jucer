@@ -36,8 +36,6 @@
               file="Source/DSP/SynthParameters.h"/>
         <FILE id="En0YXn" name="SimpleVoice.cpp" compile="1" resource="0" file="Source/DSP/SimpleVoice.cpp"/>
         <FILE id="wW4Ofk" name="SimpleVoice.h" compile="0" resource="0" file="Source/DSP/SimpleVoice.h"/>
-        <FILE id="tvbvmW" name="Timer.cpp" compile="1" resource="0" file="Source/DSP/Timer.cpp"/>
-        <FILE id="uOXjSO" name="Timer.h" compile="0" resource="0" file="Source/DSP/Timer.h"/>
         <FILE id="ndmaLx" name="Waveforms.cpp" compile="1" resource="0" file="Source/DSP/Waveforms.cpp"/>
         <FILE id="Wm9LNQ" name="Waveforms.h" compile="0" resource="0" file="Source/DSP/Waveforms.h"/>
       </GROUP>

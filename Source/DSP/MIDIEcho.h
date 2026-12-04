@@ -1,40 +1,62 @@
+#pragma once
+
+#include <algorithm>
 #include <vector>
 
+// NOTE: オーディオスレッドで使うため、バッファ確保は「サイズが増える時」だけに限定する。
+// maxSec/maxCount を渡した場合は setSampleRate()（prepareToPlay 時）に上限分を確保し、
+// updateParam()（オーディオスレッド）では一切確保しない。範囲外の値は上限に丸める。
 class EchoBuffer {
  public:
-  EchoBuffer(int freq, float sec, int count) {
-    sampleRate = freq;
-    echoTime = sec;
-    echoCount = count;
+  EchoBuffer(int freq, float sec, int count, float maxSec = 0.0f, int maxCount = 0)
+      : sampleRate(freq), echoCount(count), echoTime(sec), maxEchoTime(maxSec), maxEchoCount(maxCount) {
+    reserveMax();
     init();
   };
 
-  ~EchoBuffer(){};
+  void setSampleRate(int freq) {
+    if (sampleRate != freq) {
+      sampleRate = freq;
+      reserveMax();
+      init();
+    }
+  }
+
+  // 1系列あたりの確保済みサンプル数（テスト用）
+  int getCapacity() const { return buf.empty() ? 0 : (int)buf[0].size(); }
+  int getBufferSize() const { return bufSize; }
+  int getEchoCount() const { return echoCount; }
 
   void init() {
     index = 0;
-    bufSize = (int)(sampleRate * echoTime);
-
-    if (bufSize <= 0) {
-      bufSize = 0;
+    bufSize = std::max(0, (int)(sampleRate * echoTime));
+    echoCount = std::max(0, echoCount);
+    if (isPreallocated()) {
+      bufSize = std::min(bufSize, capacityFor(maxEchoTime));
+      echoCount = std::min(echoCount, maxEchoCount);
     }
 
-    buf.resize(echoCount);
-
-    for (int i = 0; i < echoCount; ++i) {
-      buf[i].resize(bufSize);
+    if ((int)buf.size() < echoCount) {
+      buf.resize(echoCount);
     }
-
     for (int i = 0; i < echoCount; ++i) {
-      for (int j = 0; j < bufSize; ++j) {
-        buf[i][j] = 0.0f;
+      if ((int)buf[i].size() < bufSize) {
+        buf[i].resize(bufSize);
       }
+    }
+    clear();
+  }
+
+  void clear() {
+    index = 0;
+    for (int i = 0; i < echoCount; ++i) {
+      std::fill(buf[i].begin(), buf[i].begin() + bufSize, 0.0f);
     }
   }
 
   void addSample(float val, float amp) {
-    if (index >= bufSize) {
-      init();
+    if (index >= bufSize || echoCount <= 0) {
+      return;
     }
     for (int i = echoCount - 1; i > 0; --i) {
       buf[i][index] = buf[i - 1][index] * amp;
@@ -42,17 +64,10 @@ class EchoBuffer {
     buf[0][index] = val * amp;
   };
 
-  float getSample(int repeatCount) {
-    if (repeatCount >= echoCount) {
-      init();
+  float getSample(int repeatCount) const {
+    if (repeatCount < 0 || repeatCount >= echoCount || index >= bufSize) {
       return 0.0f;
     }
-
-    if (index >= bufSize) {
-      init();
-      return 0.0f;
-    }
-
     return buf[repeatCount][index];
   };
 
@@ -72,11 +87,31 @@ class EchoBuffer {
   }
 
  private:
-  std::vector<std::vector<float>> buf;
-  int sampleRate;
-  int echoCount;
-  float echoTime;
+  bool isPreallocated() const { return maxEchoTime > 0.0f && maxEchoCount > 0; }
+  int capacityFor(float sec) const { return std::max(0, (int)(sampleRate * sec)); }
 
-  int bufSize;
-  int index;
+  void reserveMax() {
+    if (!isPreallocated()) {
+      return;
+    }
+    const auto capacity = capacityFor(maxEchoTime);
+    if ((int)buf.size() < maxEchoCount) {
+      buf.resize(maxEchoCount);
+    }
+    for (auto& b : buf) {
+      if ((int)b.size() < capacity) {
+        b.resize(capacity);
+      }
+    }
+  }
+
+  std::vector<std::vector<float>> buf;
+  int sampleRate = 44100;
+  int echoCount = 0;
+  float echoTime = 0.0f;
+  float maxEchoTime = 0.0f;
+  int maxEchoCount = 0;
+
+  int bufSize = 0;
+  int index = 0;
 };

@@ -1,3 +1,5 @@
+#pragma once
+
 #include <math.h>
 #include <JuceHeader.h>
 
@@ -31,6 +33,18 @@ class CMyFilter {
   inline void Peaking(float freq, float bw, float gain,
                       float samplerate = 44100.0f);
   inline void AllPass(float freq, float q, float samplerate = 44100.0f);
+
+ private:
+  // RBJ Cookbook 形式 (b: 分子, a: 分母) の係数を Process() の形式に正規化して設定する。
+  // Process() は out = a0*in + a1*in1 + a2*in2 + b1*out1 + b2*out2（a: 分子, b: 符号反転済み分母）
+  inline void setRbj(float nb0, float nb1, float nb2, float da0, float da1, float da2) {
+    a0 = nb0 / da0;
+    a1 = nb1 / da0;
+    a2 = nb2 / da0;
+    b0 = 1.0f;
+    b1 = -da1 / da0;
+    b2 = -da2 / da0;
+  }
 };
 
 CMyFilter::CMyFilter() {
@@ -83,36 +97,39 @@ void CMyFilter::HighPass(float freq, float q, float samplerate) {
   float omega = 2.0f * 3.14159265f * freq / samplerate;
   float alpha = sin(omega) / (2.0f * q);
 
-  a0 = 1.0f + alpha;
-  a1 = -2.0f * cos(omega);
-  a2 = 1.0f - alpha;
-  b0 = (1.0f + cos(omega)) / 2.0f;
-  b1 = -(1.0f + cos(omega));
-  b2 = (1.0f + cos(omega)) / 2.0f;
+  const float da0 = 1.0f + alpha;
+  const float da1 = -2.0f * cos(omega);
+  const float da2 = 1.0f - alpha;
+  const float nb0 = (1.0f + cos(omega)) / 2.0f;
+  const float nb1 = -(1.0f + cos(omega));
+  const float nb2 = (1.0f + cos(omega)) / 2.0f;
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
 void CMyFilter::BandPass(float freq, float bw, float samplerate) {
   float omega = 2.0f * 3.14159265f * freq / samplerate;
   float alpha = sin(omega) * sinh(log(2.0f) / 2.0f * bw * omega / sin(omega));
 
-  a0 = 1.0f + alpha;
-  a1 = -2.0f * cos(omega);
-  a2 = 1.0f - alpha;
-  b0 = alpha;
-  b1 = 0.0f;
-  b2 = -alpha;
+  const float da0 = 1.0f + alpha;
+  const float da1 = -2.0f * cos(omega);
+  const float da2 = 1.0f - alpha;
+  const float nb0 = alpha;
+  const float nb1 = 0.0f;
+  const float nb2 = -alpha;
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
 void CMyFilter::Notch(float freq, float bw, float samplerate) {
   float omega = 2.0f * 3.14159265f * freq / samplerate;
   float alpha = sin(omega) * sinh(log(2.0f) / 2.0f * bw * omega / sin(omega));
 
-  a0 = 1.0f + alpha;
-  a1 = -2.0f * cos(omega);
-  a2 = 1.0f - alpha;
-  b0 = 1.0f;
-  b1 = -2.0f * cos(omega);
-  b2 = 1.0f;
+  const float da0 = 1.0f + alpha;
+  const float da1 = -2.0f * cos(omega);
+  const float da2 = 1.0f - alpha;
+  const float nb0 = 1.0f;
+  const float nb1 = -2.0f * cos(omega);
+  const float nb2 = 1.0f;
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
 void CMyFilter::LowShelf(float freq, float q, float gain, float samplerate) {
@@ -121,12 +138,13 @@ void CMyFilter::LowShelf(float freq, float q, float gain, float samplerate) {
   float A = pow(10.0f, (gain / 40.0f));
   float beta = sqrt(A) / q;
 
-  a0 = (A + 1.0f) + (A - 1.0f) * cos(omega) + beta * sin(omega);
-  a1 = -2.0f * ((A - 1.0f) + (A + 1.0f) * cos(omega));
-  a2 = (A + 1.0f) + (A - 1.0f) * cos(omega) - beta * sin(omega);
-  b0 = A * ((A + 1.0f) - (A - 1.0f) * cos(omega) + beta * sin(omega));
-  b1 = 2.0f * A * ((A - 1.0f) - (A + 1.0f) * cos(omega));
-  b2 = A * ((A + 1.0f) - (A - 1.0f) * cos(omega) - beta * sin(omega));
+  const float da0 = (A + 1.0f) + (A - 1.0f) * cos(omega) + beta * sin(omega);
+  const float da1 = -2.0f * ((A - 1.0f) + (A + 1.0f) * cos(omega));
+  const float da2 = (A + 1.0f) + (A - 1.0f) * cos(omega) - beta * sin(omega);
+  const float nb0 = A * ((A + 1.0f) - (A - 1.0f) * cos(omega) + beta * sin(omega));
+  const float nb1 = 2.0f * A * ((A - 1.0f) - (A + 1.0f) * cos(omega));
+  const float nb2 = A * ((A + 1.0f) - (A - 1.0f) * cos(omega) - beta * sin(omega));
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
 void CMyFilter::HighShelf(float freq, float q, float gain, float samplerate) {
@@ -135,12 +153,13 @@ void CMyFilter::HighShelf(float freq, float q, float gain, float samplerate) {
   float A = pow(10.0f, (gain / 40.0f));
   float beta = sqrt(A) / q;
 
-  a0 = (A + 1.0f) - (A - 1.0f) * cos(omega) + beta * sin(omega);
-  a1 = 2.0f * ((A - 1.0f) - (A + 1.0f) * cos(omega));
-  a2 = (A + 1.0f) - (A - 1.0f) * cos(omega) - beta * sin(omega);
-  b0 = A * ((A + 1.0f) + (A - 1.0f) * cos(omega) + beta * sin(omega));
-  b1 = -2.0f * A * ((A - 1.0f) + (A + 1.0f) * cos(omega));
-  b2 = A * ((A + 1.0f) + (A - 1.0f) * cos(omega) - beta * sin(omega));
+  const float da0 = (A + 1.0f) - (A - 1.0f) * cos(omega) + beta * sin(omega);
+  const float da1 = 2.0f * ((A - 1.0f) - (A + 1.0f) * cos(omega));
+  const float da2 = (A + 1.0f) - (A - 1.0f) * cos(omega) - beta * sin(omega);
+  const float nb0 = A * ((A + 1.0f) + (A - 1.0f) * cos(omega) + beta * sin(omega));
+  const float nb1 = -2.0f * A * ((A - 1.0f) + (A + 1.0f) * cos(omega));
+  const float nb2 = A * ((A + 1.0f) + (A - 1.0f) * cos(omega) - beta * sin(omega));
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
 void CMyFilter::Peaking(float freq, float bw, float gain, float samplerate) {
@@ -148,67 +167,71 @@ void CMyFilter::Peaking(float freq, float bw, float gain, float samplerate) {
   float alpha = sin(omega) * sinh(log(2.0f) / 2.0f * bw * omega / sin(omega));
   float A = pow(10.0f, (gain / 40.0f));
 
-  a0 = 1.0f + alpha / A;
-  a1 = -2.0f * cos(omega);
-  a2 = 1.0f - alpha / A;
-  b0 = 1.0f + alpha * A;
-  b1 = -2.0f * cos(omega);
-  b2 = 1.0f - alpha * A;
+  const float da0 = 1.0f + alpha / A;
+  const float da1 = -2.0f * cos(omega);
+  const float da2 = 1.0f - alpha / A;
+  const float nb0 = 1.0f + alpha * A;
+  const float nb1 = -2.0f * cos(omega);
+  const float nb2 = 1.0f - alpha * A;
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
 void CMyFilter::AllPass(float freq, float q, float samplerate) {
   float omega = 2.0f * 3.14159265f * freq / samplerate;
   float alpha = sin(omega) / (2.0f * q);
 
-  a0 = 1.0f + alpha;
-  a1 = -2.0f * cos(omega);
-  a2 = 1.0f - alpha;
-  b0 = 1.0f - alpha;
-  b1 = -2.0f * cos(omega);
-  b2 = 1.0f + alpha;
+  const float da0 = 1.0f + alpha;
+  const float da1 = -2.0f * cos(omega);
+  const float da2 = 1.0f - alpha;
+  const float nb0 = 1.0f - alpha;
+  const float nb1 = -2.0f * cos(omega);
+  const float nb2 = 1.0f + alpha;
+  setRbj(nb0, nb1, nb2, da0, da1, da2);
 }
 
+// アップサンプリングされたバッファに4次Butterworth LPF(2段の双二次)を掛けてから間引く
 class antiAliasFilter {
  public:
-  CMyFilter simpleFilter;
-  std::int32_t sampleRate;
-  std::int32_t upSamplingFactor;
+  static constexpr int MAX_CHANNELS = 8;
 
-  antiAliasFilter(){};
+  antiAliasFilter() {}
 
-  void prepare(std::int32_t _sampleRate, std::int32_t _upsamplingFactor) {
-    sampleRate = _sampleRate;
-    upSamplingFactor = _upsamplingFactor;
-
-    simpleFilter.LowPass(20000.0f, 1 / 4.0f, float(sampleRate * upSamplingFactor));
-  };
-
-  void process(AudioBuffer<float> &buffer, AudioBuffer<float> &upSampleBuffer,
-               std::int32_t totalNumInputChannels,
-               std::int32_t totalNumOutputChannels) {
-    auto size = buffer.getNumSamples();
-    auto upSize = buffer.getNumSamples() * upSamplingFactor;
-    std::vector<float> input(upSize);
-    std::vector<float> output(upSize);
-
-    for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
-      for (auto j = 0; j < upSize; ++j) {
-        input[j] = upSampleBuffer.getSample(i, j);
-      }
+  void prepare(std::int32_t sampleRate, std::int32_t upSamplingFactor) {
+    _upSamplingFactor = std::max(1, upSamplingFactor);
+    const float upRate = float(sampleRate) * (float)_upSamplingFactor;
+    // カットオフは元のサンプルレートのナイキスト未満に抑える
+    const float cutoff = std::min(20000.0f, 0.45f * (float)sampleRate);
+    for (auto& ch : _stages) {
+      ch[0] = CMyFilter();
+      ch[1] = CMyFilter();
+      ch[0].LowPass(cutoff, 0.5412f, upRate);
+      ch[1].LowPass(cutoff, 1.3066f, upRate);
     }
+  }
 
-    // apply LPF for anti aliasing
-    for (auto i = 0; i < upSize; ++i) {
-      output[i] = simpleFilter.Process(input[i]);
-    }
+  void process(AudioBuffer<float> &buffer, const AudioBuffer<float> &upSampleBuffer) {
+    const auto size = buffer.getNumSamples();
+    const auto numChannels = std::min({buffer.getNumChannels(), upSampleBuffer.getNumChannels(), MAX_CHANNELS});
+    jassert(upSampleBuffer.getNumSamples() >= size * _upSamplingFactor);
 
-    // DownSampling
-    for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
+    for (auto ch = 0; ch < numChannels; ++ch) {
+      const auto* in = upSampleBuffer.getReadPointer(ch);
+      auto* out = buffer.getWritePointer(ch);
+      auto& s = _stages[(size_t)ch];
       for (auto j = 0; j < size; ++j) {
-        buffer.setSample(i, j, output[upSamplingFactor * j]);
+        float y = 0.0f;
+        for (auto k = 0; k < _upSamplingFactor; ++k) {
+          const float v = s[1].Process(s[0].Process(in[j * _upSamplingFactor + k]));
+          if (k == 0) {
+            y = v;
+          }
+        }
+        out[j] = y;
       }
     }
   }
 
  private:
+  std::array<std::array<CMyFilter, 2>, MAX_CHANNELS> _stages;
+  std::int32_t _upSamplingFactor = 1;
 };

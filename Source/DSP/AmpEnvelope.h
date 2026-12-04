@@ -41,7 +41,7 @@ class AmpEnvelope {
   void cycle(float sampleRate);
 
  private:
-  AmpEnvelope();
+  AmpEnvelope() = delete;
 
   AMPENV_STATE _ampState;
   float _attackTime, _decayTime, _sustainValue, _releaseTime, _echoTime;

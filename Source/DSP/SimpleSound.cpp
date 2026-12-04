@@ -22,7 +22,6 @@ SimpleSound::~SimpleSound() {}
 // ②トリガー可能なMIDIノート番号かどうかを判定する。
 //   クラス内変数midiNotesが保持するビットフラグに対して、引数midiNoteNumberの値に該当するビットが立っているかどうかを返す。
 bool SimpleSound::appliesToNote(int midiNoteNumber) {
-  DBG(juce::String("midiNoteNumber: ") + juce::String(midiNoteNumber));
 
   // BigIntegerクラスのオペレータ[]を実行するとビットフラグが立っているかどうかを確認することができる。
   return midiNotes[midiNoteNumber];
@@ -31,7 +30,6 @@ bool SimpleSound::appliesToNote(int midiNoteNumber) {
 // ③トリガー可能なMIDIチャンネル番号かどうかを判定する。
 //   クラス内変数midiChannelsが保持するビットフラグに対して、引数midiChannelの値に該当するビットが立っているかどうかを返す。
 bool SimpleSound::appliesToChannel(int midiChannel) {
-  DBG(juce::String("midiChannel: ") + juce::String(midiChannel));
 
   return midiChannels[midiChannel];
 }

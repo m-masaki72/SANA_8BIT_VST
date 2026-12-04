@@ -12,6 +12,9 @@
 // ヘッダファイルをインクルードする。
 #include "AmpEnvelope.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace {
 const float AMP_MAX = 1.0f;
 const float AMP_MIN = 0.0f;
@@ -74,7 +77,11 @@ void AmpEnvelope::checkVarRange() {
 
 void AmpEnvelope::attackStart() {
   // エンベロープがRelease状態でなければ、エンベロープの値を最小値(0.0)にしてAttack状態時の計算処理に備える。
-  if (!isReleasing()) {
+  // Release中なら現在値から連続的にAttackを始める（value = t(2-t) の逆関数で timer を求める）
+  if (isReleasing()) {
+    const float v = std::min(AMP_MAX, std::max(AMP_MIN, _value));
+    _timer = 1.0f - std::sqrt(1.0f - v);
+  } else {
     _value = AMP_MIN;
     _timer = 0.0f;
   }

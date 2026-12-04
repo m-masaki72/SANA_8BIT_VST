@@ -29,28 +29,17 @@ class SimpleVoice : public SynthesiserVoice {
                                int newControllerValue) override;
   virtual void renderNextBlock(AudioBuffer<float>& outputBuffer,
                                int startSample, int numSamples) override;
+  virtual void setCurrentPlaybackSampleRate(double newRate) override;
 
  private:
   void clear();
+  void endVoice();
   void patternWaveClear();
+  int patternWaveIndex(int step) const;
   float calcModulationFactor(float angle);
-  float angle2wave(float angle, float angleDelta, const juce::String& waveName);
+  float angle2wave(float angle, float angleDelta, int waveIndex);
   bool canStartNote();
   void updateEnvParams(AmpEnvelope& ampEnv, AmpEnvelope& vibratoEnv, AmpEnvelope& portaEnv);
-
-  float currentAngle, vibratoAngle, angleDelta, portaAngleDelta = 0.0f;
-  float level;
-  float pitchBend, pitchSweep;
-  std::vector<float> echoSamples;
-
-  EchoBuffer eb;
-
-  // Waveform用のパラメータ
-  Waveforms waveForms;
-  //各種エンベロープ， アンプ， ビブラート， ポルタメント用
-  AmpEnvelope ampEnv, vibratoEnv, portaEnv;
-  // 音色エンベロープ
-  ColorEnvelope colorEnv;
 
   // パラメータを管理するオブジェクトのポインタ変数。
   ChipOscillatorParameters* _chipOscParamsPtr;
@@ -62,7 +51,28 @@ class SimpleVoice : public SynthesiserVoice {
   WaveformMemoryParameters* _waveformMemoryParamsPtr;
   WavePatternParameters* _wavePatternParams;
 
+  //各種エンベロープ， アンプ， ビブラート， ポルタメント用
+  AmpEnvelope ampEnv, vibratoEnv, portaEnv;
+  // 音色エンベロープ
+  ColorEnvelope colorEnv;
+
+  EchoBuffer eb;
+
+  // Waveform用のパラメータ
+  Waveforms waveForms;
+
+  float currentAngle = 0.0f;
+  float vibratoAngle = 0.0f;
+  float angleDelta = 0.0f;
+  float portaAngleDelta = 0.0f;
+  float level = 0.0f;
+  float pitchBend = 0.0f;
+  float pitchSweep = 0.0f;
+
+  // このボイスで現在鳴らしている波形のindex（OSC_WAVE_TYPES準拠）
+  int currentWaveIndex = 0;
+
   int patternCounter = 0;
   int patternIndex = 0;
-  float patternStepNum = 0.0f; 
+  float patternStepNum = 0.0f;
 };
