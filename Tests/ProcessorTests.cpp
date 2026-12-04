@@ -1,0 +1,228 @@
+#include <JuceHeader.h>
+
+#include "TestHelpers.h"
+
+using namespace sana_test;
+using Fixture = ProcessorFixture;
+
+class ProcessorTests : public UnitTest {
+ public:
+  ProcessorTests() : UnitTest("Processor rendering", "Processor") {}
+
+  void runTest() override {
+    beginTest("Silence without MIDI");
+    {
+      Fixture f;
+      const auto out = f.render(f.seconds(0.2));
+      expectEquals(peak(out, 0, out.getNumSamples()), 0.0f);
+    }
+
+    beginTest("Note on produces sound, note off returns to silence");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.05f);
+      const int off = f.seconds(0.3);
+      const auto out = f.render(f.seconds(0.8), {Fixture::noteOn(100, 69), Fixture::noteOff(off, 69)});
+      expectEquals(peak(out, 0, 100), 0.0f);
+      expectGreaterThan(rms(out, 0, f.seconds(0.05), off), 0.01f);
+      expectLessThan(peak(out, f.seconds(0.5), out.getNumSamples()), 1e-4f);
+      expect(allFinite(out));
+    }
+
+    beginTest("Output never exceeds the soft clipper range");
+    {
+      Fixture f;
+      setParam(f.processor, "VOLUME", 8.0f);
+      std::vector<Fixture::Event> events;
+      for (int n = 0; n < 8; ++n) {
+        events.push_back(Fixture::noteOn(0, 48 + n * 3));
+      }
+      const auto out = f.render(f.seconds(0.3), events);
+      expectLessThan(peak(out, 0, out.getNumSamples()), 1.0f + 1e-6f);
+      expect(allFinite(out));
+    }
+
+    beginTest("Note-on timing is sample accurate across the 2x oversampling");
+    {
+      Fixture f;
+      setParam(f.processor, "OSC_WAVE_TYPE", (float)OSC_WAVE_TYPES.indexOf("Pure_Square50%"));
+      const int pos = 300;
+      const auto out = f.render(1024, {Fixture::noteOn(pos, 60)});
+      expectEquals(peak(out, 0, pos - 4), 0.0f);
+      expectGreaterThan(peak(out, pos, pos + 64), 0.01f);
+    }
+
+    beginTest("Echo repeats the note after the echo duration");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.2f);
+      setParam(f.processor, "ECHO_REPEAT", 2.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      const int off = f.seconds(0.1);
+      const auto out = f.render(f.seconds(0.9), {Fixture::noteOn(0, 69), Fixture::noteOff(off, 69)});
+      // 1回目のエコーは 0.2s、2回目は 0.4s 付近から鳴る。間（0.12〜0.18s）は無音
+      expectLessThan(peak(out, f.seconds(0.12), f.seconds(0.18)), 1e-3f);
+      expectGreaterThan(rms(out, 0, f.seconds(0.22), f.seconds(0.28)), 0.005f);
+      expectGreaterThan(rms(out, 0, f.seconds(0.42), f.seconds(0.48)), 0.002f);
+      expectLessThan(peak(out, f.seconds(0.75), out.getNumSamples()), 1e-3f);
+      expect(allFinite(out));
+    }
+
+    beginTest("Without echo the tail is silent");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      const int off = f.seconds(0.1);
+      const auto out = f.render(f.seconds(0.5), {Fixture::noteOn(0, 69), Fixture::noteOff(off, 69)});
+      expectLessThan(peak(out, f.seconds(0.15), out.getNumSamples()), 1e-4f);
+    }
+
+    beginTest("Wave pattern does not overwrite OSC_WAVE_TYPE");
+    {
+      Fixture f;
+      const int sine = OSC_WAVE_TYPES.indexOf("Pure_Sine");
+      setParam(f.processor, "OSC_WAVE_TYPE", (float)sine);
+      setParam(f.processor, "PATTERN_ENABLE", 1.0f);
+      setParam(f.processor, "PATTERN_STEP_TIME", 0.01f);
+      setParam(f.processor, "WavePatternType1", (float)OSC_WAVE_TYPES.indexOf("NES_LongNoise"));
+      for (int i = 0; i < WAVEPATTERN_LENGTH; ++i) {
+        setParam(f.processor, "WavePattern" + String(i), (float)(i % 2));
+      }
+      const auto out = f.render(f.seconds(0.3), {Fixture::noteOn(0, 60)});
+      expectEquals(f.processor.chipOscParameters.OscWaveType->getIndex(), sine);
+      expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
+      expect(allFinite(out));
+    }
+
+    beginTest("Voicing switch keeps preallocated voices (8 poly / 1 mono)");
+    {
+      Fixture f;
+      expectEquals(f.processor.getNumActiveVoices(), (int)VOICE_MAX);
+      setParam(f.processor, "VOICING_TYPE", 1.0f);
+      f.render(512);
+      expectEquals(f.processor.getNumActiveVoices(), 1);
+      setParam(f.processor, "VOICING_TYPE", 2.0f);
+      f.render(512);
+      expectEquals(f.processor.getNumActiveVoices(), 1);
+      setParam(f.processor, "VOICING_TYPE", 0.0f);
+      f.render(512);
+      expectEquals(f.processor.getNumActiveVoices(), (int)VOICE_MAX);
+    }
+
+    beginTest("Switching voicing while notes ring does not glitch or hang notes");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.01f);
+      f.render(f.seconds(0.1), {Fixture::noteOn(0, 60), Fixture::noteOn(0, 64), Fixture::noteOn(0, 67)});
+      setParam(f.processor, "VOICING_TYPE", 1.0f);
+      auto out = f.render(f.seconds(0.3));
+      expect(allFinite(out));
+      expectLessThan(peak(out, f.seconds(0.1), out.getNumSamples()), 1e-4f);
+      // MONO で新しく鳴らして止める
+      out = f.render(f.seconds(0.4), {Fixture::noteOn(0, 72), Fixture::noteOff(f.seconds(0.1), 72)});
+      expectGreaterThan(rms(out, 0, 0, f.seconds(0.1)), 0.01f);
+      expectLessThan(peak(out, f.seconds(0.25), out.getNumSamples()), 1e-4f);
+    }
+
+    beginTest("Mono mode plays only one note at a time");
+    {
+      Fixture poly;
+      Fixture mono;
+      setParam(mono.processor, "VOICING_TYPE", 1.0f);
+      const std::vector<Fixture::Event> chord{Fixture::noteOn(0, 60), Fixture::noteOn(0, 64), Fixture::noteOn(0, 67)};
+      const auto a = poly.render(poly.seconds(0.2), chord);
+      const auto b = mono.render(mono.seconds(0.2), chord);
+      expectGreaterThan(rms(a, 0, 4800, 9600), rms(b, 0, 4800, 9600) * 1.3f);
+    }
+
+    beginTest("Portamento glides and stays finite");
+    {
+      Fixture f;
+      setParam(f.processor, "VOICING_TYPE", 2.0f);
+      setParam(f.processor, "STEP_TIME", 0.1f);
+      const auto out =
+          f.render(f.seconds(0.5), {Fixture::noteOn(0, 48), Fixture::noteOn(f.seconds(0.2), 72), Fixture::noteOff(f.seconds(0.4), 48)});
+      expect(allFinite(out));
+      expectGreaterThan(rms(out, 0, f.seconds(0.2), f.seconds(0.3)), 0.01f);
+    }
+
+    beginTest("Every waveform renders finite, bounded audio");
+    {
+      for (int w = 0; w < OSC_WAVE_TYPES.size(); ++w) {
+        Fixture f;
+        setParam(f.processor, "OSC_WAVE_TYPE", (float)w);
+        const auto out = f.render(f.seconds(0.1), {Fixture::noteOn(0, 57)});
+        expect(allFinite(out), OSC_WAVE_TYPES[w]);
+        expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 1e-4f, OSC_WAVE_TYPES[w] + " is silent");
+        expectLessThan(peak(out, 0, out.getNumSamples()), 1.0f + 1e-6f);
+      }
+    }
+
+    beginTest("Every preset renders");
+    {
+      for (int i = 0; i < NUM_OF_PRESETS; ++i) {
+        Fixture f;
+        f.processor.setCurrentProgram(i);
+        const auto out = f.render(f.seconds(0.3), {Fixture::noteOn(0, 64), Fixture::noteOff(f.seconds(0.2), 64)});
+        expect(allFinite(out), f.processor.getProgramName(i));
+        expectGreaterThan(rms(out, 0, 0, f.seconds(0.2)), 1e-4f, f.processor.getProgramName(i) + " is silent");
+      }
+    }
+
+    beginTest("Pitch bend, vibrato, sweep and color modulations stay finite");
+    {
+      Fixture f;
+      setParam(f.processor, "VIBRATO_ENABLE", 1.0f);
+      setParam(f.processor, "SWEEP_SWITCH", 1.0f);
+      setParam(f.processor, "OSC_COLOR_TYPE", 4.0f);
+      setParam(f.processor, "PITCH_BEND_RANGE", 24.0f);
+      const auto out = f.render(f.seconds(0.5), {Fixture::noteOn(0, 60),
+                                                 {f.seconds(0.1), MidiMessage::pitchWheel(1, 16383)},
+                                                 {f.seconds(0.2), MidiMessage::pitchWheel(1, 0)},
+                                                 Fixture::noteOff(f.seconds(0.4), 60)});
+      expect(allFinite(out));
+      expectGreaterThan(rms(out, 0, 0, f.seconds(0.4)), 0.001f);
+    }
+
+    beginTest("Hi-cut and low-cut filters change the output");
+    {
+      Fixture dry;
+      Fixture wet;
+      setParam(wet.processor, "HICUT_ENABLE", 1.0f);
+      setParam(wet.processor, "FILTER_HICUT-FREQ", 200.0f);
+      const auto a = dry.render(dry.seconds(0.2), {Fixture::noteOn(0, 81)});
+      const auto b = wet.render(wet.seconds(0.2), {Fixture::noteOn(0, 81)});
+      expectLessThan(rms(b, 0, 2400, 9600), rms(a, 0, 2400, 9600) * 0.7f);
+      expect(allFinite(b));
+    }
+
+    beginTest("Different sample rates and block sizes work");
+    {
+      for (const double sr : {44100.0, 48000.0, 96000.0}) {
+        for (const int block : {1, 64, 1024}) {
+          Fixture f(sr, block);
+          const auto out = f.render(f.seconds(0.05), {Fixture::noteOn(0, 69)});
+          expect(allFinite(out));
+          expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f,
+                            "sr " + String(sr) + " block " + String(block));
+        }
+      }
+    }
+
+    beginTest("Re-preparing keeps the processor usable");
+    {
+      Fixture f;
+      f.render(f.seconds(0.05), {Fixture::noteOn(0, 60)});
+      f.processor.releaseResources();
+      f.processor.prepareToPlay(44100.0, 256);
+      f.processor.prepareToPlay(48000.0, 512);
+      const auto out = f.render(f.seconds(0.1), {Fixture::noteOn(0, 64)});
+      expect(allFinite(out));
+      expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
+    }
+  }
+};
+
+static ProcessorTests processorTests;

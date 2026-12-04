@@ -8,28 +8,27 @@ SANA 8BIT VST is a chiptune VSTi synthesizer built with the JUCE framework. It p
 
 ## Build Commands
 
-### Windows (Visual Studio 2019)
-1. Open `SANA_8BIT_VST.jucer` with Projucer
-2. Click "Save Project and Open in Visual Studio"
-3. In Visual Studio, select configuration:
-   - 64-bit: `Release - x64`
-   - 32-bit: `Release - Win32`
-4. Build solution
-
-### macOS (Xcode)
-1. Open `SANA_8BIT_VST.jucer` with Projucer
-2. Export to Xcode via "Save Project and Open in IDE"
-3. Build in Xcode with Release configuration
-
-### Release Script
+### CMake (primary; matches CI)
+JUCE 7.0.9 is cloned into `./JUCE` (gitignored); override with `-DJUCE_DIR=<path>`.
 ```bash
-./release.sh  # Copies built binaries to PreBuilds/ and creates zip
+git clone --depth 1 --branch 7.0.9 https://github.com/juce-framework/JUCE.git JUCE
+cmake -B build -G "Visual Studio 17 2022" -A x64   # macOS: -G Xcode
+cmake --build build --config Release
 ```
+Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 
-## Dependencies
+- Source files are listed explicitly in `PLUGIN_SOURCES` in `CMakeLists.txt` — add new files there (and to the `.jucer` if keeping Projucer builds working).
+- Unity build is disabled due to include-order issues; MSVC needs `/utf-8` because sources contain Japanese comments.
+- CI (`.github/workflows/build.yml`) is `workflow_dispatch` only: `gh workflow run build.yml` (inputs `build_windows`, `build_macos`).
+- No linters. Tests: `Tests/` holds a juce::UnitTest console app `SANA_8bit_Tests` (CMake option `SANA_BUILD_TESTS`, default ON; test files are CMake-only, not in the `.jucer`).
+  - Build & run: `cmake --build build --config Release --target SANA_8bit_Tests && build/SANA_8bit_Tests_artefacts/Release/SANA_8bit_Tests.exe` (optional arg = category: `DSP` / `Parameters` / `GUI` / `Processor`; exit code 1 on any failure).
+  - `Tests/TestHelpers.h` has `ProcessorFixture` (renders the real `PluginProcessor` with MIDI at absolute sample positions) and param helpers by ID.
+- Plugin identity in `juce_add_plugin` (PLUGIN_MANUFACTURER_CODE `Manu`, PLUGIN_CODE `J6lc`, PRODUCT_NAME `SANA_8bit_VST`) matches the released v2.00 — never change it, or hosts lose saved projects. State XML carries `version="3"`; keep `SynthParameters.cpp` v1/v2 loading paths working.
 
-- **JUCE Framework** - Audio plugin framework (modules expected at `C:\Users\memen\Desktop\JUCE\modules` on Windows)
-- **Steinberg VST SDK** - For VST/VST3 plugin format support
+### Projucer (legacy)
+`SANA_8BIT_VST.jucer` → "Save Project and Open in IDE" → build `Release - x64` / `Release - Win32` (VS) or Release (Xcode). Expects JUCE modules at `C:\Users\memen\Desktop\JUCE\modules` and the Steinberg VST SDK for VST2. `JuceLibraryCode/` is Projucer-generated; CMake generates its own `JuceHeader.h`.
+
+`release.sh` copies Projucer macOS build outputs into `PreBuilds/` and zips them (Windows part unimplemented).
 
 ## Architecture
 
@@ -85,7 +84,7 @@ Defined in `SynthParameters.h`:
 
 ## Plugin Formats
 
-Configured to build: VST, VST3, AU (macOS), Standalone
+CMake builds VST3, AU (macOS), Standalone. The Projucer project additionally targets VST2.
 
 ## Persona Instructions
 

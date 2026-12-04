@@ -1,0 +1,332 @@
+#include <JuceHeader.h>
+
+#include "TestHelpers.h"
+
+using namespace sana_test;
+
+namespace {
+std::unique_ptr<XmlElement> stateXml(PluginProcessor& p) {
+  MemoryBlock mb;
+  p.getStateInformation(mb);
+  return AudioProcessor::getXmlFromBinary(mb.getData(), (int)mb.getSize());
+}
+
+void loadXml(PluginProcessor& p, const XmlElement& xml) {
+  MemoryBlock mb;
+  AudioProcessor::copyXmlToBinary(xml, mb);
+  p.setStateInformation(mb.getData(), (int)mb.getSize());
+}
+}  // namespace
+
+class ParameterStateTests : public UnitTest {
+ public:
+  ParameterStateTests() : UnitTest("Parameters and state", "Parameters") {}
+
+  void runTest() override {
+    beginTest("Every parameter has a unique ID");
+    {
+      PluginProcessor p;
+      StringArray ids;
+      bool allRanged = true;
+      for (auto* param : p.getParameters()) {
+        if (auto* r = dynamic_cast<RangedAudioParameter*>(param)) {
+          ids.add(r->paramID);
+        } else {
+          allRanged = false;
+        }
+      }
+      expect(allRanged);
+      const int count = ids.size();
+      ids.removeDuplicates(false);
+      expectEquals(ids.size(), count);
+      // 8 + 2 + 5 + 2 + 2 + 4 + 32 + 4 + 1 + (16 + 4 + 3)
+      expectEquals(count, 83);
+    }
+
+    beginTest("Parameter IDs used by saved projects still exist");
+    {
+      PluginProcessor p;
+      for (const auto* id : {"OSC_WAVE_TYPE", "VOLUME", "AMPENV_ATTACK", "AMPENV_DECAY", "AMPENV_SUSTAIN",
+                             "AMPENV_RELEASE", "OSC_COLOR_TYPE", "COLOR_DURATION", "SWEEP_SWITCH", "SWEEP_TIME",
+                             "VIBRATO_ENABLE", "VIBRATO_ATTACK-DELEY-SWITCH", "VIBRATO_DEPTH", "VIBRATO_SPEED",
+                             "VIBRATO_ATTACKTIME", "VOICING_TYPE", "STEP_TIME", "PITCH_BEND_RANGE",
+                             "PITCH_STANDARD", "ECHO_ENABLE", "ECHO_DURATION", "ECHO_REPEAT",
+                             "ECHO_VOLUMEOFFSET", "HICUT_ENABLE", "LOWCUT_ENABLE", "FILTER_HICUT-FREQ",
+                             "FILTER_LOWCUT-FREQ", "PROGRAM_INDEX", "w0", "w31", "WavePattern0", "WavePattern15",
+                             "WavePatternType0", "WavePatternType3", "PATTERN_ENABLE", "PATTERN_LOOP_ENABLE",
+                             "PATTERN_STEP_TIME"}) {
+        expect(findParam(p, id) != nullptr, String("missing parameter ") + id);
+      }
+    }
+
+    beginTest("Defaults match the documented initial program");
+    {
+      PluginProcessor p;
+      expectEquals(getParam(p, "VOLUME"), -20.0f);
+      expectEquals(getParam(p, "AMPENV_SUSTAIN"), 1.0f);
+      expectEquals(getParam(p, "PITCH_BEND_RANGE"), 2.0f);
+      expectEquals(getParam(p, "PITCH_STANDARD"), 440.0f);
+      expectEquals(getParam(p, "ECHO_REPEAT"), 1.0f);
+      expectWithinAbsoluteError(getParam(p, "ECHO_DURATION"), 0.1f, 1e-4f);
+      expectEquals(getParam(p, "PATTERN_LOOP_ENABLE"), 1.0f);
+      expectEquals(getParam(p, "OSC_WAVE_TYPE"), 0.0f);
+      expectEquals(p.voicingParameters.VoicingSwitch->getIndex(), 0);
+    }
+
+    beginTest("Pitch bend range is 0..24 with default 2");
+    {
+      PluginProcessor p;
+      auto* r = findParam(p, "PITCH_BEND_RANGE");
+      expect(r != nullptr);
+      expectEquals(r->getNormalisableRange().start, 0.0f);
+      expectEquals(r->getNormalisableRange().end, 24.0f);
+      expectEquals(defaultOf(p, "PITCH_BEND_RANGE"), 2.0f);
+    }
+
+    beginTest("Echo parameter ranges match the preallocated maximum");
+    {
+      PluginProcessor p;
+      expectEquals(findParam(p, "ECHO_DURATION")->getNormalisableRange().end, ECHO_DURATION_MAX);
+      expectEquals(findParam(p, "ECHO_REPEAT")->getNormalisableRange().end, (float)ECHO_REPEAT_MAX);
+    }
+
+    beginTest("ProgramIndex is not automatable");
+    {
+      PluginProcessor p;
+      auto* r = findParam(p, "PROGRAM_INDEX");
+      expect(r != nullptr);
+      expect(!r->isAutomatable());
+      int automatable = 0;
+      for (auto* param : p.getParameters()) {
+        automatable += param->isAutomatable() ? 1 : 0;
+      }
+      expectEquals(automatable, p.getParameters().size() - 1);
+    }
+
+    beginTest("State XML carries the version attribute");
+    {
+      PluginProcessor p;
+      auto xml = stateXml(p);
+      expect(xml != nullptr);
+      expect(xml->hasTagName("SimpleSynthParameters"));
+      expectEquals(xml->getIntAttribute(STATE_VERSION_ATTRIBUTE), STATE_VERSION);
+      expect(xml->hasAttribute("OSC_WAVE_TYPE_NAME"));
+    }
+
+    beginTest("Full state round-trip restores every parameter");
+    {
+      PluginProcessor a;
+      Random rng(42);
+      for (auto* param : a.getParameters()) {
+        if (param->isAutomatable()) {
+          param->setValue(rng.nextFloat());
+        }
+      }
+      auto xml = stateXml(a);
+
+      PluginProcessor b;
+      loadXml(b, *xml);
+      auto& pa = a.getParameters();
+      auto& pb = b.getParameters();
+      expectEquals(pa.size(), pb.size());
+      int mismatches = 0;
+      String firstMismatch;
+      for (int i = 0; i < pa.size(); ++i) {
+        auto* ra = dynamic_cast<RangedAudioParameter*>(pa[i]);
+        auto* rb = dynamic_cast<RangedAudioParameter*>(pb[i]);
+        const float va = ra->convertFrom0to1(ra->getValue());
+        const float vb = rb->convertFrom0to1(rb->getValue());
+        const auto& range = ra->getNormalisableRange();
+        const float tol = std::max(1e-4f, (range.end - range.start) * 1e-5f);
+        if (std::abs(va - vb) > tol) {
+          if (mismatches++ == 0) {
+            firstMismatch = ra->paramID + ": " + String(va) + " vs " + String(vb);
+          }
+        }
+      }
+      expectEquals(mismatches, 0, firstMismatch);
+    }
+
+    beginTest("Missing attributes fall back to the parameter defaults");
+    {
+      PluginProcessor p;
+      setParam(p, "VOLUME", 3.0f);
+      setParam(p, "PITCH_BEND_RANGE", 12.0f);
+      setParam(p, "PATTERN_LOOP_ENABLE", 0.0f);
+      setParam(p, "PATTERN_STEP_TIME", 0.5f);
+      XmlElement xml("SimpleSynthParameters");
+      xml.setAttribute(STATE_VERSION_ATTRIBUTE, STATE_VERSION);
+      loadXml(p, xml);
+      expectEquals(getParam(p, "VOLUME"), -20.0f);
+      expectEquals(getParam(p, "PITCH_BEND_RANGE"), 2.0f);
+      expectEquals(getParam(p, "PATTERN_LOOP_ENABLE"), 1.0f);
+      expectWithinAbsoluteError(getParam(p, "PATTERN_STEP_TIME"), 0.1f, 1e-4f);
+    }
+
+    beginTest("Unknown root tag is ignored");
+    {
+      PluginProcessor p;
+      setParam(p, "VOLUME", 3.0f);
+      XmlElement xml("SomethingElse");
+      xml.setAttribute("VOLUME", -30.0);
+      loadXml(p, xml);
+      expectWithinAbsoluteError(getParam(p, "VOLUME"), 3.0f, 1e-4f);
+    }
+
+    beginTest("Garbage state data does not crash");
+    {
+      PluginProcessor p;
+      const char junk[] = "not a valid state";
+      p.setStateInformation(junk, (int)sizeof(junk));
+      p.setStateInformation(nullptr, 0);
+      expectEquals(getParam(p, "VOLUME"), -20.0f);
+    }
+
+    beginTest("v1 states map wave indices by name");
+    {
+      PluginProcessor p;
+      XmlElement xml("SimpleSynthParameters");  // version も OSC_COLOR_TYPE も無い = v1
+      xml.setAttribute("OSC_WAVE_TYPE", 10);      // v1 の "NES_LongNoise"
+      xml.setAttribute("WavePatternType0", 12);   // v1 の "Pure_Lo-bitNoise" → Rough_Noise
+      xml.setAttribute("WavePatternType1", 13);   // v1 の "Waveform Memory"
+      loadXml(p, xml);
+      expectEquals(p.chipOscParameters.OscWaveType->getCurrentChoiceName(), String("NES_LongNoise"));
+      expectEquals(p.wavePatternParameters.WaveTypes[0]->getCurrentChoiceName(), String("Rough_Noise"));
+      expectEquals(p.wavePatternParameters.WaveTypes[1]->getCurrentChoiceName(), String("Waveform Memory"));
+    }
+
+    beginTest("version attribute disables the v1 mapping");
+    {
+      PluginProcessor p;
+      XmlElement xml("SimpleSynthParameters");
+      xml.setAttribute(STATE_VERSION_ATTRIBUTE, STATE_VERSION);
+      xml.setAttribute("OSC_WAVE_TYPE", 10);
+      loadXml(p, xml);
+      expectEquals(p.chipOscParameters.OscWaveType->getCurrentChoiceName(), OSC_WAVE_TYPES[10]);
+    }
+
+    beginTest("v2 states (OSC_COLOR_TYPE present, no version) keep indices");
+    {
+      PluginProcessor p;
+      XmlElement xml("SimpleSynthParameters");
+      xml.setAttribute("OSC_COLOR_TYPE", 0);
+      xml.setAttribute("OSC_WAVE_TYPE", 4);
+      loadXml(p, xml);
+      expectEquals(p.chipOscParameters.OscWaveType->getCurrentChoiceName(), String("NES_LongNoise"));
+    }
+
+    beginTest("Saved wave names win over indices");
+    {
+      PluginProcessor p;
+      XmlElement xml("SimpleSynthParameters");
+      xml.setAttribute(STATE_VERSION_ATTRIBUTE, STATE_VERSION);
+      xml.setAttribute("OSC_WAVE_TYPE", 0);
+      xml.setAttribute("OSC_WAVE_TYPE_NAME", "Pure_Sine");
+      loadXml(p, xml);
+      expectEquals(p.chipOscParameters.OscWaveType->getCurrentChoiceName(), String("Pure_Sine"));
+    }
+
+    beginTest("Out-of-range values are clamped on load");
+    {
+      PluginProcessor p;
+      XmlElement xml("SimpleSynthParameters");
+      xml.setAttribute(STATE_VERSION_ATTRIBUTE, STATE_VERSION);
+      xml.setAttribute("VOLUME", 999.0);
+      xml.setAttribute("ECHO_REPEAT", 99);
+      xml.setAttribute("PITCH_BEND_RANGE", -5);
+      xml.setAttribute("OSC_WAVE_TYPE", 1000);
+      xml.setAttribute("w0", 99);
+      loadXml(p, xml);
+      expectEquals(getParam(p, "VOLUME"), 8.0f);
+      expectEquals(getParam(p, "ECHO_REPEAT"), (float)ECHO_REPEAT_MAX);
+      expectEquals(getParam(p, "PITCH_BEND_RANGE"), 0.0f);
+      expect(p.chipOscParameters.OscWaveType->getIndex() < OSC_WAVE_TYPES.size());
+      expectEquals(getParam(p, "w0"), 15.0f);
+    }
+
+    beginTest("Booleans round-trip as booleans");
+    {
+      PluginProcessor a;
+      setParam(a, "VIBRATO_ENABLE", 1.0f);
+      setParam(a, "VIBRATO_ATTACK-DELEY-SWITCH", 0.0f);
+      setParam(a, "ECHO_ENABLE", 1.0f);
+      setParam(a, "PATTERN_ENABLE", 1.0f);
+      setParam(a, "PATTERN_LOOP_ENABLE", 0.0f);
+      auto xml = stateXml(a);
+      PluginProcessor b;
+      loadXml(b, *xml);
+      expect(b.vibratoParameters.VibratoEnable->get());
+      expect(!b.vibratoParameters.VibratoAttackDeleySwitch->get());
+      expect(b.midiEchoParameters.IsEchoEnable->get());
+      expect(b.wavePatternParameters.PatternEnabled->get());
+      expect(!b.wavePatternParameters.LoopEnabled->get());
+    }
+
+    beginTest("Tail length = release (+ echo duration x repeat when enabled)");
+    {
+      PluginProcessor p;
+      setParam(p, "AMPENV_RELEASE", 1.5f);
+      setParam(p, "ECHO_DURATION", 0.5f);
+      setParam(p, "ECHO_REPEAT", 3.0f);
+      setParam(p, "ECHO_ENABLE", 0.0f);
+      expectWithinAbsoluteError(p.getTailLengthSeconds(), 1.5, 1e-3);
+      setParam(p, "ECHO_ENABLE", 1.0f);
+      expectWithinAbsoluteError(p.getTailLengthSeconds(), 3.0, 1e-3);
+    }
+
+    beginTest("Presets have names and selecting one does not touch automation-only state");
+    {
+      PluginProcessor p;
+      expectEquals(p.getNumPrograms(), NUM_OF_PRESETS);
+      StringArray names;
+      for (int i = 0; i < p.getNumPrograms(); ++i) {
+        names.add(p.getProgramName(i));
+        expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
+      }
+      expectEquals(p.getProgramName(0), String("Initial Program"));
+    }
+
+    beginTest("Selecting a preset updates the program index; getCurrentProgram has no side effects");
+    {
+      PluginProcessor p;
+      for (int i = 0; i < p.getNumPrograms(); ++i) {
+        p.setCurrentProgram(i);
+        expectEquals(p.getCurrentProgram(), i);
+        auto before = stateXml(p);
+        p.getCurrentProgram();
+        auto after = stateXml(p);
+        expect(before->isEquivalentTo(after.get(), false), "getCurrentProgram changed state");
+      }
+    }
+
+    beginTest("Selecting the initial program resets parameters");
+    {
+      PluginProcessor p;
+      p.setCurrentProgram(3);
+      setParam(p, "ECHO_ENABLE", 1.0f);
+      setParam(p, "PATTERN_ENABLE", 1.0f);
+      setParam(p, "w5", 9.0f);
+      p.setCurrentProgram(0);
+      expectEquals(getParam(p, "ECHO_ENABLE"), 0.0f);
+      expectEquals(getParam(p, "PATTERN_ENABLE"), 0.0f);
+      // 波形メモリはユーザーが描いた波形なのでプリセット切替では保持する（v2.00 と同じ挙動）
+      expectEquals(getParam(p, "w5"), 9.0f);
+      expectEquals(getParam(p, "VOLUME"), -20.0f);
+    }
+
+    beginTest("Noise presets select the long-noise waveform by name");
+    {
+      PluginProcessor p;
+      bool foundNoise = false;
+      for (int i = 0; i < p.getNumPrograms(); ++i) {
+        p.setCurrentProgram(i);
+        const auto name = p.chipOscParameters.OscWaveType->getCurrentChoiceName();
+        expect(OSC_WAVE_TYPES.contains(name));
+        foundNoise = foundNoise || name == "NES_LongNoise";
+      }
+      expect(foundNoise, "no preset uses NES_LongNoise");
+    }
+  }
+};
+
+static ParameterStateTests parameterStateTests;

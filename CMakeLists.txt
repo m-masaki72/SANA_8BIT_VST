@@ -40,8 +40,6 @@ set(PLUGIN_SOURCES
     Source/DSP/SimpleVoice.h
     Source/DSP/SynthParameters.cpp
     Source/DSP/SynthParameters.h
-    Source/DSP/Timer.cpp
-    Source/DSP/Timer.h
     Source/DSP/Waveforms.cpp
     Source/DSP/Waveforms.h
     Source/GUI/ComponentUtil.hpp
@@ -50,7 +48,26 @@ set(PLUGIN_SOURCES
     Source/GUI/ScopeComponent.hpp
 )
 
+# プラグインとテストで共通に使う JUCE モジュール（依存モジュールは JUCE が自動で追加する）
+set(SANA_JUCE_MODULES
+    juce::juce_audio_basics
+    juce::juce_audio_devices
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_core
+    juce::juce_data_structures
+    juce::juce_dsp
+    juce::juce_events
+    juce::juce_graphics
+    juce::juce_gui_basics
+    juce::juce_gui_extra
+)
+
 # Create the audio plugin target
+# !!! 互換性のため変更禁止 !!!
+# PLUGIN_MANUFACTURER_CODE / PLUGIN_CODE / PRODUCT_NAME / PLUGIN_NAME / BUNDLE_ID / AU_EXPORT_PREFIX は
+# 配布済み v2.00（Projucer 版: JuceLibraryCode/JucePluginDefines.h, PreBuilds の AU Info.plist）と同一。
+# 変えると VST3/AU のプラグインIDが変わり、既存のDAWプロジェクトから読み込めなくなる。
 juce_add_plugin(SANA_8bit_VST
     COMPANY_NAME "MasakiMori"
     BUNDLE_ID "com.MasakiMori.SANA"
@@ -60,12 +77,15 @@ juce_add_plugin(SANA_8bit_VST
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    PLUGIN_MANUFACTURER_CODE Msmr
-    PLUGIN_CODE Sana
+    PLUGIN_MANUFACTURER_CODE Manu
+    PLUGIN_CODE J6lc
     FORMATS VST3 AU Standalone
-    VST3_CATEGORIES Instrument Synth
+    VST3_CATEGORIES Instrument
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    PRODUCT_NAME "SANA 8bit VST"
+    AU_EXPORT_PREFIX SANA_8bit_VSTAU
+    PRODUCT_NAME "SANA_8bit_VST"
+    PLUGIN_NAME "SANA_8bit_VST"
+    DESCRIPTION "SANA_8bit_VST"
 )
 
 # Generate JuceHeader.h for legacy compatibility
@@ -101,24 +121,67 @@ endif()
 # Link JUCE modules
 target_link_libraries(SANA_8bit_VST
     PRIVATE
-        juce::juce_audio_basics
-        juce::juce_audio_devices
-        juce::juce_audio_formats
         juce::juce_audio_plugin_client
-        juce::juce_audio_processors
-        juce::juce_audio_utils
-        juce::juce_core
-        juce::juce_cryptography
-        juce::juce_data_structures
-        juce::juce_dsp
-        juce::juce_events
-        juce::juce_graphics
-        juce::juce_gui_basics
-        juce::juce_gui_extra
-        juce::juce_opengl
-        juce::juce_video
+        ${SANA_JUCE_MODULES}
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# ------------------------------------------------------------------------------
+# Unit tests (juce::UnitTest のコンソールアプリ)
+#   cmake --build build --config Release --target SANA_8bit_Tests
+#   build/SANA_8bit_Tests_artefacts/Release/SANA_8bit_Tests(.exe)   ※失敗時は終了コード 1
+# ------------------------------------------------------------------------------
+option(SANA_BUILD_TESTS "Build the SANA_8bit_Tests unit test console app" ON)
+
+if(SANA_BUILD_TESTS)
+    juce_add_console_app(SANA_8bit_Tests PRODUCT_NAME "SANA_8bit_Tests")
+    juce_generate_juce_header(SANA_8bit_Tests)
+    set_target_properties(SANA_8bit_Tests PROPERTIES UNITY_BUILD OFF)
+
+    target_sources(SANA_8bit_Tests PRIVATE
+        ${PLUGIN_SOURCES}
+        Tests/TestMain.cpp
+        Tests/TestHelpers.h
+        Tests/WaveformsTests.cpp
+        Tests/EnvelopeTests.cpp
+        Tests/EchoBufferTests.cpp
+        Tests/FilterTests.cpp
+        Tests/ParameterStateTests.cpp
+        Tests/GuiLogicTests.cpp
+        Tests/ProcessorTests.cpp
+    )
+
+    target_include_directories(SANA_8bit_Tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source/GUI
+        ${CMAKE_CURRENT_SOURCE_DIR}/Tests
+    )
+
+    # プラグインのソースをそのままリンクするため、プラグイン側で JUCE が定義するマクロを補う
+    target_compile_definitions(SANA_8bit_Tests PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JucePlugin_Name="SANA_8bit_VST"
+        JucePlugin_IsSynth=1
+        JucePlugin_WantsMidiInput=1
+        JucePlugin_ProducesMidiOutput=0
+        JucePlugin_IsMidiEffect=0
+        JucePlugin_VersionString="${PROJECT_VERSION}"
+    )
+
+    if(MSVC)
+        target_compile_options(SANA_8bit_Tests PRIVATE /utf-8)
+    endif()
+
+    target_link_libraries(SANA_8bit_Tests
+        PRIVATE
+            ${SANA_JUCE_MODULES}
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags
+    )
+endif()
