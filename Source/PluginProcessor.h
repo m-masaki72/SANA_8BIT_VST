@@ -24,6 +24,11 @@ class PluginProcessor : public BaseAudioProcessor {
   
   void getStateInformation(MemoryBlock& destData) override;
   void setStateInformation(const void* data, int sizeInBytes) override;
+
+  double getTailLengthSeconds() const override;
+
+  // 現在の Voicing で使われるボイス数（テスト・デバッグ用）
+  std::int32_t getNumActiveVoices() const;
   
   MidiKeyboardState& getKeyboardState() { return keyboardState; }
   AudioBufferQueue<float>& getAudioBufferQueue() { return scopeDataQueue; }
@@ -44,18 +49,30 @@ class PluginProcessor : public BaseAudioProcessor {
 
  private:
   void initProgram();
-  std::int32_t getNumVoices();
-  void addVoice();
-  void changeVoiceSize();
-  void clearBuffers(AudioBuffer<float>& buffer, AudioBuffer<float>& upSampleBuffer);
+  bool isPolyMode() const;
+  void addVoice(Synthesiser& target);
   static float clippingFunction(float inputValue);
   void initEffecters(dsp::ProcessSpec& spec);
-  void procMidiMessages(const AudioBuffer<float>& buffer, const MidiBuffer& midiMessages);
+  void processFilters(dsp::ProcessContextReplacing<float>& context);
 
-  Synthesiser synth;
+  // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
+  Synthesiser polySynth;
+  Synthesiser monoSynth;
+  bool wasPolyMode = true;
+  MidiBuffer emptyMidi;
 
   // preset index
-  std::int32_t currentProgIndex;
+  std::int32_t currentProgIndex = 0;
+
+  // アップサンプリング用の作業バッファ（オーディオスレッドで確保しないようメンバに持つ）
+  AudioBuffer<float> upSampleBuffer;
+  MidiBuffer upMidi;
+
+  // フィルタ係数の再計算を変化時のみに抑えるための状態
+  float lastHicutFreq = -1.0f;
+  float lastLowcutFreq = -1.0f;
+  bool wasHicutEnabled = false;
+  bool wasLowcutEnabled = false;
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;
@@ -78,7 +95,5 @@ class PluginProcessor : public BaseAudioProcessor {
   AudioBufferQueue<float> scopeDataQueue;
   ScopeDataCollector<float> scopeDataCollector;
 
-  MidiBuffer eventsToAdd;
-  
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor )
 };

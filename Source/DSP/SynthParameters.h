@@ -9,6 +9,13 @@ const std::int32_t NUM_OF_PRESETS = 12;
 const std::int32_t VOICE_MAX = 8;
 const std::int32_t UP_SAMPLING_FACTOR = 2;
 
+// ステートXMLの形式バージョン（v1 は属性なし）。読込時にこれがあれば v1 判定をスキップする
+const std::int32_t STATE_VERSION = 3;
+const String STATE_VERSION_ATTRIBUTE = "version";
+// エコーの上限（パラメータ範囲と一致させ、バッファを事前確保するのに使う）
+const float ECHO_DURATION_MAX = 3.0f;
+const std::int32_t ECHO_REPEAT_MAX = 5;
+
 const StringArray OSC_WAVE_TYPES {
   "NES_Square50%",    "NES_Square25%",  "NES_Square12.5%",
   "NES_Triangle",     "NES_LongNoise",  "NES_ShortNoise",
@@ -127,7 +134,6 @@ class OptionsParameters : public SynthParametersBase {
  public:
   AudioParameterInt* PitchBendRange;
   AudioParameterInt* PitchStandard;
-  float currentBPM;
 
   OptionsParameters(AudioParameterInt* pitchBendRange,
                     AudioParameterInt* pitchStandard);

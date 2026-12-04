@@ -2,19 +2,84 @@
 
 namespace {
 const float MIN_DELTA = 0.0001f;
+
+// 波形名を保存する追加属性のサフィックス（OSC_WAVE_TYPES の並び替えに強くするため）
+const String WAVE_NAME_SUFFIX = "_NAME";
+
+// v1（OSC_COLOR_TYPE が存在しない頃）の波形リスト。index で保存されていたため名前で読み替える
+const StringArray OSC_WAVE_TYPES_V1 {
+  "NES_Square50%",  "NES_Square25%",  "NES_Square12.5%", "NES_Triangle",
+  "Pure_Square50%", "Pure_Square25%", "Pure_Square12.5%", "Pure_Triangle",
+  "Pure_Sine",      "Pure_Saw",       "NES_LongNoise",    "NES_ShortNoise",
+  "Pure_Lo-bitNoise", "Waveform Memory",
+};
+
+// パラメータ自身のデフォルト値（実値）を返す
+float def(const RangedAudioParameter* p) {
+  return p->convertFrom0to1(p->getDefaultValue());
+}
+
+int defIndex(const RangedAudioParameter* p) {
+  return roundToInt(def(p));
+}
+
+bool defBool(const RangedAudioParameter* p) {
+  return def(p) >= 0.5f;
+}
+
+// v1 ステートかどうか（version 属性があれば新形式。無く OSC_COLOR_TYPE も無いのは v1 の保存データ）
+bool isV1State(const XmlElement& xml) {
+  if (xml.hasAttribute(STATE_VERSION_ATTRIBUTE)) {
+    return false;
+  }
+  return !xml.hasAttribute("OSC_COLOR_TYPE");
+}
+
+void saveWaveChoice(XmlElement& xml, AudioParameterChoice* p) {
+  xml.setAttribute(p->paramID, p->getIndex());
+  xml.setAttribute(p->paramID + WAVE_NAME_SUFFIX, p->getCurrentChoiceName());
+}
+
+int loadWaveChoice(const XmlElement& xml, AudioParameterChoice* p) {
+  // 1. 名前が保存されていれば名前で引く
+  const auto nameAttr = p->paramID + WAVE_NAME_SUFFIX;
+  if (xml.hasAttribute(nameAttr)) {
+    const auto idx = p->choices.indexOf(xml.getStringAttribute(nameAttr));
+    if (idx >= 0) {
+      return idx;
+    }
+  }
+
+  const auto raw = xml.getIntAttribute(p->paramID, defIndex(p));
+
+  // 2. v1 ステートなら旧リストの名前経由で変換する
+  if (xml.hasAttribute(p->paramID) && isV1State(xml) && isPositiveAndBelow(raw, OSC_WAVE_TYPES_V1.size())) {
+    auto name = OSC_WAVE_TYPES_V1[raw];
+    if (name == "Pure_Lo-bitNoise") {
+      name = "Rough_Noise";
+    }
+    const auto idx = p->choices.indexOf(name);
+    if (idx >= 0) {
+      return idx;
+    }
+  }
+
+  // 3. それ以外は index のまま
+  return raw;
+}
 }  // namespace
 
 ChipOscillatorParameters::ChipOscillatorParameters(
     AudioParameterChoice* oscWaveType, AudioParameterFloat* volumeLevel,
     AudioParameterFloat* attack, AudioParameterFloat* decay,
-    AudioParameterFloat* sustain, AudioParameterFloat* release, 
+    AudioParameterFloat* sustain, AudioParameterFloat* release,
     AudioParameterChoice* colorType, AudioParameterFloat* colorDuration)
     : OscWaveType(oscWaveType),
       VolumeLevel(volumeLevel),
       Attack(attack),
       Decay(decay),
       Sustain(sustain),
-      Release(release), 
+      Release(release),
       ColorType(colorType),
       ColorDuration(colorDuration){
 }
@@ -32,7 +97,7 @@ void ChipOscillatorParameters::addAllParameters(AudioProcessor& processor) {
 
 void ChipOscillatorParameters::saveParameters(XmlElement& xml) {
   // 引数で受け取ったXmlElementクラスの参照を介して各パラメータのIDと値のペアをXMLフォーマットで書き込む。
-  xml.setAttribute(OscWaveType->paramID, OscWaveType->getIndex());
+  saveWaveChoice(xml, OscWaveType);
   xml.setAttribute(VolumeLevel->paramID, (double)VolumeLevel->get());
   xml.setAttribute(Attack->paramID, (double)Attack->get());
   xml.setAttribute(Decay->paramID, (double)Decay->get());
@@ -44,14 +109,14 @@ void ChipOscillatorParameters::saveParameters(XmlElement& xml) {
 
 void ChipOscillatorParameters::loadParameters(XmlElement& xml) {
   // 引数で受け取ったXmlElementクラスの参照を介してXMLフォーマットのデータから各パラメータに対応する値を読み込んで代入する。
-  *OscWaveType = xml.getIntAttribute(OscWaveType->paramID, 0);
-  *VolumeLevel = (float)xml.getDoubleAttribute(VolumeLevel->paramID, 1.0);
-  *Attack = (float)xml.getDoubleAttribute(Attack->paramID, 0.01);
-  *Decay = (float)xml.getDoubleAttribute(Decay->paramID, 0.01);
-  *Sustain = (float)xml.getDoubleAttribute(Sustain->paramID, 1.0);
-  *Release = (float)xml.getDoubleAttribute(Release->paramID, 0.01);
-  *ColorType = xml.getIntAttribute(ColorType->paramID, 0);
-  *ColorDuration = (float)xml.getDoubleAttribute(ColorDuration->paramID, 0.01);
+  *OscWaveType = loadWaveChoice(xml, OscWaveType);
+  *VolumeLevel = (float)xml.getDoubleAttribute(VolumeLevel->paramID, def(VolumeLevel));
+  *Attack = (float)xml.getDoubleAttribute(Attack->paramID, def(Attack));
+  *Decay = (float)xml.getDoubleAttribute(Decay->paramID, def(Decay));
+  *Sustain = (float)xml.getDoubleAttribute(Sustain->paramID, def(Sustain));
+  *Release = (float)xml.getDoubleAttribute(Release->paramID, def(Release));
+  *ColorType = xml.getIntAttribute(ColorType->paramID, defIndex(ColorType));
+  *ColorDuration = (float)xml.getDoubleAttribute(ColorDuration->paramID, def(ColorDuration));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -71,8 +136,8 @@ void SweepParameters::saveParameters(XmlElement& xml) {
 }
 
 void SweepParameters::loadParameters(XmlElement& xml) {
-  *SweepSwitch = xml.getIntAttribute(SweepSwitch->paramID, 0);
-  *SweepTime = (float)xml.getDoubleAttribute(SweepTime->paramID, 1.0);
+  *SweepSwitch = xml.getIntAttribute(SweepSwitch->paramID, defIndex(SweepSwitch));
+  *SweepTime = (float)xml.getDoubleAttribute(SweepTime->paramID, def(SweepTime));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -107,13 +172,13 @@ void VibratoParameters::saveParameters(XmlElement& xml) {
 }
 
 void VibratoParameters::loadParameters(XmlElement& xml) {
-  *VibratoEnable = (bool)xml.getBoolAttribute(VibratoEnable->paramID, true);
+  *VibratoEnable = xml.getBoolAttribute(VibratoEnable->paramID, defBool(VibratoEnable));
   *VibratoAttackDeleySwitch =
-      (bool)xml.getBoolAttribute(VibratoAttackDeleySwitch->paramID, true);
-  *VibratoAmount = (float)xml.getDoubleAttribute(VibratoAmount->paramID, 0.3);
-  *VibratoSpeed = (float)xml.getDoubleAttribute(VibratoSpeed->paramID, 2.0);
+      xml.getBoolAttribute(VibratoAttackDeleySwitch->paramID, defBool(VibratoAttackDeleySwitch));
+  *VibratoAmount = (float)xml.getDoubleAttribute(VibratoAmount->paramID, def(VibratoAmount));
+  *VibratoSpeed = (float)xml.getDoubleAttribute(VibratoSpeed->paramID, def(VibratoSpeed));
   *VibratoAttackTime =
-      (float)xml.getDoubleAttribute(VibratoAttackTime->paramID, 0.0);
+      (float)xml.getDoubleAttribute(VibratoAttackTime->paramID, def(VibratoAttackTime));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -129,12 +194,12 @@ void VoicingParameters::addAllParameters(AudioProcessor& processor) {
 
 void VoicingParameters::saveParameters(XmlElement& xml) {
   xml.setAttribute(VoicingSwitch->paramID, VoicingSwitch->getIndex());
-  xml.setAttribute(StepTime->paramID, StepTime->get());
+  xml.setAttribute(StepTime->paramID, (double)StepTime->get());
 }
 
 void VoicingParameters::loadParameters(XmlElement& xml) {
-  *VoicingSwitch = xml.getIntAttribute(VoicingSwitch->paramID, 0);
-  *StepTime = (float)xml.getDoubleAttribute(StepTime->paramID, 1.0);
+  *VoicingSwitch = xml.getIntAttribute(VoicingSwitch->paramID, defIndex(VoicingSwitch));
+  *StepTime = (float)xml.getDoubleAttribute(StepTime->paramID, def(StepTime));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -154,8 +219,8 @@ void OptionsParameters::saveParameters(XmlElement& xml) {
 }
 
 void OptionsParameters::loadParameters(XmlElement& xml) {
-  *PitchBendRange = xml.getIntAttribute(PitchBendRange->paramID, 2);
-  *PitchStandard = xml.getIntAttribute(PitchStandard->paramID, 440);
+  *PitchBendRange = xml.getIntAttribute(PitchBendRange->paramID, defIndex(PitchBendRange));
+  *PitchStandard = xml.getIntAttribute(PitchStandard->paramID, defIndex(PitchStandard));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -163,7 +228,8 @@ void OptionsParameters::loadParameters(XmlElement& xml) {
 WaveformMemoryParameters::WaveformMemoryParameters() {
   for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
     std::string name = "w" + std::to_string(i);
-    WaveSamplesArray[i] = new AudioParameterInt(name, name, 0, 31, 0);
+    // 4bit (0~15)
+    WaveSamplesArray[i] = new AudioParameterInt(name, name, 0, 15, 0);
   }
 }
 
@@ -182,7 +248,7 @@ void WaveformMemoryParameters::saveParameters(XmlElement& xml) {
 
 void WaveformMemoryParameters::loadParameters(XmlElement& xml) {
   for (auto i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-    *WaveSamplesArray[i] = xml.getIntAttribute(WaveSamplesArray[i]->paramID, 0);
+    *WaveSamplesArray[i] = xml.getIntAttribute(WaveSamplesArray[i]->paramID, defIndex(WaveSamplesArray[i]));
   }
 }
 
@@ -212,10 +278,10 @@ void MidiEchoParameters::saveParameters(XmlElement& xml) {
 }
 
 void MidiEchoParameters::loadParameters(XmlElement& xml) {
-  *IsEchoEnable = xml.getBoolAttribute(IsEchoEnable->paramID, true);
-  *EchoDuration = (float)xml.getDoubleAttribute(EchoDuration->paramID, 0.25);
-  *EchoRepeat = xml.getIntAttribute(EchoRepeat->paramID, 1);
-  *VolumeOffset = (float)xml.getDoubleAttribute(VolumeOffset->paramID, 50);
+  *IsEchoEnable = xml.getBoolAttribute(IsEchoEnable->paramID, defBool(IsEchoEnable));
+  *EchoDuration = (float)xml.getDoubleAttribute(EchoDuration->paramID, def(EchoDuration));
+  *EchoRepeat = xml.getIntAttribute(EchoRepeat->paramID, defIndex(EchoRepeat));
+  *VolumeOffset = (float)xml.getDoubleAttribute(VolumeOffset->paramID, def(VolumeOffset));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -239,21 +305,23 @@ void FilterParameters::addAllParameters(AudioProcessor& processor) {
 void FilterParameters::saveParameters(XmlElement& xml) {
   xml.setAttribute(HicutEnable->paramID, HicutEnable->get());
   xml.setAttribute(LowcutEnable->paramID, LowcutEnable->get());
-  xml.setAttribute(HicutFreq->paramID, HicutFreq->get());
-  xml.setAttribute(LowcutFreq->paramID, LowcutFreq->get());
+  xml.setAttribute(HicutFreq->paramID, (double)HicutFreq->get());
+  xml.setAttribute(LowcutFreq->paramID, (double)LowcutFreq->get());
 }
 
 void FilterParameters::loadParameters(XmlElement& xml) {
-  *HicutEnable = xml.getBoolAttribute(HicutEnable->paramID, false);
-  *LowcutEnable = xml.getBoolAttribute(LowcutEnable->paramID, false);
-  *HicutFreq = (float)xml.getDoubleAttribute(HicutFreq->paramID, 20000.0f);
-  *LowcutFreq = (float)xml.getDoubleAttribute(LowcutFreq->paramID, 20.0f);
+  *HicutEnable = xml.getBoolAttribute(HicutEnable->paramID, defBool(HicutEnable));
+  *LowcutEnable = xml.getBoolAttribute(LowcutEnable->paramID, defBool(LowcutEnable));
+  *HicutFreq = (float)xml.getDoubleAttribute(HicutFreq->paramID, def(HicutFreq));
+  *LowcutFreq = (float)xml.getDoubleAttribute(LowcutFreq->paramID, def(LowcutFreq));
 }
 
 //-----------------------------------------------------------------------------------------
 
 PresetsParameters::PresetsParameters() {
-  ProgramIndex = new AudioParameterInt("PROGRAM_INDEX", "Program-Index", 0, NUM_OF_PRESETS, 0);
+  // プリセット選択はホストの program 機能経由で行うため、オートメーション対象にはしない（IDは互換のため不変）
+  ProgramIndex = new AudioParameterInt("PROGRAM_INDEX", "Program-Index", 0, NUM_OF_PRESETS - 1, 0,
+                                       AudioParameterIntAttributes().withAutomatable(false));
 }
 
 void PresetsParameters::addAllParameters(AudioProcessor& processor) {
@@ -265,7 +333,7 @@ void PresetsParameters::saveParameters(XmlElement& xml) {
 }
 
 void PresetsParameters::loadParameters(XmlElement& xml) {
-  *ProgramIndex = xml.getIntAttribute(ProgramIndex->paramID, 0);
+  *ProgramIndex = xml.getIntAttribute(ProgramIndex->paramID, defIndex(ProgramIndex));
 }
 
 //-----------------------------------------------------------------------------------------
@@ -273,7 +341,8 @@ void PresetsParameters::loadParameters(XmlElement& xml) {
 WavePatternParameters::WavePatternParameters() {
   for (auto i = 0; i < WAVEPATTERN_LENGTH; ++i) {
     std::string name = "WavePattern" + std::to_string(i);
-    WavePatternArray[i] = new AudioParameterInt(name, name, 0, 7, 0);
+    // WaveTypes のスロット番号 (0 ~ WAVEPATTERN_TYPES-1)
+    WavePatternArray[i] = new AudioParameterInt(name, name, 0, WAVEPATTERN_TYPES - 1, 0);
   }
 
   for (auto i = 0; i < WAVEPATTERN_TYPES; ++i) {
@@ -303,23 +372,23 @@ void WavePatternParameters::saveParameters(XmlElement& xml) {
     xml.setAttribute(WavePatternArray[i]->paramID, (std::int32_t)WavePatternArray[i]->get());
   }
   for (auto i = 0; i < WAVEPATTERN_TYPES; ++i) {
-    xml.setAttribute(WaveTypes[i]->paramID, (std::int32_t)WaveTypes[i]->getIndex());
+    saveWaveChoice(xml, WaveTypes[i]);
   }
-  xml.setAttribute(PatternEnabled->paramID, (double)PatternEnabled->get());
-  xml.setAttribute(LoopEnabled->paramID, (double)LoopEnabled->get());
+  xml.setAttribute(PatternEnabled->paramID, PatternEnabled->get());
+  xml.setAttribute(LoopEnabled->paramID, LoopEnabled->get());
   xml.setAttribute(StepTime->paramID, (double)StepTime->get());
 }
 
 void WavePatternParameters::loadParameters(XmlElement& xml) {
   for (auto i = 0; i < WAVEPATTERN_LENGTH; ++i) {
-    *WavePatternArray[i] = xml.getIntAttribute(WavePatternArray[i]->paramID, 0);
+    *WavePatternArray[i] = xml.getIntAttribute(WavePatternArray[i]->paramID, defIndex(WavePatternArray[i]));
   }
   for (auto i = 0; i < WAVEPATTERN_TYPES; ++i) {
-    *WaveTypes[i] = xml.getIntAttribute(WaveTypes[i]->paramID, 0);
+    *WaveTypes[i] = loadWaveChoice(xml, WaveTypes[i]);
   }
-  *PatternEnabled = xml.getBoolAttribute(PatternEnabled->paramID, false);
-  *LoopEnabled = xml.getBoolAttribute(LoopEnabled->paramID, true);
-  *StepTime = xml.getDoubleAttribute(StepTime->paramID, 0.10f);
+  *PatternEnabled = xml.getBoolAttribute(PatternEnabled->paramID, defBool(PatternEnabled));
+  *LoopEnabled = xml.getBoolAttribute(LoopEnabled->paramID, defBool(LoopEnabled));
+  *StepTime = (float)xml.getDoubleAttribute(StepTime->paramID, def(StepTime));
 }
 
 //-----------------------------------------------------------------------------------------

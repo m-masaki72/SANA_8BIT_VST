@@ -38,12 +38,12 @@ PluginProcessor ::PluginProcessor ()
         new AudioParameterChoice("VOICING_TYPE", "Voicing-Type", VOICING_SWITCH, 0),
         new AudioParameterFloat("STEP_TIME", "Step-Time", {0.0f, 3.0f, MIN_DELTA}, 0.5f)),
       optionsParameters(
-        new AudioParameterInt("PITCH_BEND_RANGE", "Pitch-Bend-Range", 1, 13, 2),
+        new AudioParameterInt("PITCH_BEND_RANGE", "Pitch-Bend-Range", 0, 24, 2),
         new AudioParameterInt("PITCH_STANDARD", "Pitch-Standard", 400, 500, 440)),
       midiEchoParameters(
         new AudioParameterBool("ECHO_ENABLE", "Echo-Enable", false),
-        new AudioParameterFloat("ECHO_DURATION", "Echo-Duration", {0.01f, 3.0f, MIN_DELTA}, 0.1f),
-        new AudioParameterInt("ECHO_REPEAT", "Echo-Repeat", 1, 5, 1),
+        new AudioParameterFloat("ECHO_DURATION", "Echo-Duration", {0.01f, ECHO_DURATION_MAX, MIN_DELTA}, 0.1f),
+        new AudioParameterInt("ECHO_REPEAT", "Echo-Repeat", 1, ECHO_REPEAT_MAX, 1),
         new AudioParameterFloat("ECHO_VOLUMEOFFSET", "Echo-VolumeOffset", 0.0f, 200.0f, 50.0f)),
       filterParameters(
         new AudioParameterBool("HICUT_ENABLE", "Filter-Hicut-Enable", false),
@@ -70,13 +70,13 @@ PluginProcessor ::~PluginProcessor () {}
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
 
 int PluginProcessor::getCurrentProgram() {
-  currentProgIndex = presetsParameters.ProgramIndex->get();
   return presetsParameters.ProgramIndex->get();
 }
 
 void PluginProcessor::setCurrentProgram(int index) {
   if (currentProgIndex != index) {
     initProgram();
+    const auto noiseWaveIndex = OSC_WAVE_TYPES.indexOf("NES_LongNoise");
 
     switch (index) {
       case 0:
@@ -118,17 +118,17 @@ void PluginProcessor::setCurrentProgram(int index) {
         *sweepParameters.SweepTime = 3.0f;
         break;
       case 8:
-        *chipOscParameters.OscWaveType = 10;
+        *chipOscParameters.OscWaveType = noiseWaveIndex;
         *chipOscParameters.Decay = 0.200f;
         *chipOscParameters.Sustain = 0.0f;
         break;
       case 9:
-        *chipOscParameters.OscWaveType = 10;
+        *chipOscParameters.OscWaveType = noiseWaveIndex;
         *chipOscParameters.Decay = 0.800f;
         *chipOscParameters.Sustain = 0.0f;
         break;
       case 10:
-        *chipOscParameters.OscWaveType = 10;
+        *chipOscParameters.OscWaveType = noiseWaveIndex;
         *chipOscParameters.Attack = 0.100f;
         *chipOscParameters.Decay = 2.500f;
         *chipOscParameters.Sustain = 0.0f;
@@ -178,23 +178,26 @@ const String PluginProcessor::getProgramName(int index) {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) {
-  synth.clearSounds();
-  synth.clearVoices();
-  synth.setCurrentPlaybackSampleRate(sampleRate * UP_SAMPLING_FACTOR);
-
-  // サウンド再生可能なノート番号の範囲を定義する。関数"setRange"
-  // にて0～127の値をtrueに設定する。
+  // サウンド再生可能なノート番号の範囲を定義する。setRange(開始, ビット数, 値) なので 0～127 の128個
   BigInteger canPlayNotes;
-  canPlayNotes.setRange(0, 127, true);
-  // サウンド再生可能なチャンネル番号の範囲を定義する。関数"setRange"
-  // にて0～127の値をtrueに設定する。
+  canPlayNotes.setRange(0, 128, true);
+  // サウンド再生可能なチャンネル番号の範囲を定義する。MIDIチャンネル 1～16
   BigInteger canPlayChannels;
-  canPlayChannels.setRange(1, 2, true);
-  synth.addSound(new SimpleSound(canPlayNotes, canPlayChannels));
+  canPlayChannels.setRange(1, 16, true);
 
-  for (auto i = 0, voiceNum = getNumVoices(); i < voiceNum; ++i) {
-    addVoice();
+  // ボイスはここで全て確保し、Voicing 切替時はオーディオスレッドで new/delete しない。
+  // POLY 用 (VOICE_MAX ボイス) と MONO/PORTAMENTO 用 (1ボイス) の2つのシンセを持ち、使う方を切り替える
+  const std::pair<Synthesiser*, std::int32_t> synths[] = {{&polySynth, VOICE_MAX}, {&monoSynth, 1}};
+  for (const auto& [s, voiceNum] : synths) {
+    s->clearSounds();
+    s->clearVoices();
+    s->setCurrentPlaybackSampleRate(sampleRate * UP_SAMPLING_FACTOR);
+    s->addSound(new SimpleSound(canPlayNotes, canPlayChannels));
+    for (auto i = 0; i < voiceNum; ++i) {
+      addVoice(*s);
+    }
   }
+  wasPolyMode = isPolyMode();
 
   dsp::ProcessSpec spec = dsp::ProcessSpec();
   spec.sampleRate = sampleRate;
@@ -203,27 +206,50 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
   initEffecters(spec);
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
+
+  upSampleBuffer.setSize(std::max(1, getTotalNumOutputChannels()), samplesPerBlock * UP_SAMPLING_FACTOR);
+  upMidi.ensureSize(4096);
+
+  lastHicutFreq = -1.0f;
+  lastLowcutFreq = -1.0f;
+  wasHicutEnabled = false;
+  wasLowcutEnabled = false;
 }
 
 void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiMessages) {
-  // 高サンプルのバッファを用意しておく  
-  AudioBuffer<float> upSampleBuffer(buffer.getNumChannels(), buffer.getNumSamples() * UP_SAMPLING_FACTOR);
-  clearBuffers(buffer, upSampleBuffer);
+  const auto numSamples = buffer.getNumSamples();
+  const auto upNumSamples = numSamples * UP_SAMPLING_FACTOR;
+
+  // 高サンプルのバッファを用意しておく（容量内ならメモリ確保は発生しない）
+  buffer.clear();
+  upSampleBuffer.setSize(buffer.getNumChannels(), upNumSamples, false, false, true);
+  upSampleBuffer.clear();
 
   // MIDIキーボードUI情報の更新
-  keyboardState.processNextMidiBuffer(midiMessages, 0, buffer.getNumSamples(),true);
+  keyboardState.processNextMidiBuffer(midiMessages, 0, numSamples, true);
 
-  if (getNumVoices() != synth.getNumVoices()) {
-    changeVoiceSize();
+  // Voicing が切り替わったら、それまで使っていたシンセのノートはリリースさせて残響ごと鳴らし切る
+  const bool polyMode = isPolyMode();
+  if (polyMode != wasPolyMode) {
+    (wasPolyMode ? polySynth : monoSynth).allNotesOff(0, true);
+    wasPolyMode = polyMode;
+  }
+  auto& activeSynth = polyMode ? polySynth : monoSynth;
+  auto& inactiveSynth = polyMode ? monoSynth : polySynth;
+
+  // MIDIのタイムスタンプをアップサンプリング後のサンプル位置に合わせる
+  upMidi.clear();
+  for (const auto meta : midiMessages) {
+    upMidi.addEvent(meta.getMessage(), meta.samplePosition * UP_SAMPLING_FACTOR);
   }
 
-  procMidiMessages(buffer, midiMessages);
-
   // 波形生成
-  synth.renderNextBlock(upSampleBuffer, midiMessages, 0, upSampleBuffer.getNumSamples());
+  activeSynth.renderNextBlock(upSampleBuffer, upMidi, 0, upNumSamples);
+  // 非アクティブ側はリリース中のボイスだけを鳴らす（アクティブなボイスが無ければ何もしない）
+  inactiveSynth.renderNextBlock(upSampleBuffer, emptyMidi, 0, upNumSamples);
 
-  // アンチエイリアス
-  antiAliasFilter.process(buffer, upSampleBuffer, getTotalNumInputChannels(), getTotalNumOutputChannels());
+  // アンチエイリアス + ダウンサンプリング
+  antiAliasFilter.process(buffer, upSampleBuffer);
 
   // エフェクトセクション
   dsp::AudioBlock<float> audioBlock(buffer);
@@ -234,18 +260,8 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   drive.process(context);
 
   // フィルタ処理
-  {
-    if (filterParameters.HicutEnable->get()) {
-      *hicutFilter.state = *dsp::IIR::Coefficients<float>::makeLowPass(
-          getSampleRate(), filterParameters.HicutFreq->get());
-      hicutFilter.process(context);
-    }
-    if (filterParameters.LowcutEnable->get()) {
-      *lowcutFilter.state = *dsp::IIR::Coefficients<float>::makeHighPass(
-          getSampleRate(), filterParameters.LowcutFreq->get());
-      lowcutFilter.process(context);
-    }
-  }
+  processFilters(context);
+
   // クリッピング処理
   clipper.process(context);
 
@@ -265,6 +281,7 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
   // as intermediaries to make it easy to save and load complex data.
 
   std::unique_ptr<XmlElement> xml(new XmlElement("SimpleSynthParameters"));
+  xml->setAttribute(STATE_VERSION_ATTRIBUTE, STATE_VERSION);
 
   presetsParameters.saveParameters(*xml);
   chipOscParameters.saveParameters(*xml);
@@ -314,65 +331,53 @@ void PluginProcessor::initProgram() {
   *chipOscParameters.Decay = 0.000f;
   *chipOscParameters.Sustain = 1.0f;
   *chipOscParameters.Release = 0.000f;
+  *chipOscParameters.ColorType = 0;
+  *chipOscParameters.ColorDuration = 0.1f;
 
   *sweepParameters.SweepSwitch = 0;
   *sweepParameters.SweepTime = 1.0f;
 
   *vibratoParameters.VibratoEnable = true;
+  *vibratoParameters.VibratoAttackDeleySwitch = true;
   *vibratoParameters.VibratoAmount = 0.0f;
   *vibratoParameters.VibratoSpeed = 0.1000f;
   *vibratoParameters.VibratoAttackTime = 0.0f;
+
+  *midiEchoParameters.IsEchoEnable = false;
+
+  *filterParameters.HicutEnable = false;
+  *filterParameters.LowcutEnable = false;
+
+  *wavePatternParameters.PatternEnabled = false;
 }
 
-std::int32_t PluginProcessor::getNumVoices() {
-  if (voicingParameters.VoicingSwitch->getCurrentChoiceName() == "POLY") {
-    return VOICE_MAX;
-  } else {
-    return 1;
+bool PluginProcessor::isPolyMode() const {
+  return voicingParameters.VoicingSwitch->getIndex() == 0;
+}
+
+std::int32_t PluginProcessor::getNumActiveVoices() const {
+  return isPolyMode() ? polySynth.getNumVoices() : monoSynth.getNumVoices();
+}
+
+void PluginProcessor::addVoice(Synthesiser& target) {
+  target.addVoice(new SimpleVoice(&chipOscParameters, &sweepParameters,
+                                  &vibratoParameters, &voicingParameters,
+                                  &optionsParameters, &midiEchoParameters,
+                                  &waveformMemoryParameters, &wavePatternParameters));
+}
+
+// ホストに知らせる残響時間: リリース + (エコー有効なら エコー間隔 × 回数)
+double PluginProcessor::getTailLengthSeconds() const {
+  double tail = chipOscParameters.Release->get();
+  if (midiEchoParameters.IsEchoEnable->get()) {
+    tail += (double)midiEchoParameters.EchoDuration->get() * (double)midiEchoParameters.EchoRepeat->get();
   }
+  return tail;
 }
 
-void PluginProcessor::addVoice() {
-  synth.addVoice(new SimpleVoice(&chipOscParameters, &sweepParameters,
-                                 &vibratoParameters, &voicingParameters,
-                                 &optionsParameters, &midiEchoParameters,
-                                 &waveformMemoryParameters, &wavePatternParameters));
-}
-
-void PluginProcessor::changeVoiceSize() {
-  const auto voiceNum = getNumVoices();
-
-  while (synth.getNumVoices() != voiceNum) {
-    if (synth.getNumVoices() > voiceNum) {
-      synth.removeVoice(synth.getNumVoices() - 1);
-    } else {
-      addVoice();
-    }
-  }
-}
-
-void PluginProcessor::clearBuffers(AudioBuffer<float>& buffer, AudioBuffer<float>& upSampleBuffer) {
-  const auto totalNumInputChannels = getTotalNumInputChannels();
-  const auto totalNumOutputChannels = getTotalNumOutputChannels();
-  const auto totalChannel = totalNumInputChannels + totalNumInputChannels;
-  for (auto channel = 0; channel < totalChannel; ++channel) {
-    buffer.clear(channel, 0, buffer.getNumSamples());
-  }
-
-  for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i) {
-    upSampleBuffer.clear(i, 0, upSampleBuffer.getNumSamples());
-  }
-}
-
+// ソフトクリッパー（tanh）。出力は常に -1.0 ～ 1.0 に収まる
 float PluginProcessor::clippingFunction(float inputValue) {
-  // 双曲線正接...1の時に0.8の値を, -1の時に-0.8の値を取る
-  const float threshold = tanhf(inputValue);
-  float outputValue = inputValue;
-
-  // inputValueが正の値ならthresholdも正の値，inputValueが負の値ならthresholdも負の値を取るので，絶対値で比較する
-  if (abs(inputValue) >= abs(threshold)) outputValue = threshold;
-
-  return outputValue;
+  return tanhf(inputValue);
 }
 
 void PluginProcessor::initEffecters(dsp::ProcessSpec& spec) {
@@ -385,29 +390,39 @@ void PluginProcessor::initEffecters(dsp::ProcessSpec& spec) {
   lowcutFilter.prepare(spec);
 }
 
-void PluginProcessor::procMidiMessages(const AudioBuffer<float>& buffer, const MidiBuffer& midiMessages) {
-  auto midibuffer = midiMessages;
-  auto startSample = 0;
-  auto numSamples = buffer.getNumSamples();
-
-  MidiBuffer::Iterator i(midibuffer);
-  MidiMessage message;
-  int time;
-
-  {
-    MidiBuffer::Iterator i2(eventsToAdd);
-    const auto firstEventToAdd = eventsToAdd.getFirstEventTime();
-    const auto scaleFactor =
-        numSamples /
-        (float)(eventsToAdd.getLastEventTime() + 1 - firstEventToAdd);
-
-    while (i2.getNextEvent(message, time)) {
-      const int pos =
-          jlimit(0, numSamples - 1,
-                  roundToInt((time - firstEventToAdd) * scaleFactor));
-      midibuffer.addEvent(message, startSample + pos);
-    }
+// Hi-cut / Low-cut フィルタ。係数は周波数が変わった時だけ作り直す
+void PluginProcessor::processFilters(dsp::ProcessContextReplacing<float>& context) {
+  const auto sampleRate = getSampleRate();
+  if (sampleRate <= 0.0) {
+    return;
   }
+  const auto maxFreq = (float)(sampleRate * 0.49);
 
-  eventsToAdd.clear();
+  const bool hicutEnabled = filterParameters.HicutEnable->get();
+  if (hicutEnabled) {
+    const auto freq = std::min(filterParameters.HicutFreq->get(), maxFreq);
+    if (!wasHicutEnabled) {
+      hicutFilter.reset();
+    }
+    if (freq != lastHicutFreq) {
+      *hicutFilter.state = *dsp::IIR::Coefficients<float>::makeLowPass(sampleRate, freq);
+      lastHicutFreq = freq;
+    }
+    hicutFilter.process(context);
+  }
+  wasHicutEnabled = hicutEnabled;
+
+  const bool lowcutEnabled = filterParameters.LowcutEnable->get();
+  if (lowcutEnabled) {
+    const auto freq = std::min(filterParameters.LowcutFreq->get(), maxFreq);
+    if (!wasLowcutEnabled) {
+      lowcutFilter.reset();
+    }
+    if (freq != lastLowcutFreq) {
+      *lowcutFilter.state = *dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, freq);
+      lastLowcutFreq = freq;
+    }
+    lowcutFilter.process(context);
+  }
+  wasLowcutEnabled = lowcutEnabled;
 }
