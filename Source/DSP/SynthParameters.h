@@ -39,13 +39,18 @@ const StringArray OSC_COLOR_TYPES {
 };
 }
 
+using ParameterList = std::vector<RangedAudioParameter*>;
+
+// 登録・保存・読込は getParameters() の並び順で、パラメータの型ごとの共通処理で行う
 class SynthParametersBase {
  public:
-  virtual ~SynthParametersBase(){};
+  virtual ~SynthParametersBase() = default;
 
-  virtual void addAllParameters(AudioProcessor& processor) = 0;
-  virtual void saveParameters(XmlElement& xml) = 0;
-  virtual void loadParameters(XmlElement& xml) = 0;
+  virtual ParameterList getParameters() = 0;
+
+  void addAllParameters(AudioProcessor& processor);
+  void saveParameters(XmlElement& xml);
+  void loadParameters(const XmlElement& xml);
 };
 
 class ChipOscillatorParameters : public SynthParametersBase {
@@ -68,9 +73,7 @@ class ChipOscillatorParameters : public SynthParametersBase {
                            AudioParameterChoice* colorType,
                            AudioParameterFloat* colorDuration);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   ChipOscillatorParameters(){};
@@ -84,9 +87,7 @@ class SweepParameters : public SynthParametersBase {
   SweepParameters(AudioParameterChoice* SweepSwitch,
                   AudioParameterFloat* SweepTime);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   SweepParameters(){};
@@ -106,9 +107,7 @@ class VibratoParameters : public SynthParametersBase {
                     AudioParameterFloat* vibratoSpeed,
                     AudioParameterFloat* vibratoAttackTime);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   VibratoParameters(){};
@@ -122,9 +121,7 @@ class VoicingParameters : public SynthParametersBase {
   VoicingParameters(AudioParameterChoice* sweepSwitch,
                     AudioParameterFloat* stepTime);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   VoicingParameters(){};
@@ -138,9 +135,7 @@ class OptionsParameters : public SynthParametersBase {
   OptionsParameters(AudioParameterInt* pitchBendRange,
                     AudioParameterInt* pitchStandard);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   OptionsParameters(){};
@@ -152,9 +147,7 @@ class WaveformMemoryParameters : public SynthParametersBase {
 
   WaveformMemoryParameters();
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
 };
@@ -171,9 +164,7 @@ class MidiEchoParameters : public SynthParametersBase {
                      AudioParameterInt* echoRepeat,
                      AudioParameterFloat* volumeOffset);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   MidiEchoParameters(){};
@@ -191,9 +182,7 @@ class FilterParameters : public SynthParametersBase {
                    AudioParameterFloat* hicutFreq,
                    AudioParameterFloat* lowcutFreq);
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
   FilterParameters(){};
@@ -204,9 +193,7 @@ class PresetsParameters : public SynthParametersBase {
   AudioParameterInt* ProgramIndex;
   PresetsParameters();
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
 };
@@ -221,9 +208,7 @@ class WavePatternParameters : public SynthParametersBase {
 
   WavePatternParameters();
 
-  virtual void addAllParameters(AudioProcessor& processor) override;
-  virtual void saveParameters(XmlElement& xml) override;
-  virtual void loadParameters(XmlElement& xml) override;
+  ParameterList getParameters() override;
 
  private:
 };

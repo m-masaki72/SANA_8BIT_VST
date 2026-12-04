@@ -52,33 +52,15 @@ float Waveforms::roughSaw(float angle) {
 }
 
 float Waveforms::square(float angle) {
-  checkAngleRange(angle);
-
-  if (angle <= ONE_PI) {
-    return 1.0f;
-  } else {
-    return -1.0f;
-  }
+  return pulse(angle, ONE_PI);
 }
 
 float Waveforms::square25(float angle) {
-  checkAngleRange(angle);
-
-  if (angle <= HALF_PI) {
-    return 1.0f;
-  } else {
-    return -1.0f;
-  }
+  return pulse(angle, HALF_PI);
 }
 
 float Waveforms::square125(float angle) {
-  checkAngleRange(angle);
-
-  if (angle <= HALF_PI / 2) {
-    return 1.0f;
-  } else {
-    return -1.0f;
-  }
+  return pulse(angle, HALF_PI / 2);
 }
 
 float Waveforms::triangle(float angle) {
@@ -143,33 +125,15 @@ float Waveforms::lobitNoise(const float angleDelta) {
 }
 
 float Waveforms::nesSquare(float angle) {
-  checkAngleRange(angle);
-
-  if (angle <= ONE_PI) {
-    return high_pass(1.0f);
-  } else {
-    return high_pass(-1.0f);
-  }
+  return high_pass(pulse(angle, ONE_PI));
 }
 
 float Waveforms::nesSquare25(float angle) {
-  checkAngleRange(angle);
-
-  if (angle <= HALF_PI) {
-    return high_pass(1.0f);
-  } else {
-    return high_pass(-1.0f);
-  }
+  return high_pass(pulse(angle, HALF_PI));
 }
 
 float Waveforms::nesSquare125(float angle) {
-  checkAngleRange(angle);
-
-  if (angle <= HALF_PI / 2) {
-    return high_pass(1.0f);
-  } else {
-    return high_pass(-1.0f);
-  }
+  return high_pass(pulse(angle, HALF_PI / 2));
 }
 
 float Waveforms::nesTriangle(float angle) {
@@ -211,6 +175,11 @@ void Waveforms::checkAngleRange(float& angle) {
       angle = 0.0f;
     }
   }
+}
+
+float Waveforms::pulse(float angle, float highUntil) {
+  checkAngleRange(angle);
+  return angle <= highUntil ? 1.0f : -1.0f;
 }
 
 float Waveforms::high_pass(float in) {

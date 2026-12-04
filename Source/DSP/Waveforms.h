@@ -30,6 +30,8 @@ class Waveforms {
  private:
   static float quantize(float sample, int qNum);
   static void checkAngleRange(float& angle);
+  // 0 <= angle <= highUntil で +1、それ以外 -1 のパルス波（デューティ比 = highUntil / 2π）
+  static float pulse(float angle, float highUntil);
   bool advanceNoiseClock(float angleDelta);
   float high_pass(float in);
 

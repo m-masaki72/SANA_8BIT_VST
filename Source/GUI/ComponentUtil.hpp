@@ -40,9 +40,27 @@ void setParameter(Param* param, Value value, bool alreadyInGesture = false) {
     param->endChangeGesture();
   }
 }
+inline float enabledAlpha(bool enabled) { return enabled ? 1.0f : 0.4f; }
 }  // namespace sana_gui
 
-class TextSlider : public Component {
+// パラメータと結び付いたウィジェット。GUI 操作は自分でパラメータへ書き込み、
+// syncFromParameter() でパラメータ側の値（オートメーション等）を表示へ反映する
+class ParameterWidget : public Component {
+ public:
+  // GUI 操作でパラメータを書き込んだ後に呼ばれる（パネルのレイアウト更新など用）
+  std::function<void()> onUserChange;
+
+  virtual void syncFromParameter() = 0;
+
+ protected:
+  void notifyUserChange() {
+    if (onUserChange) {
+      onUserChange();
+    }
+  }
+};
+
+class TextSlider : public ParameterWidget {
   public:
   int LOCAL_MARGIN = 2;
   int LABEL_WIDTH = 60;
@@ -51,14 +69,12 @@ class TextSlider : public Component {
   Label label;
 
   TextSlider(std::string labelName, std::string unit, float value, float start,
-             float end, Slider::Listener *listener, float degree = 0.1f,
-             float pivot = 0.0f)
+             float end, float degree = 0.1f, float pivot = 0.0f)
       : slider(Slider::SliderStyle::LinearHorizontal,
                Slider::TextEntryBoxPosition::TextBoxLeft) {
     slider.setRange(start, end, degree);
     slider.setValue(value, dontSendNotification);
     slider.setTextValueSuffix(std::string(" ") + unit);
-    slider.addListener(listener);
 
     if (pivot > 0.0f) {
       slider.setSkewFactorFromMidPoint(pivot);
@@ -73,17 +89,17 @@ class TextSlider : public Component {
   };
 
   TextSlider(std::string labelName, std::string unit,
-             AudioParameterFloat *param, Slider::Listener *listener,
-             float degree = 0.1f, float pivot = 0.0f)
+             AudioParameterFloat *param, float degree = 0.1f, float pivot = 0.0f)
       : TextSlider(labelName, unit, param->get(), param->range.start,
-                   param->range.end, listener, degree, pivot) {
+                   param->range.end, degree, pivot) {
     attachGesture(param);
+    bindParameter(param);
   };
-  TextSlider(std::string labelName, std::string unit, AudioParameterInt *param,
-             Slider::Listener *listener)
+  TextSlider(std::string labelName, std::string unit, AudioParameterInt *param)
       : TextSlider(labelName, unit, param->get(), param->getRange().getStart(),
-                   param->getRange().getEnd(), listener, 1.0f) {
+                   param->getRange().getEnd(), 1.0f) {
     attachGesture(param);
+    bindParameter(param);
   };
 
   // ドラッグ（IncDec ボタン操作を含む）の間はホストにジェスチャー中であることを伝える
@@ -96,6 +112,22 @@ class TextSlider : public Component {
       param->endChangeGesture();
       _dragging = false;
     };
+  }
+
+  // スライダー操作でパラメータへ書き込み、同期時はパラメータの値を表示する
+  template <typename Param>
+  void bindParameter(Param *param) {
+    slider.onValueChange = [this, param] {
+      sana_gui::setParameter(param, (decltype(param->get()))getValue(), isDragging());
+      notifyUserChange();
+    };
+    _sync = [this, param] { setValue((float)param->get()); };
+  }
+
+  void syncFromParameter() override {
+    if (_sync) {
+      _sync();
+    }
   }
 
   bool isDragging() const { return _dragging; }
@@ -117,34 +149,33 @@ class TextSlider : public Component {
 
   virtual float getValue() { return (float)slider.getValue(); };
 
-  virtual void addListener(Slider::Listener *listener) {
-    slider.addListener(listener);
-  };
-
  private:
   TextSlider();
   bool _dragging = false;
+  std::function<void()> _sync;
 };
 
 class TextSliderIncDec : public TextSlider {
  public:
   TextSliderIncDec(std::string labelName, std::string unit, int value,
-                   int start, int end, Slider::Listener *listener)
-      : TextSlider(labelName, unit, value, start, end, listener, 1.0f) {
+                   int start, int end)
+      : TextSlider(labelName, unit, value, start, end, 1.0f) {
     slider.setSliderStyle(Slider::SliderStyle::IncDecButtons);
   };
 
-  TextSliderIncDec(std::string labelName, std::string unit,
-                   AudioParameterInt *param, Slider::Listener *listener)
+  // IncDec はクリックごとに setParameter 側でジェスチャーを張る（ドラッグジェスチャーは付けない）
+  TextSliderIncDec(std::string labelName, std::string unit, AudioParameterInt *param)
       : TextSliderIncDec(labelName, unit, param->get(),
                          param->getRange().getStart(),
-                         param->getRange().getEnd(), listener){};
+                         param->getRange().getEnd()) {
+    bindParameter(param);
+  };
 
  private:
   TextSliderIncDec();
 };
 
-class TextSelector : public Component {
+class TextSelector : public ParameterWidget {
  public:
   int LOCAL_MARGIN = 2;
   int LABEL_WIDTH = 60;
@@ -152,12 +183,15 @@ class TextSelector : public Component {
   ComboBox selector;
   Label label;
 
-  TextSelector(std::string labelName, AudioParameterChoice *paramList, ComboBox::Listener *listener)
-      : selector(labelName) {
-    selector.addItemList(paramList->getAllValueStrings(), 1);
-    selector.setSelectedItemIndex(paramList->getIndex(), dontSendNotification);
+  TextSelector(std::string labelName, AudioParameterChoice *param)
+      : selector(labelName), _param(param) {
+    selector.addItemList(param->getAllValueStrings(), 1);
+    selector.setSelectedItemIndex(param->getIndex(), dontSendNotification);
     selector.setJustificationType(Justification::centred);
-    selector.addListener(listener);
+    selector.onChange = [this] {
+      sana_gui::setParameter(_param, getSelectedItemIndex());
+      notifyUserChange();
+    };
     addAndMakeVisible(selector);
 
     label.setText(labelName, dontSendNotification);
@@ -166,14 +200,12 @@ class TextSelector : public Component {
     addAndMakeVisible(label);
   };
 
+  void syncFromParameter() override { setSelectedItemIndex(_param->getIndex()); }
+
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
     label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
     selector.setBounds(bounds.reduced(LOCAL_MARGIN * 2));
-  };
-
-  virtual void addListener(ComboBox::Listener *listener) {
-    selector.addListener(listener);
   };
 
   virtual int getSelectedItemIndex() {
@@ -191,21 +223,27 @@ class TextSelector : public Component {
 
  private:
   TextSelector();
+  AudioParameterChoice *_param;
 };
 
-class SwitchButton : public Component {
+class SwitchButton : public ParameterWidget {
  public:
   const std::int32_t LOCAL_MARGIN = 2;
   const std::int32_t LABEL_WIDTH = 60;
 
   ToggleButton button;
 
-  SwitchButton(std::string label, AudioParameterBool *param, ToggleButton::Listener *listener) {
+  SwitchButton(std::string label, AudioParameterBool *param) : _param(param) {
     button.setButtonText(label);
     button.setToggleState(param->get(), dontSendNotification);
-    button.addListener(listener);
+    button.onClick = [this] {
+      sana_gui::setParameter(_param, getToggleState());
+      notifyUserChange();
+    };
     addAndMakeVisible(button);
   };
+
+  void syncFromParameter() override { setToggleState(_param->get()); }
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
@@ -219,12 +257,9 @@ class SwitchButton : public Component {
 
   virtual bool getToggleState() { return button.getToggleState(); }
 
-  virtual void addListener(Button::Listener *listener) {
-    button.addListener(listener);
-  };
-
  private:
   SwitchButton();
+  AudioParameterBool *_param;
 };
 
 class PageButton : public Component {

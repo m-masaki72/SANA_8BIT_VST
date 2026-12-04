@@ -53,19 +53,18 @@ PluginProcessor ::PluginProcessor ()
       waveformMemoryParameters(),
       wavePatternParameters(),
       scopeDataCollector(scopeDataQueue) {
-  presetsParameters.addAllParameters(*this);
-  chipOscParameters.addAllParameters(*this);
-  sweepParameters.addAllParameters(*this);
-  vibratoParameters.addAllParameters(*this);
-  voicingParameters.addAllParameters(*this);
-  optionsParameters.addAllParameters(*this);
-  midiEchoParameters.addAllParameters(*this);
-  waveformMemoryParameters.addAllParameters(*this);
-  filterParameters.addAllParameters(*this);
-  wavePatternParameters.addAllParameters(*this);
+  for (auto* group : allParameterGroups()) {
+    group->addAllParameters(*this);
+  }
 }
 
 PluginProcessor ::~PluginProcessor () {}
+
+std::array<SynthParametersBase*, 10> PluginProcessor::allParameterGroups() {
+  return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
+          &voicingParameters,  &optionsParameters,  &midiEchoParameters,       &waveformMemoryParameters,
+          &filterParameters,   &wavePatternParameters};
+}
 
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
 
@@ -147,34 +146,11 @@ void PluginProcessor::setCurrentProgram(int index) {
 }
 
 const String PluginProcessor::getProgramName(int index) {
-  switch (index) {
-    case 0:
-      return ("Initial Program");
-    case 1:
-      return ("Voice Lead");
-    case 2:
-      return ("String");
-    case 3:
-      return ("Mallet");
-    case 4:
-      return ("Brass");
-    case 5:
-      return ("Modulated Lead");
-    case 6:
-      return ("Backing Lead");
-    case 7:
-      return ("Riser Lead");
-    case 8:
-      return ("Noise Hihat");
-    case 9:
-      return ("Noise Snare");
-    case 10:
-      return ("Noise Cymbal");
-    case 11:
-      return ("Pulse Bass&Tom");
-    default:
-      return ("");
-  }
+  static const char* const names[NUM_OF_PRESETS] = {
+      "Initial Program", "Voice Lead",   "String",      "Mallet",       "Brass",        "Modulated Lead",
+      "Backing Lead",    "Riser Lead",   "Noise Hihat", "Noise Snare",  "Noise Cymbal", "Pulse Bass&Tom",
+  };
+  return isPositiveAndBelow(index, NUM_OF_PRESETS) ? String(names[index]) : String();
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) {
@@ -207,13 +183,9 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
 
-  upSampleBuffer.setSize(std::max(1, getTotalNumOutputChannels()), samplesPerBlock * UP_SAMPLING_FACTOR);
+  // 全ボイスは全チャンネルに同じ値を書くので、内部処理はモノラル1chで行い最後に複製する
+  upSampleBuffer.setSize(1, samplesPerBlock * UP_SAMPLING_FACTOR);
   upMidi.ensureSize(4096);
-
-  lastHicutFreq = -1.0f;
-  lastLowcutFreq = -1.0f;
-  wasHicutEnabled = false;
-  wasLowcutEnabled = false;
 }
 
 void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiMessages) {
@@ -224,7 +196,7 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // 高サンプルのバッファを用意しておく（容量内ならメモリ確保は発生しない）
   buffer.clear();
-  upSampleBuffer.setSize(buffer.getNumChannels(), upNumSamples, false, false, true);
+  upSampleBuffer.setSize(1, upNumSamples, false, false, true);
   upSampleBuffer.clear();
 
   // MIDIキーボードUI情報の更新
@@ -254,7 +226,11 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   antiAliasFilter.process(buffer, upSampleBuffer);
 
   // エフェクトセクション
-  dsp::AudioBlock<float> audioBlock(buffer);
+  if (buffer.getNumChannels() == 0) {
+    return;
+  }
+  // ch0 だけ処理して他チャンネルへ複製（各段はチャンネル独立なので結果は全ch処理と同一）
+  dsp::AudioBlock<float> audioBlock = dsp::AudioBlock<float>(buffer).getSingleChannelBlock(0);
   dsp::ProcessContextReplacing<float> context(audioBlock);
 
   // ゲインを上げる
@@ -266,6 +242,9 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // クリッピング処理
   clipper.process(context);
+  for (auto ch = 1; ch < buffer.getNumChannels(); ++ch) {
+    buffer.copyFrom(ch, 0, buffer, 0, 0, numSamples);
+  }
 
   // ⑧現時点でオーディオバッファで保持しているサンプルデータをScopeDataCollectorクラスのオブジェクトに渡す。
   scopeDataCollector.process(buffer.getReadPointer(0),
@@ -285,16 +264,9 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
   std::unique_ptr<XmlElement> xml(new XmlElement("SimpleSynthParameters"));
   xml->setAttribute(STATE_VERSION_ATTRIBUTE, STATE_VERSION);
 
-  presetsParameters.saveParameters(*xml);
-  chipOscParameters.saveParameters(*xml);
-  sweepParameters.saveParameters(*xml);
-  vibratoParameters.saveParameters(*xml);
-  voicingParameters.saveParameters(*xml);
-  optionsParameters.saveParameters(*xml);
-  midiEchoParameters.saveParameters(*xml);
-  waveformMemoryParameters.saveParameters(*xml);
-  filterParameters.saveParameters(*xml);
-  wavePatternParameters.saveParameters(*xml);
+  for (auto* group : allParameterGroups()) {
+    group->saveParameters(*xml);
+  }
 
   copyXmlToBinary(*xml, destData);
 }
@@ -309,16 +281,9 @@ void PluginProcessor::setStateInformation(const void* data,
 
   if (xmlState.get() != nullptr) {
     if (xmlState->hasTagName("SimpleSynthParameters")) {
-      presetsParameters.loadParameters(*xmlState);
-      chipOscParameters.loadParameters(*xmlState);
-      sweepParameters.loadParameters(*xmlState);
-      vibratoParameters.loadParameters(*xmlState);
-      voicingParameters.loadParameters(*xmlState);
-      optionsParameters.loadParameters(*xmlState);
-      midiEchoParameters.loadParameters(*xmlState);
-      waveformMemoryParameters.loadParameters(*xmlState);
-      filterParameters.loadParameters(*xmlState);
-      wavePatternParameters.loadParameters(*xmlState);
+      for (auto* group : allParameterGroups()) {
+        group->loadParameters(*xmlState);
+      }
     }
 
     // Preset用のパラメータを更新（変数をローカルintで保存しないとシンセ終了時にフリーズする
@@ -392,39 +357,39 @@ void PluginProcessor::initEffecters(dsp::ProcessSpec& spec) {
   lowcutFilter.prepare(spec);
 }
 
-// Hi-cut / Low-cut フィルタ。係数は周波数が変わった時だけ作り直す
+void PluginProcessor::CutFilter::prepare(const dsp::ProcessSpec& spec) {
+  filter.prepare(spec);
+  lastFreq = -1.0f;
+  wasEnabled = false;
+}
+
+void PluginProcessor::CutFilter::process(dsp::ProcessContextReplacing<float>& context, bool enabled,
+                                         double sampleRate, float freq, MakeCoefficients makeCoefficients) {
+  if (enabled) {
+    if (!wasEnabled) {
+      filter.reset();
+    }
+    if (freq != lastFreq) {
+      *filter.state = *makeCoefficients(sampleRate, freq);
+      lastFreq = freq;
+    }
+    filter.process(context);
+  }
+  wasEnabled = enabled;
+}
+
 void PluginProcessor::processFilters(dsp::ProcessContextReplacing<float>& context) {
   const auto sampleRate = getSampleRate();
   if (sampleRate <= 0.0) {
     return;
   }
   const auto maxFreq = (float)(sampleRate * 0.49);
+  using Coefficients = CutFilter::Coefficients;
 
-  const bool hicutEnabled = filterParameters.HicutEnable->get();
-  if (hicutEnabled) {
-    const auto freq = std::min(filterParameters.HicutFreq->get(), maxFreq);
-    if (!wasHicutEnabled) {
-      hicutFilter.reset();
-    }
-    if (freq != lastHicutFreq) {
-      *hicutFilter.state = *dsp::IIR::Coefficients<float>::makeLowPass(sampleRate, freq);
-      lastHicutFreq = freq;
-    }
-    hicutFilter.process(context);
-  }
-  wasHicutEnabled = hicutEnabled;
-
-  const bool lowcutEnabled = filterParameters.LowcutEnable->get();
-  if (lowcutEnabled) {
-    const auto freq = std::min(filterParameters.LowcutFreq->get(), maxFreq);
-    if (!wasLowcutEnabled) {
-      lowcutFilter.reset();
-    }
-    if (freq != lastLowcutFreq) {
-      *lowcutFilter.state = *dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, freq);
-      lastLowcutFreq = freq;
-    }
-    lowcutFilter.process(context);
-  }
-  wasLowcutEnabled = lowcutEnabled;
+  hicutFilter.process(context, filterParameters.HicutEnable->get(), sampleRate,
+                      std::min(filterParameters.HicutFreq->get(), maxFreq),
+                      [](double sr, float f) { return Coefficients::makeLowPass(sr, f); });
+  lowcutFilter.process(context, filterParameters.LowcutEnable->get(), sampleRate,
+                       std::min(filterParameters.LowcutFreq->get(), maxFreq),
+                       [](double sr, float f) { return Coefficients::makeHighPass(sr, f); });
 }

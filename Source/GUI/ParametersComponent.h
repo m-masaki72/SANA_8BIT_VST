@@ -7,33 +7,56 @@ String waveformToText(const WaveformMemoryParameters& params);
 std::int32_t parseWaveformText(const String& text, WaveformMemoryParameters& params);
 bool loadWaveformFile(const File& file, WaveformMemoryParameters& params);
 
+// パラメータパネルの共通部分: 見出しの描画、登録ウィジェットの定期同期、行レイアウト補助
 class BaseComponent : public Component, private juce::Timer {
  public:
-  BaseComponent() { startTimerHz(5); };
-  virtual void paint(Graphics& g) = 0;
-  virtual void resized() = 0;
+  explicit BaseComponent(String title) : _title(std::move(title)) { startTimerHz(5); };
+
+  // 非表示のパネル（別ページ）はポーリングを止め、表示された瞬間に最新値へ同期する
+  void visibilityChanged() override {
+    if (isVisible()) {
+      timerCallback();
+      startTimerHz(5);
+    } else {
+      stopTimer();
+    }
+  }
+
+  void paint(Graphics& g) override { sana_gui::paintPanelHeader(g, getLocalBounds(), _title); }
+
+ protected:
+  // 表示してから、定期同期の対象に登録する
+  void addParameterWidget(ParameterWidget& widget) {
+    addAndMakeVisible(widget);
+    _widgets.push_back(&widget);
+  }
+
+  // 同期の後に呼ばれる。パラメータに応じた見た目（有効/無効の透明度など）を更新する
+  virtual void updateState() {}
+
+  // 見出しを除いた領域と、それを rows 等分した1行の高さ
+  Rectangle<int> contentBounds() const { return getLocalBounds().withTrimmedTop((int)sana_gui::HEADER_HEIGHT); }
+  std::int32_t rowHeight(float rows) const { return std::int32_t((getHeight() - sana_gui::HEADER_HEIGHT) / rows); }
 
  private:
-  virtual void timerCallback() = 0;
+  void timerCallback() override {
+    for (auto* widget : _widgets) {
+      widget->syncFromParameter();
+    }
+    updateState();
+  }
+
+  String _title;
+  std::vector<ParameterWidget*> _widgets;
 };
 
-class ChipOscillatorComponent : public BaseComponent,
-                                ComboBox::Listener,
-                                Slider::Listener {
+class ChipOscillatorComponent : public BaseComponent {
  public:
   ChipOscillatorComponent(ChipOscillatorParameters* oscParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   ChipOscillatorComponent();
-
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-  virtual void comboBoxChanged(ComboBox* comboBoxThatHasChanged) override;
-
-  ChipOscillatorParameters* _oscParamsPtr;
 
   TextSelector waveTypeSelector;
   TextSlider volumeLevelSlider;
@@ -45,23 +68,14 @@ class ChipOscillatorComponent : public BaseComponent,
   TextSlider colorDurationSlider;
 };
 
-class SweepParametersComponent : public BaseComponent,
-                                 Slider::Listener,
-                                 ComboBox::Listener {
+class SweepParametersComponent : public BaseComponent {
  public:
   SweepParametersComponent(SweepParameters* sweepParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   SweepParametersComponent();
-
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-  virtual void comboBoxChanged(ComboBox* comboBoxThatHasChanged) override;
-  bool isEditable();
-  void updateAlpha();
+  void updateState() override;
 
   SweepParameters* _sweepParamsPtr;
 
@@ -69,23 +83,14 @@ class SweepParametersComponent : public BaseComponent,
   TextSlider timeSlider;
 };
 
-class VibratoParametersComponent : public BaseComponent,
-                                   Button::Listener,
-                                   Slider::Listener {
+class VibratoParametersComponent : public BaseComponent {
  public:
   VibratoParametersComponent(VibratoParameters* vibratoParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   VibratoParametersComponent();
-
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-  virtual void buttonClicked(Button* button) override;
-  bool isEditable();
-  void updateAlpha();
+  void updateState() override;
 
   VibratoParameters* _vibratoParamsPtr;
 
@@ -96,23 +101,14 @@ class VibratoParametersComponent : public BaseComponent,
   TextSlider attackDeleyTimeSlider;
 };
 
-class VoicingParametersComponent : public BaseComponent,
-                                   ComboBox::Listener,
-                                   Slider::Listener {
+class VoicingParametersComponent : public BaseComponent {
  public:
   VoicingParametersComponent(VoicingParameters* voicingParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   VoicingParametersComponent();
-
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-  virtual void comboBoxChanged(ComboBox* comboBoxThatHasChanged) override;
-
-  void updateAlpha();
+  void updateState() override;
 
   VoicingParameters* _voicingParamsPtr;
 
@@ -120,42 +116,26 @@ class VoicingParametersComponent : public BaseComponent,
   TextSlider stepTimeSlider;
 };
 
-class OptionsParametersComponent : public BaseComponent, Slider::Listener {
+class OptionsParametersComponent : public BaseComponent {
  public:
   OptionsParametersComponent(OptionsParameters* optionsParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   OptionsParametersComponent();
 
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-
-  OptionsParameters* _optionsParamsPtr;
-
   TextSliderIncDec pitchStandardSlider;
   TextSliderIncDec pitchBendRangeSlider;
 };
 
-class MidiEchoParametersComponent : public BaseComponent,
-                                    Button::Listener,
-                                    Slider::Listener {
+class MidiEchoParametersComponent : public BaseComponent {
  public:
   MidiEchoParametersComponent(MidiEchoParameters* midiEchoParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   MidiEchoParametersComponent();
-
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-  virtual void buttonClicked(Button* button) override;
-  bool isEditable();
-  void updateAlpha();
+  void updateState() override;
 
   MidiEchoParameters* _midiEchoParamsPtr;
 
@@ -209,23 +189,14 @@ class WaveformMemoryParametersComponent : public Component,
   const int FILE_BROWSER_WIDTH = 240;
 };
 
-class FilterParametersComponent : public BaseComponent,
-                                  Button::Listener,
-                                  Slider::Listener {
+class FilterParametersComponent : public BaseComponent {
  public:
   FilterParametersComponent(FilterParameters* filterParams);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
   FilterParametersComponent();
-
-  virtual void timerCallback() override;
-  virtual void sliderValueChanged(Slider* slider) override;
-  virtual void buttonClicked(Button* button) override;
-
-  void updateAlpha();
+  void updateState() override;
 
   FilterParameters* _filterParamsPtr;
 
@@ -236,22 +207,12 @@ class FilterParametersComponent : public BaseComponent,
   TextSlider lowcutFreqSlider;
 };
 
-class WavePatternsComponent : public BaseComponent,
-                              public Button::Listener,
-                              public Slider::Listener,
-                              public ComboBox::Listener {
+class WavePatternsComponent : public BaseComponent {
  public:
   WavePatternsComponent(WavePatternParameters* wavePatternParameters);
-
-  virtual void paint(Graphics& g) override;
   virtual void resized() override;
 
  private:
-  virtual void timerCallback() override;
-  virtual void comboBoxChanged(ComboBox* comboBoxThatHasChanged) override;
-  virtual void buttonClicked(Button* button) override;
-  virtual void sliderValueChanged(Slider* slider) override;
-
   WavePatternParameters* _wavePatternParameters;
   SwitchButton _enableSwitch;
   SwitchButton _loopSwitch;
