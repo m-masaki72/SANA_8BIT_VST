@@ -89,6 +89,10 @@ jobs:
     if: ${{ inputs.build_macos }}
     runs-on: macos-latest
     timeout-minutes: 45
+    # juceaide はネストした CMake でビルドされ CMAKE_OSX_DEPLOYMENT_TARGET が渡らない。
+    # ホスト(macOS 15+)基準だと CGWindowListCreateImage が「廃止」でエラーになるため環境変数で下げる
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "10.13"
 
     steps:
     - name: Checkout repository
