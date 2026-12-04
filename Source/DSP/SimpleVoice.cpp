@@ -29,6 +29,23 @@ const int VOICING_PORTAMENTO = 2;
 // SWEEP_SWITCH {"OFF", "Positive", "Negative"}
 const int SWEEP_POSITIVE = 1;
 const int SWEEP_NEGATIVE = 2;
+
+// 角度を 0 <= a < 2π に戻す。1サンプルの進みは通常 2π 未満なので引き算1回で済ませる。
+// [2π, 4π) では a - 2π は誤差なく計算できる（Sterbenz の補題）ため fmod と結果はビット一致する
+inline float wrapAngle(float a) {
+  if (a >= TWO_PI) {
+    a -= TWO_PI;
+    if (a >= TWO_PI) {
+      a = std::fmod(a, TWO_PI);
+    }
+  } else if (a < 0.0f) {
+    a = std::fmod(a, TWO_PI);
+    if (a < 0.0f) {
+      a += TWO_PI;
+    }
+  }
+  return a;
+}
 }  // namespace
 
 SimpleVoice::SimpleVoice(
@@ -160,12 +177,15 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     (_vibratoParamsPtr->VibratoAttackDeleySwitch->get() == false) &&
      (vibratoEnv.getState() == AmpEnvelope::AMPENV_STATE::ATTACK);
   const auto vibratoSpeed = _vibratoParamsPtr->VibratoSpeed->get();
+  const auto vibratoAmount = _vibratoParamsPtr->VibratoAmount->get();
+  const auto vibratoStep = (vibratoSpeed / sampleRate) * TWO_PI;
   const auto pitchBendRange = _optionsParamsPtr->PitchBendRange->get();
   const auto isPortaMode = (_voicingParamsPtr->VoicingSwitch->getIndex() == VOICING_PORTAMENTO);
   const auto sweepIndex = _sweepParamsPtr->SweepSwitch->getIndex();
   const auto isPositiveSweepEnabled = (sweepIndex == SWEEP_POSITIVE);
   const auto isNegativeSweepEnabled = (sweepIndex == SWEEP_NEGATIVE);
   const auto sweepTime = std::max(0.0001f, (float)_sweepParamsPtr->SweepTime->get());
+  const auto sweepStep = 1.0f / sampleRate / sweepTime;
   const auto isPatternWaveEnabled = _wavePatternParams->PatternEnabled->get();
   const auto isPatternLoopEnabled = _wavePatternParams->LoopEnabled->get();
   patternStepNum = (float)_wavePatternParams->StepTime->get() * sampleRate;
@@ -180,6 +200,10 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   updateEnvParams(ampEnv, vibratoEnv, portaEnv);
   eb.updateParam(_midiEchoParamsPtr->EchoDuration->get(), _midiEchoParamsPtr->EchoRepeat->get());
 
+  // pow(2, pitchSweep) は pitchSweep が変わった時だけ計算し直す（スイープOFF時は毎サンプルの pow が不要）
+  float sweepFactorOf = pitchSweep;
+  float sweepFactor = std::pow(2.0f, pitchSweep);
+
   while (--numSamples >= 0) {
     // エコー有効時はエコー時間の経過後、無効時はリリース終了でボイスを止める
     const bool isEnded = isEchoEnabled ? ampEnv.isEchoEnded() : ampEnv.isReleaseEnded();
@@ -191,12 +215,17 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     // Vibratoのモジュレーション影響度計算
     float modulationFactor = 0.0f;
     if (isVibratoEnabled && !isInVibratoDelay) {
-      modulationFactor = calcModulationFactor(vibratoAngle) * vibratoEnv.getValue();
+      modulationFactor = waveForms.sine(vibratoAngle) * vibratoAmount * vibratoEnv.getValue();
     }
 
     // このサンプルで進める角度（ノイズのクロックにも使う）
-    const auto pitchModulationFactor = std::pow(2.0f, modulationFactor / 12.0f);
-    const auto sweepFactor = std::pow(2.0f, pitchSweep);
+    // pow(2, 0) == 1 なので、ビブラートが掛かっていない時は pow を省く
+    const auto pitchModulationFactor =
+        (modulationFactor != 0.0f) ? std::pow(2.0f, modulationFactor / 12.0f) : 1.0f;
+    if (pitchSweep != sweepFactorOf) {
+      sweepFactorOf = pitchSweep;
+      sweepFactor = std::pow(2.0f, pitchSweep);
+    }
     const auto colorFactor = colorEnv.getManipulateAngle() + 1.0f;
     auto delta = angleDelta * pitchBendFactor * pitchModulationFactor * sweepFactor * colorFactor;
     // ポルタメントを反映
@@ -230,14 +259,14 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     currentAngle += delta;
 
     // ビブラート更新
-    vibratoAngle += (vibratoSpeed / sampleRate) * TWO_PI;
+    vibratoAngle += vibratoStep;
 
     // スイープ更新
     if (isPositiveSweepEnabled) {
-      pitchSweep += 1.0f / sampleRate / sweepTime;
+      pitchSweep += sweepStep;
       pitchSweep = std::min(10.0f, pitchSweep);
     } else if (isNegativeSweepEnabled) {
-      pitchSweep -= 1.0f / sampleRate / sweepTime;
+      pitchSweep -= sweepStep;
       pitchSweep = std::max(-10.0f, pitchSweep);
     }
 
@@ -258,11 +287,8 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     }
 
     // 周期切り捨て（負方向にも対応）
-    currentAngle = std::fmod(currentAngle, TWO_PI);
-    if (currentAngle < 0.0f) {
-      currentAngle += TWO_PI;
-    }
-    vibratoAngle = std::fmod(vibratoAngle, TWO_PI);
+    currentAngle = wrapAngle(currentAngle);
+    vibratoAngle = wrapAngle(vibratoAngle);
 
     // エンベロープパラメータを更新して時間分進める
     ampEnv.cycle(sampleRate);
@@ -302,14 +328,6 @@ int SimpleVoice::patternWaveIndex(int step) const {
   const auto value = jlimit(0, WAVEPATTERN_TYPES - 1,
                             _wavePatternParams->WavePatternArray[step]->get());
   return _wavePatternParams->WaveTypes[(WAVEPATTERN_TYPES - 1) - value]->getIndex();
-}
-
-float SimpleVoice::calcModulationFactor(float angle) {
-  float factor = waveForms.sine(angle);
-
-  // 正弦波(-1.0～1.0)にビブラート量（半音単位）を掛ける
-  factor *= _vibratoParamsPtr->VibratoAmount->get();
-  return factor;
 }
 
 float SimpleVoice::angle2wave(float angle, float delta, int waveIndex) {

@@ -22,7 +22,18 @@ ColorEnvelope::ColorEnvelope(ChipOscillatorParameters* chipOscParam) {
 }
 
 float ColorEnvelope::getManipulateAngle() {
-  switch (_chipOscParam->ColorType->getIndex()) {
+  // pow を毎サンプル呼ばないよう、(種類, index) が変わった時だけ再計算する
+  const int type = _chipOscParam->ColorType->getIndex();
+  if (type != _cachedType || _index != _cachedIndex) {
+    _cachedType = type;
+    _cachedIndex = _index;
+    _cachedAngle = calcManipulateAngle(type);
+  }
+  return _cachedAngle;
+}
+
+float ColorEnvelope::calcManipulateAngle(int type) {
+  switch (type) {
     case COLOR_ARP_OCTAVE:
       return (_index % 2 == 0) ? 1.0f : 0.0f;
     case COLOR_ARP_4TH:
@@ -64,7 +75,11 @@ void ColorEnvelope::cycle(float sampleRate) {
   _envDuration = _chipOscParam->ColorDuration->get();
   // ORC_HIT系はループさせない
   _isLoop = _chipOscParam->ColorType->getIndex() < COLOR_ORC_HIT;
-  _timer += 1 / sampleRate;
+  if (sampleRate != _sampleRate) {
+    _sampleRate = sampleRate;
+    _invSampleRate = 1 / sampleRate;
+  }
+  _timer += _invSampleRate;
   if (_timer >= _envDuration) {
     _index = (_index + 1);
     _timer = 0.0f;

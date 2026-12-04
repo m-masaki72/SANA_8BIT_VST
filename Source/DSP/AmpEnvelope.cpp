@@ -54,6 +54,14 @@ void AmpEnvelope::setParameters(float attackTime, float decayTime,
   _echoTime = echoTime;
 
   checkVarRange();
+  updateIncrements();
+}
+
+void AmpEnvelope::updateIncrements() {
+  _attackInc = 1.0f / (_sampleRate * _attackTime);
+  _decayInc = 1.0f / (_sampleRate * _decayTime);
+  _releaseInc = 1.0f / (_sampleRate * (_releaseTime));
+  _echoInc = 1.0f / (_sampleRate * _echoTime);
 }
 
 // 各パラメータの値を定数で記述した最大値・最小値の範囲に収める。
@@ -128,12 +136,15 @@ bool AmpEnvelope::isEchoEnded() {
 
 // エンベロープの計算処理を1サンプル分進める。この計算処理を実行することで変数の値が更新される。
 void AmpEnvelope::cycle(float sampleRate) {
-  _sampleRate = sampleRate;
+  if (sampleRate != _sampleRate) {
+    _sampleRate = sampleRate;
+    updateIncrements();
+  }
   switch (_ampState) {
     // Attack状態時の更新処理
     case AMPENV_STATE::ATTACK:
       _value = _timer * (2.0f - _timer);
-      _timer += 1.0f / (_sampleRate * _attackTime);
+      _timer += _attackInc;
       if (_timer >= 1.0f) {
         _value = AMP_MAX;
         _timer = 0.0f;
@@ -144,7 +155,7 @@ void AmpEnvelope::cycle(float sampleRate) {
     case AMPENV_STATE::DECAY:
       _value = (1.0f - _sustainValue) * (_timer - 1.0f) * (_timer - 1.0f) +
                _sustainValue;
-      _timer += 1.0f / (_sampleRate * _decayTime);
+      _timer += _decayInc;
       if (_timer >= 1.0f) {
         _value = _sustainValue;
         _timer = 0.0f;
@@ -159,7 +170,7 @@ void AmpEnvelope::cycle(float sampleRate) {
     // Release状態時の更新処理
     case AMPENV_STATE::RELEASE:
       _value = (_valueOnReleaseStart) * (_timer - 1.0f) * (_timer - 1.0f);
-      _timer += 1.0f / (_sampleRate * (_releaseTime));
+      _timer += _releaseInc;
       if (_timer >= 1.0f) {
         _value = AMP_MIN;
         _timer = 0.0f;
@@ -169,7 +180,7 @@ void AmpEnvelope::cycle(float sampleRate) {
     // Wait状態時の更新処理
     case AMPENV_STATE::WAIT:
       _value = AMP_MIN;
-      _timer += 1.0f / (_sampleRate * _echoTime);
+      _timer += _echoInc;
       if (_timer >= 1.0f) {
         _ampState = AMPENV_STATE::ECHO;
       }

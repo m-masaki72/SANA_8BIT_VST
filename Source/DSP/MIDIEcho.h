@@ -44,11 +44,17 @@ class EchoBuffer {
         buf[i].resize(bufSize);
       }
     }
+    _written = true;  // サイズ変更時は必ずゼロ埋めする
     clear();
   }
 
+  // 何も書き込まれていなければゼロ埋めを省く（endVoice 毎の大きな memset を避ける）
   void clear() {
     index = 0;
+    if (!_written) {
+      return;
+    }
+    _written = false;
     for (int i = 0; i < echoCount; ++i) {
       std::fill(buf[i].begin(), buf[i].begin() + bufSize, 0.0f);
     }
@@ -62,6 +68,7 @@ class EchoBuffer {
       buf[i][index] = buf[i - 1][index] * amp;
     }
     buf[0][index] = val * amp;
+    _written = true;
   };
 
   float getSample(int repeatCount) const {
@@ -114,4 +121,5 @@ class EchoBuffer {
 
   int bufSize = 0;
   int index = 0;
+  bool _written = true;
 };
