@@ -9,17 +9,17 @@ SANA 8BIT VST is a chiptune VSTi synthesizer built with the JUCE framework. It p
 ## Build Commands
 
 ### CMake (primary; matches CI)
-JUCE 7.0.9 is cloned into `./JUCE` (gitignored); override with `-DJUCE_DIR=<path>`.
+JUCE 7.0.14-security (same as CI; 7.0.9 fails on the macOS 15 SDK) is cloned into `./JUCE` (gitignored); override with `-DJUCE_DIR=<path>`. Code must also compile on JUCE 7 (no JUCE 8-only APIs such as `FontOptions`).
 ```bash
-git clone --depth 1 --branch 7.0.9 https://github.com/juce-framework/JUCE.git JUCE
-cmake -B build -G "Visual Studio 17 2022" -A x64   # macOS: -G Xcode
+git clone --depth 1 --branch 7.0.14-security https://github.com/juce-framework/JUCE.git JUCE
+cmake -B build -A x64   # picks the newest Visual Studio; macOS: -G Xcode
 cmake --build build --config Release
 ```
 Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 
 - Source files are listed explicitly in `PLUGIN_SOURCES` in `CMakeLists.txt` — add new files there (and to the `.jucer` if keeping Projucer builds working).
 - Unity build is disabled due to include-order issues; MSVC needs `/utf-8` because sources contain Japanese comments.
-- CI (`.github/workflows/build.yml`) is `workflow_dispatch` only: `gh workflow run build.yml` (inputs `build_windows`, `build_macos`).
+- CI (`.github/workflows/build.yml`) is `workflow_dispatch` only: `gh workflow run build.yml` (inputs `build_windows`, `build_macos`, `validate` = unit tests + pluginval/auval, `release_tag` = draft GitHub Release). `./release.sh vX.Y.Z` wraps the release dispatch. V3 plan: `docs/V3_AI_PRESET_PLAN.md`.
 - No linters. Tests: `Tests/` holds a juce::UnitTest console app `SANA_8bit_Tests` (CMake option `SANA_BUILD_TESTS`, default ON; test files are CMake-only, not in the `.jucer`).
   - Build & run: `cmake --build build --config Release --target SANA_8bit_Tests && build/SANA_8bit_Tests_artefacts/Release/SANA_8bit_Tests.exe` (optional arg = category: `DSP` / `Parameters` / `GUI` / `Processor`; exit code 1 on any failure).
   - `Tests/TestHelpers.h` has `ProcessorFixture` (renders the real `PluginProcessor` with MIDI at absolute sample positions) and param helpers by ID.
