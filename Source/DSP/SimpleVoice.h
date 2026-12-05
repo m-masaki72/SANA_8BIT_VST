@@ -17,7 +17,7 @@ class SimpleVoice : public SynthesiserVoice {
               WaveformMemoryParameters* waveformMemoryParams,
               WavePatternParameters* wavePatternParams);
 
-  virtual ~SimpleVoice() = default;
+  ~SimpleVoice() override = default;
 
   virtual bool canPlaySound(SynthesiserSound* sound) override;
   virtual void startNote(int midiNoteNumber, float velocity,

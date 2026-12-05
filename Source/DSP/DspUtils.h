@@ -78,7 +78,7 @@ CMyFilter::CMyFilter() {
 
   out1 = 0.0f;
   out2 = 0.0f;
-};
+}
 
 float CMyFilter::Process(float in) {
   float out = a0 * in + a1 * in1 + a2 * in2 + b1 * out1 + b2 * out2;

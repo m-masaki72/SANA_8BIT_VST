@@ -76,7 +76,7 @@ class ChipOscillatorParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  ChipOscillatorParameters(){};
+  ChipOscillatorParameters() {}
 };
 
 class SweepParameters : public SynthParametersBase {
@@ -90,7 +90,7 @@ class SweepParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  SweepParameters(){};
+  SweepParameters() {}
 };
 
 class VibratoParameters : public SynthParametersBase {
@@ -110,7 +110,7 @@ class VibratoParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  VibratoParameters(){};
+  VibratoParameters() {}
 };
 
 class VoicingParameters : public SynthParametersBase {
@@ -124,7 +124,7 @@ class VoicingParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  VoicingParameters(){};
+  VoicingParameters() {}
 };
 
 class OptionsParameters : public SynthParametersBase {
@@ -138,7 +138,7 @@ class OptionsParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  OptionsParameters(){};
+  OptionsParameters() {}
 };
 
 class WaveformMemoryParameters : public SynthParametersBase {
@@ -167,7 +167,7 @@ class MidiEchoParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  MidiEchoParameters(){};
+  MidiEchoParameters() {}
 };
 
 class FilterParameters : public SynthParametersBase {
@@ -185,7 +185,7 @@ class FilterParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
  private:
-  FilterParameters(){};
+  FilterParameters() {}
 };
 
 class PresetsParameters : public SynthParametersBase {

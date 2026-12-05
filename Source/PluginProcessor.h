@@ -9,7 +9,7 @@
 class PluginProcessor : public BaseAudioProcessor {
  public:
   PluginProcessor ();
-  ~PluginProcessor ();
+  ~PluginProcessor () override;
   
   AudioProcessorEditor* createEditor() override;
 

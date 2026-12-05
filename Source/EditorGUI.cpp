@@ -13,11 +13,11 @@ const std::int32_t PANEL_MARGIN = 3;
 
 EditorGUI::EditorGUI(PluginProcessor &p)
     : AudioProcessorEditor(&p),
-      processor(p),
       keyboardComponent(p.getKeyboardState(),
                         MidiKeyboardComponent::Orientation::horizontalKeyboard),
       OscButton("Wave", this),
       EffectButton("Effects", this),
+      scopeComponent(p.getAudioBufferQueue()),
       chipOscComponent(&p.chipOscParameters),
       sweepParamsComponent(&p.sweepParameters),
       vibratoParamsComponent(&p.vibratoParameters),
@@ -26,8 +26,7 @@ EditorGUI::EditorGUI(PluginProcessor &p)
       waveformMemoryParamsComponent(&p.waveformMemoryParameters),
       midiEchoParamsComponent(&p.midiEchoParameters),
       filterParamsComponent(&p.filterParameters),
-      wavePatternsComponent(&p.wavePatternParameters),
-      scopeComponent(p.getAudioBufferQueue()) {
+      wavePatternsComponent(&p.wavePatternParameters) {
   /*
           TabComponentを使いたかったが，Tabだとメモリリークが収まらないので現在の形に．
           デストラクタ時にメモリリーク，CustomLookAndFeelまわりでエラーが取れない．
@@ -142,16 +141,16 @@ void EditorGUI::resized() {
     Rectangle<int> mainbounds = bounds;
     {
       Rectangle<int> leftArea =
-          mainbounds.removeFromLeft((int)(bounds.getWidth() * 0.45f));
+          mainbounds.removeFromLeft((int)((float)bounds.getWidth() * 0.45f));
       chipOscComponent.setBounds(
-          leftArea.removeFromTop((int)(leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
+          leftArea.removeFromTop((int)((float)leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
       scopeComponent.setBounds(leftArea.reduced(PANEL_MARGIN));
     }
     {
       Rectangle<int> rightArea = mainbounds;
       auto HEIGHT = rightArea.getHeight();
       waveformMemoryParamsComponent.setBounds(
-        rightArea.removeFromTop((int)(HEIGHT * 0.6f)).reduced(PANEL_MARGIN)
+        rightArea.removeFromTop((int)((float)HEIGHT * 0.6f)).reduced(PANEL_MARGIN)
       );
       
       wavePatternsComponent.setBounds(rightArea);
@@ -161,14 +160,14 @@ void EditorGUI::resized() {
   if (EffectButton.button.getToggleState() == true) {
     Rectangle<int> mainbounds = bounds;
     {
-      Rectangle<int> leftArea = mainbounds.removeFromLeft((int)(bounds.getWidth() * 0.45f));
-      chipOscComponent.setBounds(leftArea.removeFromTop((int)(leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
+      Rectangle<int> leftArea = mainbounds.removeFromLeft((int)((float)bounds.getWidth() * 0.45f));
+      chipOscComponent.setBounds(leftArea.removeFromTop((int)((float)leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
       scopeComponent.setBounds(leftArea.reduced(PANEL_MARGIN));
     }
     {
       Rectangle<int> rightArea = mainbounds;
-      auto boundsHeight = rightArea.getHeight() / 3.f;
-      auto boundsWidth = rightArea.getWidth() / 2.f;
+      auto boundsHeight = (float)rightArea.getHeight() / 3.f;
+      auto boundsWidth = (float)rightArea.getWidth() / 2.f;
       {
         auto row = rightArea.removeFromTop((int)boundsHeight);
         vibratoParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));

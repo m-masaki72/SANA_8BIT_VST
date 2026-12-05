@@ -93,7 +93,7 @@ ChipOscillatorComponent::ChipOscillatorComponent(ChipOscillatorParameters* oscPa
 
 void ChipOscillatorComponent::resized() {
   // 7行は割り切れないので float のまま各行で切り捨てる（従来どおり）
-  const auto compHeight = (getHeight() - sana_gui::HEADER_HEIGHT) / 7.0f;
+  const auto compHeight = ((float)getHeight() - sana_gui::HEADER_HEIGHT) / 7.0f;
   auto bounds = contentBounds();
 
   waveTypeSelector.setBounds(bounds.removeFromTop((int)compHeight));
@@ -104,7 +104,7 @@ void ChipOscillatorComponent::resized() {
   releaseSlider.setBounds(bounds.removeFromTop((int)compHeight));
   {
     auto area = bounds.removeFromTop((int)compHeight);
-    auto width = area.getWidth() / 2.0f;
+    auto width = (float)area.getWidth() / 2.0f;
     colorTypeSelector.setBounds(area.removeFromLeft((int)width));
     colorDurationSlider.setBounds(area);
   }
@@ -125,7 +125,7 @@ void SweepParametersComponent::resized() {
   auto bounds = contentBounds();
 
   updateState();
-  sweepSwitchSelector.setBounds(bounds.removeFromTop((int)(compHeight * 0.6f)));
+  sweepSwitchSelector.setBounds(bounds.removeFromTop((int)((float)compHeight * 0.6f)));
   timeSlider.setBounds(bounds.removeFromTop(compHeight));
 }
 
@@ -160,7 +160,7 @@ void VibratoParametersComponent::resized() {
   updateState();
   {
     auto b = bounds.removeFromTop(compHeight);
-    enableSwitch.setBounds(b.removeFromLeft((int)(b.getWidth() * 0.3f)));
+    enableSwitch.setBounds(b.removeFromLeft((int)((float)b.getWidth() * 0.3f)));
     attackDeleySwitch.setBounds(b);
   }
   amountSlider.setBounds(bounds.removeFromTop(compHeight));
@@ -298,7 +298,7 @@ void WaveformMemoryParametersComponent::resized() {
 
   {
     Rectangle<int> area = bounds.removeFromBottom(BUTTON_HEIGHT);
-    const auto width = area.getWidth() / 3.f;
+    const auto width = (float)area.getWidth() / 3.f;
     fileBrowserButton.setBounds(area.removeFromLeft((int)width).reduced(LOCAL_MARGIN));
     saveButton.setBounds(area.removeFromLeft((int)width).reduced(LOCAL_MARGIN));
     loadButton.setBounds(area.removeFromLeft((int)width).reduced(LOCAL_MARGIN));
@@ -386,7 +386,6 @@ void FilterParametersComponent::updateState() {
 
 WavePatternsComponent::WavePatternsComponent(WavePatternParameters* wavePatternParameters)
     : BaseComponent("WavePatterns"),
-      _wavePatternParameters(wavePatternParameters),
       _enableSwitch("On", wavePatternParameters->PatternEnabled),
       _loopSwitch("Loop", wavePatternParameters->LoopEnabled),
       _stepTimeSlider("Duration", "sec", wavePatternParameters->StepTime, MIN_DELTA, 0.25f),
@@ -413,15 +412,15 @@ WavePatternsComponent::WavePatternsComponent(WavePatternParameters* wavePatternP
 void WavePatternsComponent::resized() {
   auto bounds = contentBounds();
   {
-    auto area = bounds.removeFromTop((int)(bounds.getHeight() / 4.0f));
-    auto width = area.getWidth() / 4.0f;
+    auto area = bounds.removeFromTop((int)((float)bounds.getHeight() / 4.0f));
+    auto width = (float)area.getWidth() / 4.0f;
     _enableSwitch.setBounds(area.removeFromLeft((int)width));
     _loopSwitch.setBounds(area.removeFromLeft((int)width));
     _stepTimeSlider.setBounds(area);
   }
   {
     auto area = bounds.removeFromLeft(200);
-    auto compHeight = area.getHeight() / (float)WAVEPATTERN_TYPES;
+    auto compHeight = (float)area.getHeight() / (float)WAVEPATTERN_TYPES;
     for (auto& selector : _waveTypeSelectors) {
       selector.setBounds(area.removeFromTop((int)compHeight));
     }

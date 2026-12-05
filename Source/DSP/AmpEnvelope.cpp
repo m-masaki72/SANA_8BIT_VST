@@ -12,6 +12,8 @@
 // ヘッダファイルをインクルードする。
 #include "AmpEnvelope.h"
 
+#include <JuceHeader.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -25,16 +27,16 @@ const float RELEASE_MIN = 0.001f;
 
 AmpEnvelope::AmpEnvelope(float attackTime, float decayTime, float sustain,
                          float releaseTime, float echoTime)
-    : _attackTime(attackTime),
+    : _ampState(AMPENV_STATE::WAIT),
+      _attackTime(attackTime),
       _decayTime(decayTime),
       _sustainValue(sustain),
       _releaseTime(releaseTime),
       _echoTime(echoTime),
-      _sampleRate(0.0f),
       _value(0.0f),
       _valueOnReleaseStart(0.0f),
       _timer(0.0f),
-      _ampState(AMPENV_STATE::WAIT) {
+      _sampleRate(0.0f) {
   checkVarRange();
 }
 
@@ -136,11 +138,13 @@ bool AmpEnvelope::isEchoEnded() {
 
 // エンベロープの計算処理を1サンプル分進める。この計算処理を実行することで変数の値が更新される。
 void AmpEnvelope::cycle(float sampleRate) {
-  if (sampleRate != _sampleRate) {
+  if (!juce::exactlyEqual(sampleRate, _sampleRate)) {
     _sampleRate = sampleRate;
     updateIncrements();
   }
   switch (_ampState) {
+    case AMPENV_STATE::ECHO:
+      break;
     // Attack状態時の更新処理
     case AMPENV_STATE::ATTACK:
       _value = _timer * (2.0f - _timer);

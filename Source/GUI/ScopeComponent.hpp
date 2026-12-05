@@ -213,7 +213,7 @@ class ScopeComponent : public juce::Component, private juce::Timer {
 
     { // 経線描画
       g.setColour( Colour(240,100,240));
-      auto center = drawArea.getHeight() / 2 + sana_gui::HEADER_HEIGHT;
+      auto center = (float)(drawArea.getHeight() / 2) + sana_gui::HEADER_HEIGHT;
       g.drawLine(0, center, (float)drawArea.getWidth(), center, 1.0f);
     }
 
