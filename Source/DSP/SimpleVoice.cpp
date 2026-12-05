@@ -40,10 +40,9 @@ SimpleVoice::SimpleVoice(
     _waveformMemoryParamsPtr(waveformMemoryParams),
     _wavePatternParams(wavePatternParams),
     ampEnv(chipOscParams->Attack->get(), chipOscParams->Decay->get(),
-            chipOscParams->Sustain->get(), chipOscParams->Release->get(),
-            midiEchoParams->EchoDuration->get() * (float)midiEchoParams->EchoRepeat->get()),
-    vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f, 0.0f),
-    portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f, 0.0f),
+            chipOscParams->Sustain->get(), chipOscParams->Release->get()),
+    vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f),
+    portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f),
     colorEnv(chipOscParams),
     eb((std::int32_t)getSampleRate(),
        (float)midiEchoParams->EchoDuration->get(),
@@ -90,6 +89,7 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   angleDelta = cyclesPerSample * TWO_PI;
 
   ampEnv.attackStart();
+  echoTail.reset();
   vibratoEnv.attackStart();
   portaEnv.attackStart();
   colorEnv.clear();
@@ -180,7 +180,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
 
   while (--numSamples >= 0) {
     // エコー有効時はエコー時間の経過後、無効時はリリース終了でボイスを止める
-    const bool isEnded = isEchoEnabled ? ampEnv.isEchoEnded() : ampEnv.isReleaseEnded();
+    const bool isEnded = isEchoEnabled ? echoTail.isEnded() : ampEnv.isReleaseEnded();
     if (isEnded) {
       endVoice();
       break;
@@ -265,7 +265,14 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     vibratoAngle = wrapAngle(vibratoAngle);
 
     // エンベロープパラメータを更新して時間分進める
+    // リリース終了後（音量 0）の時間をエコーの残り時間として数える
+    const bool wasReleaseEnded = ampEnv.isReleaseEnded();
     ampEnv.cycle(sampleRate);
+    if (wasReleaseEnded) {
+      echoTail.cycle(sampleRate);
+    } else if (ampEnv.isReleaseEnded()) {
+      echoTail.reset();
+    }
     vibratoEnv.cycle(sampleRate);
     portaEnv.cycle(sampleRate);
     colorEnv.cycle(sampleRate);
@@ -328,16 +335,15 @@ float SimpleVoice::angle2wave(float angle, float delta, int waveIndex) {
 }
 
 bool SimpleVoice::canStartNote() {
-  return ampEnv.isReleasing() || ampEnv.isReleaseEnded() || ampEnv.isEchoEnded();
+  return ampEnv.isReleasing() || ampEnv.isReleaseEnded();
 }
 
 void SimpleVoice::updateEnvParams() {
   ampEnv.setParameters(_chipOscParamsPtr->Attack->get(),
                       _chipOscParamsPtr->Decay->get(),
                       _chipOscParamsPtr->Sustain->get(),
-                      _chipOscParamsPtr->Release->get(),
-                      _midiEchoParamsPtr->EchoDuration->get() *
-                          (float)_midiEchoParamsPtr->EchoRepeat->get());
-  vibratoEnv.setParameters(_vibratoParamsPtr->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f, 0.0f);
-  portaEnv.setParameters(_voicingParamsPtr->StepTime->get(), 0.0f, 1.0f, 0.0f, 0.0f);
+                      _chipOscParamsPtr->Release->get());
+  echoTail.setTime(_midiEchoParamsPtr->EchoDuration->get() * (float)_midiEchoParamsPtr->EchoRepeat->get());
+  vibratoEnv.setParameters(_vibratoParamsPtr->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f);
+  portaEnv.setParameters(_voicingParamsPtr->StepTime->get(), 0.0f, 1.0f, 0.0f);
 }

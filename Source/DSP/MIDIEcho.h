@@ -125,3 +125,32 @@ class EchoBuffer {
   int index = 0;
   bool _written = true;
 };
+
+// エコー有効時、リリース終了（音量 0）からエコーの写しが鳴り終わるまでの時間を数える。
+// reset() から cycle() を time 秒分呼ぶと isEnded() になる
+class EchoTail {
+ public:
+  void setTime(float seconds) {
+    if (!juce::exactlyEqual(seconds, _time)) {
+      _time = seconds;
+      updateIncrement();
+    }
+  }
+  void reset() { _timer = 0.0f; }
+  void cycle(float sampleRate) {
+    if (!juce::exactlyEqual(sampleRate, _sampleRate)) {
+      _sampleRate = sampleRate;
+      updateIncrement();
+    }
+    if (_timer < 1.0f) {
+      _timer += _inc;
+    }
+  }
+  bool isEnded() const { return _timer >= 1.0f; }
+
+ private:
+  // 時間 0 は 1 サンプルで終わる扱い（サンプルレート未設定の間も 0 除算しない）
+  void updateIncrement() { _inc = (_sampleRate > 0.0f && _time > 0.0f) ? 1.0f / (_sampleRate * _time) : 1.0f; }
+
+  float _time = 0.0f, _sampleRate = 0.0f, _inc = 0.0f, _timer = 0.0f;
+};

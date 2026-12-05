@@ -28,7 +28,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Starts in WAIT and stays silent");
     {
-      AmpEnvelope env(0.01f, 0.01f, 0.5f, 0.01f, 1.0f);
+      AmpEnvelope env(0.01f, 0.01f, 0.5f, 0.01f);
       expect(env.getState() == State::WAIT);
       expectEquals(env.getValue(), 0.0f);
       expect(env.isReleaseEnded());
@@ -37,7 +37,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Attack rises monotonically to 1 within the attack time");
     {
-      AmpEnvelope env(0.02f, 0.02f, 0.5f, 0.02f, 0.0f);
+      AmpEnvelope env(0.02f, 0.02f, 0.5f, 0.02f);
       env.attackStart();
       expect(env.getState() == State::ATTACK);
       float prev = -1.0f;
@@ -59,7 +59,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Decay settles on the sustain level");
     {
-      AmpEnvelope env(0.01f, 0.03f, 0.4f, 0.01f, 0.0f);
+      AmpEnvelope env(0.01f, 0.03f, 0.4f, 0.01f);
       env.attackStart();
       expect(cycleUntil(env, State::SUSTAIN, sr, 1000) > 0);
       expectWithinAbsoluteError(env.getValue(), 0.4f, 1e-6f);
@@ -73,7 +73,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Release falls from the current level to zero");
     {
-      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f, 0.0f);
+      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f);
       env.attackStart();
       cycleUntil(env, State::SUSTAIN, sr, 1000);
       env.releaseStart();
@@ -88,14 +88,14 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("releaseStart while not holding is ignored");
     {
-      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f, 0.0f);
+      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f);
       env.releaseStart();
       expect(env.getState() == State::WAIT);
     }
 
     beginTest("Re-attack during release continues from the current level");
     {
-      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f, 0.0f);
+      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f);
       env.attackStart();
       cycleUntil(env, State::SUSTAIN, sr, 10000);
       env.releaseStart();
@@ -112,24 +112,15 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Attack from silence starts at zero");
     {
-      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f, 0.0f);
+      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f);
       env.attackStart();
       env.cycle(sr);
       expectEquals(env.getValue(), 0.0f);
     }
 
-    beginTest("WAIT turns into ECHO after the echo time");
-    {
-      AmpEnvelope env(0.01f, 0.01f, 1.0f, 0.01f, 0.25f);
-      expect(!env.isEchoEnded());
-      const int n = cycleUntil(env, State::ECHO, sr, 10000);
-      expect(std::abs(n - 250) <= 1, "echo wait took " + String(n) + " samples");
-      expect(env.isEchoEnded());
-    }
-
     beginTest("Zero times are clamped to a minimum (no division by zero)");
     {
-      AmpEnvelope env(0.0f, 0.0f, 0.5f, 0.0f, 0.0f);
+      AmpEnvelope env(0.0f, 0.0f, 0.5f, 0.0f);
       env.attackStart();
       const int toSustain = cycleUntil(env, State::SUSTAIN, sr, 100);
       expect(toSustain > 0 && toSustain <= 4, "took " + String(toSustain));
@@ -141,12 +132,12 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Sustain is clamped to [0, 1]");
     {
-      AmpEnvelope hi(0.001f, 0.001f, 3.0f, 0.001f, 0.0f);
+      AmpEnvelope hi(0.001f, 0.001f, 3.0f, 0.001f);
       hi.attackStart();
       cycleUntil(hi, State::SUSTAIN, sr, 100);
       expectEquals(hi.getValue(), 1.0f);
 
-      AmpEnvelope lo(0.001f, 0.001f, -1.0f, 0.001f, 0.0f);
+      AmpEnvelope lo(0.001f, 0.001f, -1.0f, 0.001f);
       lo.attackStart();
       cycleUntil(lo, State::SUSTAIN, sr, 100);
       expectEquals(lo.getValue(), 0.0f);
@@ -154,7 +145,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Values stay within [0, 1] through a full cycle");
     {
-      AmpEnvelope env(0.013f, 0.021f, 0.37f, 0.017f, 0.01f);
+      AmpEnvelope env(0.013f, 0.021f, 0.37f, 0.017f);
       bool ok = true;
       env.attackStart();
       for (int i = 0; i < 200; ++i) {

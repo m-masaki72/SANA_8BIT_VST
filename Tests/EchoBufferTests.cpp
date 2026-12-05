@@ -69,6 +69,20 @@ class EchoBufferTests : public UnitTest {
       }
     }
 
+    beginTest("EchoTail ends after the echo time and restarts on reset()");
+    {
+      EchoTail tail;
+      tail.setTime(0.25f);
+      int n = 0;
+      while (!tail.isEnded() && n < 10000) {
+        tail.cycle(1000.0f);
+        ++n;
+      }
+      expect(std::abs(n - 250) <= 1, "echo tail took " + String(n) + " samples");
+      tail.reset();
+      expect(!tail.isEnded());
+    }
+
     beginTest("clear() discards pending echoes");
     {
       EchoBuffer eb(1000, 0.01f, 2);
