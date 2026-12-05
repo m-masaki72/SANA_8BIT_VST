@@ -53,6 +53,8 @@ set(PLUGIN_SOURCES
     Source/DSP/SimpleVoice.h
     Source/DSP/StateVariableFilter.h
     Source/DSP/StepTable.h
+    Source/DSP/StepTableState.cpp
+    Source/DSP/StepTableState.h
     Source/DSP/SynthParameters.cpp
     Source/DSP/SynthParameters.h
     Source/DSP/Waveforms.cpp
@@ -162,6 +164,7 @@ if(SANA_BUILD_TESTS)
         Tests/FilterTests.cpp
         Tests/StepTableTests.cpp
         Tests/StateVariableFilterTests.cpp
+        Tests/StepTableStateTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
         Tests/ProcessorTests.cpp
