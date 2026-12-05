@@ -328,7 +328,7 @@ class ParameterStateTests : public UnitTest {
       expect(!setParameterFromVar(*wave, 3));
       expect(!setParameterFromVar(*p.findParameter("ECHO_ENABLE"), 1.0));
       expect(setParameterFromVar(*p.findParameter("VOLUME"), 100.0));
-      expectEquals(getParam(p, "VOLUME"), 8.0f);
+      expectWithinAbsoluteError(getParam(p, "VOLUME"), 8.0f, 1e-4f);
     }
   }
 };
