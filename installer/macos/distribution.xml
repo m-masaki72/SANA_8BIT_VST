@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- productbuild 用。@VERSION@ は build_pkg.sh が置き換える -->
+<installer-gui-script minSpecVersion="2">
+    <title>SANA 8bit VST @VERSION@</title>
+    <license file="LICENSE.txt"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+        <line choice="standalone"/>
+        <line choice="resources"/>
+    </choices-outline>
+    <choice id="vst3" title="VST3 plug-in" description="/Library/Audio/Plug-Ins/VST3">
+        <pkg-ref id="com.MasakiMori.SANA.vst3"/>
+    </choice>
+    <choice id="au" title="Audio Unit (AU) plug-in" description="/Library/Audio/Plug-Ins/Components">
+        <pkg-ref id="com.MasakiMori.SANA.au"/>
+    </choice>
+    <choice id="standalone" title="Standalone application" description="/Applications">
+        <pkg-ref id="com.MasakiMori.SANA.standalone"/>
+    </choice>
+    <choice id="resources" title="Waveform samples, license and uninstaller" enabled="false" start_selected="true"
+            description="/Library/Application Support/SANA_8bit_VST">
+        <pkg-ref id="com.MasakiMori.SANA.resources"/>
+    </choice>
+    <pkg-ref id="com.MasakiMori.SANA.vst3" version="@VERSION@" onConclusion="none">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.MasakiMori.SANA.au" version="@VERSION@" onConclusion="none">au.pkg</pkg-ref>
+    <pkg-ref id="com.MasakiMori.SANA.standalone" version="@VERSION@" onConclusion="none">standalone.pkg</pkg-ref>
+    <pkg-ref id="com.MasakiMori.SANA.resources" version="@VERSION@" onConclusion="none">resources.pkg</pkg-ref>
+</installer-gui-script>

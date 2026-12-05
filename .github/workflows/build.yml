@@ -20,7 +20,7 @@ on:
         default: true
         type: boolean
       build_installer:
-        description: 'Build the Windows installer (Inno Setup)'
+        description: 'Build the installers (Windows: Inno Setup, macOS: unsigned .pkg)'
         required: false
         default: true
         type: boolean
@@ -190,6 +190,26 @@ jobs:
         name: SANA_8bit_VST-macOS-Universal
         path: SANA_8bit_VST-macOS-Universal.zip
 
+    # 署名・公証なし（Apple Developer アカウントが必要なため）。中身のバンドルは ad-hoc 署名済み
+    - name: Build installer
+      if: ${{ inputs.build_installer }}
+      run: |
+        version=$(grep -oE '^project\([A-Za-z0-9_]+ VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')
+        echo "installer version: $version"
+        bash installer/macos/build_pkg.sh dist "$version" dist-installer
+        ls -la dist-installer
+
+    - name: Test installer (install / upgrade / uninstall)
+      if: ${{ inputs.build_installer && inputs.validate }}
+      run: bash installer/macos/test_pkg.sh "$(ls dist-installer/*.pkg | head -n 1)" dist
+
+    - name: Upload macOS installer
+      if: ${{ inputs.build_installer }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: SANA_8bit_VST-macOS-Universal-Installer
+        path: dist-installer/*.pkg
+
   release:
     if: ${{ inputs.release_tag != '' && !cancelled() && !failure() }}
     needs: [build-windows, build-macos]
@@ -214,7 +234,7 @@ jobs:
           (cd artifacts/SANA_8bit_VST-Windows-x64 && zip -qr ../../SANA_8bit_VST-Windows-x64.zip .)
           files+=(SANA_8bit_VST-Windows-x64.zip)
         fi
-        for f in artifacts/SANA_8bit_VST-Windows-x64-Setup/*.exe; do
+        for f in artifacts/SANA_8bit_VST-Windows-x64-Setup/*.exe artifacts/SANA_8bit_VST-macOS-Universal-Installer/*.pkg; do
           if [ -f "$f" ]; then files+=("$f"); fi
         done
         if [ -f artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip ]; then
