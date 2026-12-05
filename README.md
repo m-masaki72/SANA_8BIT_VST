@@ -51,7 +51,7 @@ Tested DAWs (older versions):
 Requirements: CMake 3.22+, Visual Studio 2022 (Windows) or Xcode (macOS), Git.
 
 ```bash
-git clone --depth 1 --branch 7.0.14-security https://github.com/juce-framework/JUCE.git JUCE
+git clone --depth 1 --branch 8.0.17-security https://github.com/juce-framework/JUCE.git JUCE
 cmake -B build -A x64                                  # Windows (latest Visual Studio); macOS: cmake -B build -G Xcode
 cmake --build build --config Release
 ```
@@ -76,6 +76,8 @@ The legacy Projucer project (`SANA_8BIT_VST.jucer`) is kept for reference.
 
 ## Licence
 [GPL3.0](./LICENSE)
+
+This plugin is built with [JUCE](https://juce.com) 8, whose open-source edition is licensed under AGPLv3. Combining GPLv3 code with AGPLv3 code is permitted by section 13 of both licences; the JUCE portions remain under AGPLv3.
 
 ## Author
 [Masaki Mori](https://github.com/m-masaki72)

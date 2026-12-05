@@ -26,8 +26,8 @@ on:
         type: string
 
 env:
-  # JUCE 7.0.9 は macOS 15 SDK でビルド不可（CGWindowListCreateImage 廃止）のため 7系の最新に固定
-  JUCE_VERSION: 7.0.14-security
+  # JUCE 8 系の最新（ローカルの ./JUCE と揃える）
+  JUCE_VERSION: 8.0.17-security
   PLUGIN_TARGET: SANA_8bit_VST
   TEST_TARGET: SANA_8bit_Tests
   PLUGINVAL_STRICTNESS: 5

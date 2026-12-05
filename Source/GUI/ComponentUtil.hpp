@@ -18,9 +18,10 @@ inline void paintPanelHeader(Graphics& g, Rectangle<int> bounds, const String& t
     g.drawRoundedRectangle(x, y, width, height, 8.0f, 2.0f);
   }
   {  // ヘッダー描画
-    g.setFont(Font(24, Font::bold));
+    g.setFont(Font(FontOptions(24.0f, Font::bold)));
     auto x = 20.f, y = 0.0f;
-    auto width = (float)g.getCurrentFont().getStringWidth(text), height = HEADER_HEIGHT;
+    // 旧 Font::getStringWidth と同じく整数に丸めた幅を使う（見た目を変えない）
+    auto width = (float)roundToInt(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)), height = HEADER_HEIGHT;
     g.setColour(backgroundColour());
     g.fillRect(x, y, width, height);
     g.setColour(Colours::orange);
