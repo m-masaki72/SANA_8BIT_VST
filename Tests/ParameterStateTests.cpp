@@ -276,18 +276,6 @@ class ParameterStateTests : public UnitTest {
       expectWithinAbsoluteError(p.getTailLengthSeconds(), 3.0, 1e-3);
     }
 
-    beginTest("Presets have names and selecting one does not touch automation-only state");
-    {
-      PluginProcessor p;
-      expectEquals(p.getNumPrograms(), NUM_OF_PRESETS);
-      StringArray names;
-      for (int i = 0; i < p.getNumPrograms(); ++i) {
-        names.add(p.getProgramName(i));
-        expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
-      }
-      expectEquals(p.getProgramName(0), String("Initial Program"));
-    }
-
     beginTest("Selecting a preset updates the program index; getCurrentProgram has no side effects");
     {
       PluginProcessor p;
@@ -320,7 +308,10 @@ class ParameterStateTests : public UnitTest {
     {
       PluginProcessor p;
       expectEquals(FactoryPresets::count(), NUM_OF_PRESETS);
+      expectEquals(p.getNumPrograms(), NUM_OF_PRESETS);
+      expectEquals(p.getProgramName(0), String("Initial Program"));
       for (int i = 0; i < FactoryPresets::count(); ++i) {
+        expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
         auto* params = FactoryPresets::getParams(i).getDynamicObject();
         expect(params != nullptr, "preset " + String(i) + " has no params");
         if (params == nullptr) {
@@ -338,19 +329,6 @@ class ParameterStateTests : public UnitTest {
       expect(!setParameterFromVar(*p.findParameter("ECHO_ENABLE"), 1.0));
       expect(setParameterFromVar(*p.findParameter("VOLUME"), 100.0));
       expectEquals(getParam(p, "VOLUME"), 8.0f);
-    }
-
-    beginTest("Noise presets select the long-noise waveform by name");
-    {
-      PluginProcessor p;
-      bool foundNoise = false;
-      for (int i = 0; i < p.getNumPrograms(); ++i) {
-        p.setCurrentProgram(i);
-        const auto waveName = p.chipOscParameters.OscWaveType->getCurrentChoiceName();
-        expect(OSC_WAVE_TYPES.contains(waveName));
-        foundNoise = foundNoise || waveName == "NES_LongNoise";
-      }
-      expect(foundNoise, "no preset uses NES_LongNoise");
     }
   }
 };

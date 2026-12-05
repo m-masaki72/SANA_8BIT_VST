@@ -39,7 +39,7 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 **PluginProcessor** (`Source/PluginProcessor.cpp/h`)
 - Main audio processor inheriting from `BaseAudioProcessor`
 - Manages `Synthesiser` with `SimpleVoice` instances
-- Handles state save/load, preset management
+- Handles state save/load; factory presets are JSON data in `Source/DSP/FactoryPresets.cpp` (only values that differ from the parameter defaults; choices by name)
 - Applies post-processing: anti-alias filter, clipper, hi-cut/low-cut filters
 
 **SimpleVoice** (`Source/DSP/SimpleVoice.cpp/h`)
