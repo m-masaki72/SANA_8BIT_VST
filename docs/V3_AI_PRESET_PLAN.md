@@ -1,277 +1,242 @@
-# V3 計画: AI プリセット機能（自然言語 → パラメータ一括設定）
+# V3 計画: AI 前提の音作り（ステップマクロ・レイヤー・AI プリセット）
 
-ステータス: AI 機能は計画のみ（未実装）。§10 JUCE 8 移行・§11 インストーラー（Windows: Inno Setup / macOS: 署名なし pkg）・警告ゼロ化（CI で `/WX` / `-Werror`）は実装済み／作成 2026-12-05
+ステータス: 方針決定済み・未実装（2026-12-05 改訂）。準備作業（JUCE 8 移行・インストーラー・警告ゼロ化）は実装済み（§9）。
 
-## 1. ゴール
+## 1. 方針
 
-- 「太いリード」「コーラス向けの柔らかいパッド」「深めのビブラートのベル」などの自然言語から、Claude API がパラメータ一式を生成して一括適用する。
-- 既存の音色を起点にした差分指示にも対応する（例:「今の音をもう少し明るく」「リリースを短く」）。
-- 適用は Undo 1 回で戻せる。DAW のオートメーションと保存状態を壊さない。
+**AI で楽になる部分は作り込み、楽にならない部分はわかりやすい UI にする。**
 
-非ゴール（V3 では扱わない）:
+| 区分 | 対象 | 作り方 |
+|---|---|---|
+| AI で楽になる | ステップマクロの配列、波形メモリ、レイヤー構成、プリセット全体の生成・差分指示 | 表現力を優先して作り込む。手で全部を描かなくてよい前提なので、編集 UI は「見える・少し直せる」で十分 |
+| AI で楽にならない | 音量、アタック・リリースの感触、デチューン、ビブラート、エフェクトの量 | 耳で詰める部分。大きいつまみで直感的に触れるようにする |
+| AI があるから要る | AI の変更の確認・比較・取り消し | 差分プレビュー、A/B 切り替え、Undo を丁寧に作る |
+
+### 決定事項
+
+| 項目 | 決定 |
+|---|---|
+| 音源エンジンの範囲 | ステップマクロ + レイヤー 2 枚 |
+| 既存の ADSR / Color Envelope / Wave Pattern | すべてステップマクロに統合する（v1/v2 の状態は読込時に変換） |
+| AI の使い方 | プラグイン内から Claude API を直接呼ぶ + JSON 貼り付け（API キーなしでも使える） |
+| 画面構成 | 上部の AI バー + 「簡単」ページ + 「詳細」ページ。拡大縮小に対応 |
+
+### 非ゴール（V3 では扱わない）
+
 - 音声を解析して音色を合わせる機能
-- サーバーを自前で用意すること
-- 学習・ファインチューニング
+- 自前サーバー、学習・ファインチューニング
+- レイヤー 3 枚以上、アルペジエーター、ビットクラッシャー、MCP 連携（§10 の V3.x へ）
 
-## 2. ユーザー体験
+## 2. 音源エンジン
 
-1. エディタに「AI」ページ（または OSC ページ上部の 1 行入力欄）を追加する。
-2. テキスト入力に加えて、ワンクリックで使えるプリセットチップを並べる。
-   - 太いリード / コーラス / ビブラート強め / ベース / アルペジオ / 効果音
-3. 「生成」を押すと、非同期でリクエストする（GUI はブロックしない）。生成中はスピナーとキャンセルボタンを出す。
-4. 結果は「変更プレビュー」として表示する。
-   - 内容は、変更されるパラメータとその前後の値、Claude による短い説明（1〜2 文）。
-   - ボタンは「適用」「破棄」「もう一度」。
-5. 適用は `UndoManager` の 1 トランザクションにまとめる。直前の状態は「AI 適用前」スロットに自動で保持する。
-6. 生成した音色は、名前を付けてユーザープリセット（XML）として保存できる。
+### 2.1 ステップマクロ
 
-## 3. アーキテクチャ
+FamiTracker / FamiStudio の Instrument マクロと、Plogue chipsynth のステップシーケンサーを参考にする（§8）。
+
+| マクロ行 | 値の範囲 | 置き換える既存機能 |
+|---|---|---|
+| Volume | 0–100（%） | ADSR（`AmpEnvelope`） |
+| Arpeggio | -24〜+24（半音） | Color Envelope のアルペジオ表 |
+| Pitch | -1200〜+1200（セント） | Sweep |
+| Wave | 波形番号（`OSC_WAVE_TYPES` の並び） | Wave Pattern（16 ステップ） |
+
+- 各行の属性:
+  - ステップ列（最大 128）
+  - ループ開始・終了（なし可）
+  - リリース点（ノートオフ後はリリース点から先を再生する）
+  - ステップの長さ: ms 指定、またはテンポ同期（1/16 など）
+  - 補間: なし（チップらしい段差）/ 直線（なめらかな変化。ADSR の変換に使う）
+- 行ごとに有効・無効を切り替えられる。無効の行は既定値（Volume=100%、それ以外=0）を返す。
+- ビブラートは LFO のまま残し、Pitch マクロの上に重ねる（耳で調整するものなので、簡単ページのつまみにする）。
+- データは整数配列で持つ。AI の出力（§4.3）にそのまま載る。
+
+### 2.2 簡単ページの「形のつまみ」（ジェネレーター）
+
+Volume マクロや Pitch マクロを手で描くのは大変なので、簡単ページには ADSR（Attack / Decay / Sustain / Release）と Sweep（方向・時間）のつまみを置く。
+
+- つまみを回すと、その値からマクロの行を生成して上書きする。音を鳴らす仕組みはマクロだけになる。
+- AI や詳細ページでマクロを直接編集した後は、つまみに「カスタム」と表示する。つまみを回すと上書きされるが、Undo で戻せる。
+
+### 2.3 レイヤー（2 枚）
+
+- 各レイヤーが持つもの: 波形、マクロ 4 行、波形メモリ（32 サンプル）、音量、デチューン（半音・セント）、有効・無効。
+- 全体で 1 つだけのもの: ボイシング（ポリ・モノ・ポルタメント）、ビブラート、エコー、ハイカット・ローカット、マスター音量。
+- 1 ノートで有効なレイヤーをすべて鳴らす。最大 8 ボイス × 2 レイヤーで CPU を実測する。
+
+### 2.4 パラメータ ID と互換性
+
+- 既存のパラメータ ID はレイヤー 1 のものとして維持する。レイヤー 2 は `L2_` 接頭辞の新しい ID にする。
+- ADSR・Color・Pattern の ID は、ジェネレーター（§2.2）の値として残す。ホストの自動化（オートメーション）はジェネレーターの値の変化として受ける。ただし、音への反映はマクロの再生成を経るため、v2 のように滑らかには追従しない（§7 のリスク）。
+- マクロ配列はホストの自動化の対象外にする（ステートに保存する）。
+- ステート XML の `version` を上げる。v1/v2/v3 の読込は、ジェネレーターの値からマクロを生成して変換する。
+- 変換後の音を v2 と比べる。同じ MIDI を描画して差（RMS）を測るテストを置き、許容値を決める。
+
+## 3. 画面
 
 ```
-EditorGUI ── AiPresetComponent（入力欄・プレビュー）
-                │ 要求（文字列 + 現在のパラメータ JSON）
-                ▼
-        AiPresetService（juce::Thread / ThreadPool、メッセージスレッド外）
-                │ HTTPS POST /v1/messages
-                ▼
-           Claude API ──► 構造化出力（JSON）
-                │
-                ▼
-        PresetPatch（検証・クランプ済みの差分）
-                │ MessageManager::callAsync
-                ▼
-        PresetApplier：パラメータごとに begin/endChangeGesture して書き込み
+┌─────────────────────────────────────────────────────┐
+│ AI バー: [指示を入力……] [生成] [プロンプトをコピー] [JSON を貼り付け] │
+│          [A|B] [Undo]  説明: 「矩形波 25% の明るいリードに……」  │
+├──────────── [簡単] [詳細] ─────────────── 倍率 [100%▼] ┤
+│ 簡単: レイヤーごとに 波形 / 音量 / ADSR / Sweep / デチューン    │
+│       全体: ビブラート / エコー / フィルタ / ボイシング         │
+│ 詳細: レイヤー切替 → マクロ 4 行（棒グラフ + ループ・リリース印）  │
+│       + 波形メモリ編集                                          │
+├─────────────────────────────────────────────────────┤
+│ スコープ / 鍵盤                                                 │
+└─────────────────────────────────────────────────────┘
 ```
 
-- 新規ファイル: `Source/AI/AiPresetService.{h,cpp}`, `Source/AI/PresetSchema.{h,cpp}`, `Source/AI/PresetApplier.{h,cpp}`, `Source/GUI/AiPresetComponent.{h,cpp}`
-  - `CMakeLists.txt` の `PLUGIN_SOURCES` と `.jucer` に追加する。
-- オーディオスレッドではネットワーク処理・JSON パース・メモリ確保を一切しない。パラメータの書き込みはメッセージスレッドから既存の AudioParameter 経由で行い、ホストに通知する。
+- **AI バー**（常に表示）
+  - 生成結果はまず差分プレビューとして出す。変更されるパラメータと前後の値、マクロの変化（小さな棒グラフ）、説明 1〜2 文。
+  - 「適用」「破棄」「もう一度」のボタンを置く。
+  - A/B: 適用前（A）と適用後（B）を、演奏しながら切り替えて比べられる。
+  - Undo: AI の適用 1 回を 1 トランザクションとして戻す。
+- **簡単ページ**: 耳で詰めるつまみだけを、大きく並べる。
+- **詳細ページ**: マクロと波形メモリの編集。AI が書いた結果の確認と、部分的な手直しのためのもの。
+  - 編集は「1 ステップずつドラッグ」「ループ・リリース点のドラッグ」「長さの変更」に絞る。
+  - 既存の `StepSliders`（`ComponentUtil.hpp`）を土台にする。
+- **拡大縮小**: 75〜200%。エディタ全体に `AffineTransform::scale` をかけ、倍率はエディタの設定として保存する（ホストの状態とは別）。
+- ページは「1 ページ = 1 Component」にし、`EditorGUI` の `setVisible` の列挙をなくす。
 
-## 4. Claude API 連携
+## 4. AI 連携
 
-C++ には公式 SDK が無いため、JUCE の `juce::URL` / `WebInputStream` で REST を直接呼ぶ。
+### 4.1 流れ
 
-- エンドポイント: `POST https://api.anthropic.com/v1/messages`
-- ヘッダ:
-  - `x-api-key: <ユーザーのキー>`
-  - `anthropic-version: 2026-10-21`
-  - `content-type: application/json`
-- モデル: `claude-opus-5-5`
-  - 速度・コストを優先したい場合は、設定で Sonnet / Haiku を選べるようにする。ただし既定は Opus。
+```
+AI バー ──(指示文 + 現在の状態 JSON)──┬─► AiService（バックグラウンドスレッド）─► Claude API
+                                     └─► 「プロンプトをコピー」→ 利用者が Claude.ai などに貼る
+                                                          │
+          ┌──────────── 応答 JSON ◄────────────────────────┤（API の応答 / 「JSON を貼り付け」）
+          ▼
+   PresetPatch（検証・クランプ）─► 差分プレビュー ─► PresetApplier（Undo・A/B・ジェスチャー付き書き込み）
+```
+
+- API 経由でも貼り付けでも、検証・プレビュー・適用は同じコードを通す。
+- 貼り付けの経路を先に作る。通信なしで AI の流れ全体を試せるため。
+- オーディオスレッドでは、通信・JSON 解析・メモリ確保をしない。適用はメッセージスレッドから行う。
+- 新規ファイル（予定）: `Source/AI/PresetSchema.*`、`Source/AI/PresetApplier.*`、`Source/AI/AiService.*`、`Source/GUI/AiBarComponent.*`
+
+### 4.2 Claude API
+
+C++ には公式 SDK が無いため、`juce::URL` / `WebInputStream` で REST を呼ぶ。
+
+- `POST https://api.anthropic.com/v1/messages`
+- ヘッダ: `x-api-key`、`anthropic-version: 2026-10-21`、`content-type: application/json`
+- モデル: 既定は `claude-opus-5-5`。設定で Sonnet / Haiku も選べる。
 - `output_config`:
   - `{"effort": "low", "format": {"type": "json_schema", "schema": <PresetSchema>}}`
-  - 音色決めは浅い推論で十分なため、effort は `low` から始め、評価して調整する。
-- `max_tokens`: 4000 程度（出力は小さい JSON のみ）。
+  - effort は評価（§6）で調整する。
+- `max_tokens`: 8000 程度（マクロ配列が入る分、増やす）。
 - `stop_reason` の扱い:
   - `refusal` → 「生成できませんでした」と表示する。
   - `max_tokens` → 再試行を案内する。
-  - サーバー側フォールバック（`fallbacks`）を使うかは実装時に再確認する。
-- タイムアウトは 60 秒、キャンセル可能にする。HTTP 429/5xx は指数バックオフで最大 2 回まで再試行する。
-- プロンプトキャッシュ: system プロンプト（パラメータ仕様と音作りの知識）は固定文にし、`cache_control` を付ける。可変部分（現在値・ユーザー指示）は messages 側に置く。
+- タイムアウト 60 秒、キャンセル可能。429/5xx は指数バックオフで 2 回まで再試行する。
+- system プロンプト（パラメータ仕様・マクロの説明・音作りの指針）は固定文にし、`cache_control` を付ける。現在値と指示文は messages 側に置く。
+- 貼り付け用のプロンプトも同じ system プロンプトから作る。応答は JSON だけを返すよう指示する。
+- パラメータ仕様は `SynthParameters` から自動生成し、コードとのずれを防ぐ。
 
-### system プロンプトに含めるもの（固定）
+### 4.3 出力スキーマ（PresetPatch）
 
-- 各パラメータの ID・意味・範囲・単位・選択肢。`SynthParameters` から自動生成して、コードとのズレを防ぐ。
-- チップチューン音作りの指針。
-  - 「太い」: 矩形波 Duty 50%、ユニゾン相当のエコー短め、ローカット OFF
-  - 「コーラス／パッド」: Attack 長め、ビブラート浅め・遅め、Release 長め
-  - 「リード」: Attack 0、Sustain 高め、ビブラートは遅延付き
-- 出力ルール:
-  - 変更が必要なパラメータだけを返す。
-  - 説明文は日本語 1〜2 文。
-
-### user メッセージ（可変）
-
-- 現在の全パラメータ値（JSON）
-- ユーザーの指示文
-
-## 5. 出力スキーマ（PresetPatch）
+AI が書きやすいよう、平坦な形にする。
 
 ```json
 {
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["name", "explanation", "changes"],
-  "properties": {
-    "name": {"type": "string"},
-    "explanation": {"type": "string"},
-    "changes": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["id", "value"],
-        "properties": {
-          "id": {"type": "string", "enum": ["OSC_WAVE_TYPE", "VOLUME", "AMPENV_ATTACK", "..."]},
-          "value": {"type": ["number", "string", "boolean"]}
-        }
-      }
-    },
-    "waveformMemory": {"type": "array", "items": {"type": "integer"}, "minItems": 32, "maxItems": 32},
-    "wavePattern": {"type": "array", "items": {"type": "integer"}, "minItems": 16, "maxItems": 16}
-  }
+  "name": "Bright Lead",
+  "explanation": "矩形波 25% に短いアルペジオを足した明るいリードです。",
+  "changes": [
+    {"id": "OSC_WAVE_TYPE", "value": "NES Square 25%"},
+    {"id": "L2_VOLUME", "value": 0.5}
+  ],
+  "macros": [
+    {"layer": 1, "row": "volume", "steps": [100, 90, 80, 70], "loopStart": 3, "loopEnd": 3,
+     "release": -1, "stepMs": 16, "smooth": false}
+  ],
+  "waveformMemory": [
+    {"layer": 2, "samples": [0, 4, 8, "... 32 個"]}
+  ]
 }
 ```
 
-- 対象パラメータ（現行 ID）:
-  - オシレーター・エンベロープ: `OSC_WAVE_TYPE`, `VOLUME`, `AMPENV_ATTACK/DECAY/SUSTAIN/RELEASE`, `OSC_COLOR_TYPE`, `COLOR_DURATION`
-  - スイープ・ビブラート: `SWEEP_SWITCH`, `SWEEP_TIME`, `VIBRATO_ENABLE/DEPTH/SPEED/ATTACKTIME`
-  - ボイシング・ピッチ: `VOICING_TYPE`, `STEP_TIME`, `PITCH_BEND_RANGE`, `PITCH_STANDARD`
-  - エコー・フィルタ: `ECHO_ENABLE/DURATION/REPEAT/VOLUMEOFFSET`, `HICUT_ENABLE`, `LOWCUT_ENABLE`
-  - パターン: `PATTERN_ENABLE`, `PATTERN_LOOP_ENABLE`, `PATTERN_STEP_TIME`
-  - `PROGRAM_INDEX` は対象外にする。
-- 選択肢型は「選択肢の文字列」で受け取る。インデックスはバージョン間でずれうるため使わない。
-- アプリ側で必ず再検証する。
+- `changes` は差分だけを返す。選択肢の値は文字列で受け取る（インデックスはバージョンで変わりうるため使わない）。
+- アプリ側で必ず再検証する（スキーマで保証されていても、外部入力として扱う）。
   - 未知の ID は無視する。
   - 範囲外の値はクランプする。
-  - 文字列が選択肢に一致しない場合はその項目を棄却する。
-  - 件数の上限を設ける。
-  - スキーマ保証があっても、外部入力として扱う。
-- 安全策: `VOLUME` には上限（例: 現在値 +6dB 相当まで）を設ける。適用直後の爆音を防ぐため、適用時は短いフェードを入れる。
+  - 選択肢に一致しない値は、その項目だけ棄却する。
+  - 配列の長さと件数に上限を設ける。
+  - 棄却した項目はプレビューに表示する。
+- 安全策: 音量の上がり幅に上限を設ける。適用時には短いフェードを入れる。
+- 対象外: `PROGRAM_INDEX`。
 
-## 6. API キーの扱い
+### 4.4 API キー
 
-- ユーザーが自分のキーを設定画面で入力する。
-- 保存先は OS の資格情報ストアにする（Windows: Credential Manager、macOS: Keychain）。
-- プラグインの状態（DAW プロジェクト）・プリセット XML・ログには絶対に書かない。プロジェクトファイルを共有したときに漏れるのを防ぐため。
-- キー未設定時は AI ページに設定導線を出す。機能は完全にオプトインで、オフラインでも従来機能はすべて動く。
-- 送信するのは「指示文 + パラメータ値」だけ。送信内容は設定画面で明示する。
+- 利用者が設定画面で自分のキーを入力する。保存先は OS の資格情報ストア（Windows: 資格情報マネージャー、macOS: キーチェーン）。
+- DAW プロジェクト・プリセット・ログには書かない。プロジェクトファイルを共有したときの漏洩を防ぐ。
+- キーがなくても、貼り付けの経路で AI 機能を使える。オフラインでも従来の機能はすべて動く。
+- 送信するのは「指示文と現在のパラメータ値」だけで、その内容を設定画面に明示する。
 
-## 7. 実装ステップ
+## 5. 実装ステップ
+
+各ステップで別の PR にする。マージは全部そろってから。
 
 | # | 内容 | 完了条件 |
-|---|------|----------|
-| 1 | `PresetSchema`: パラメータ仕様の JSON 生成と PresetPatch の検証・クランプ | 単体テスト（不正 ID、範囲外、選択肢不一致、空配列） |
-| 2 | `PresetApplier`: Undo 1 トランザクション、ジェスチャー付きの書き込み、適用前スナップショット | 適用 → Undo で完全に元へ戻るテスト |
-| 3 | `AiPresetService`: HTTP、タイムアウト、キャンセル、再試行、`stop_reason` 処理 | モックレスポンスでのテスト（成功、refusal、429、壊れた JSON） |
-| 4 | API キーの保存（Keychain / Credential Manager） | 状態 XML にキーが含まれないことをテストで確認 |
-| 5 | `AiPresetComponent`: 入力、チップ、プレビュー、適用・破棄 | Standalone で手動確認 |
-| 6 | プロンプト調整と評価セット（下記） | 評価の合格率が目標以上 |
-| 7 | ドキュメント（README）・CI（pluginval で AI 無効時も合格） | CI 緑 |
+|---|---|---|
+| 1 | 整理（音の変化なし）: プリセットの switch 12 件と `initProgram` の既定値の重複をデータへ移す。`WaveIndex`/`OSC_WAVE_TYPES` と `COLOR_*`/`OSC_COLOR_TYPES` の二重定義をなくす。`AmpEnvelope` から MIDI エコーを分離。`CMyFilter` を使用中の 2 種類に削減 | 既存テスト全件通過、レンダリング結果が一致 |
+| 2 | ステップマクロのエンジンとジェネレーター（ADSR / Sweep / Color / Pattern → マクロ）、v1〜v3 の状態の変換 | マクロの単体テスト、v2 との RMS 比較テスト |
+| 3 | レイヤー 2 枚（`L2_` パラメータ、ボイス内で 2 系統を鳴らす） | テスト、8 ボイス × 2 での CPU 実測、pluginval |
+| 4 | 画面: ページの Component 化、拡大縮小、簡単・詳細ページ、マクロ編集 | Standalone で手動確認、GUI テスト |
+| 5 | AI（通信なし）: `PresetSchema` の自動生成と検証、`PresetApplier`（Undo・A/B）、プロンプトのコピーと JSON 貼り付け、差分プレビュー | 不正入力のテスト、適用 → Undo で完全に戻るテスト |
+| 6 | AI（通信あり）: `AiService`、API キーの保存 | モック応答のテスト（成功、refusal、429、壊れた JSON）、状態 XML にキーが含まれないテスト |
+| 7 | プロンプト調整と評価（§6）、README、CI | 評価の合格率が目標以上、CI 緑 |
 
-## 8. 評価（プロンプト品質）
+## 6. 評価（プロンプト品質）
 
-- 指示文 30〜50 件の評価セットを `tests/ai_eval/` に置く。
-  - 内訳は、音色カテゴリ別、差分指示、曖昧な指示、無茶な指示。
+- 指示文 30〜50 件の評価セットを `Tests/ai_eval/` に置く（音色カテゴリ別、差分指示、曖昧な指示、無茶な指示）。
 - 自動判定:
-  - スキーマ適合
-  - 範囲内
-  - 期待される傾向。例:「太いリード」→ Attack ≤ 0.01、Sustain ≥ 0.7
-- 耳での確認: 生成パッチを Standalone でレンダリングし、目視・試聴チェックリストで確かめる。
-- モデルや effort を変えるときは、この評価セットで比較してから既定値を変える。
+  - スキーマに合っているか、値が範囲内か。
+  - 期待される傾向が出ているか。例:「太いリード」→ Volume マクロの立ち上がりが 1 ステップ以内、「アルペジオ」→ Arpeggio 行にループがある。
+- 耳での確認: 生成したパッチを Standalone で鳴らし、チェックリストで確かめる。
+- モデルや effort の既定値は、この評価セットで比べてから変える。
 
-## 9. リスクと対策
+## 7. リスクと対策
 
 | リスク | 対策 |
-|--------|------|
-| ネットワーク待ちで DAW が固まる | すべてバックグラウンドスレッド、適用のみ `callAsync` |
-| 不正・極端な値で爆音・発振 | 再検証・クランプ、音量上限、適用時フェード |
-| API キー漏洩 | OS 資格情報ストアのみ、状態・ログに出さない |
-| パラメータ追加時にスキーマが古くなる | system プロンプトとスキーマを `SynthParameters` から自動生成 |
-| コスト | effort low、プロンプトキャッシュ、出力を差分のみにする |
-| 一部 DAW の通信制限・サンドボックス（macOS AU など） | エラーを明示する。Standalone でも同機能を提供 |
-| オフライン・企業環境 | 機能はオプトイン、無効時は UI を隠す設定 |
+|---|---|
+| ADSR をマクロに変換すると、v2 のプロジェクトの音が変わる | ステップ 2 の RMS 比較テストで許容値を決める。補間ありの行とステップ長で近づける |
+| v2 で ADSR を自動化していたプロジェクトの追従が粗くなる | ジェネレーターの値として受け、マクロを再生成する。制限を README に明記する |
+| ネットワーク待ちで DAW が固まる | 通信はすべてバックグラウンドスレッド、適用だけ `callAsync` |
+| 不正・極端な値による爆音・発振 | 再検証・クランプ、音量の上限、適用時のフェード |
+| API キーの漏洩 | OS の資格情報ストアのみ。状態・ログに出さない |
+| パラメータ追加でスキーマが古くなる | system プロンプトとスキーマを `SynthParameters` から自動生成する |
+| 一部 DAW の通信制限（macOS の AU など） | エラーを明示し、貼り付けの経路に案内する |
+| レイヤーで CPU が倍になる | 無効なレイヤーは処理しない。ステップ 3 で実測する |
 
-## 10. JUCE 最新版（8 系）への追従
+## 8. 参考にした製品・資料
 
-V3 では、AI 機能の実装前に JUCE を 7.0.14-security から最新の 8 系へ上げる。ネットワークや UI の新規コードを最初から 8 系の API で書くため。
-
-- **ライセンス確認（最初に行う）**
-  - JUCE 8 のオープンソース版は AGPLv3（7 系は GPLv3）。
-  - 本プロジェクトは GPLv3 なので、AGPLv3 との結合は GPLv3 第 13 条で可能な見込み。配布物の扱いは公式の条文で確認し、README の Licence 欄に追記する。
-  - 8 系では、オープンソース版でもスプラッシュ画面が不要になった。
-- **API 移行**
-  - `Font(float, int)` などの非推奨コンストラクタ → `FontOptions`（`EditorGUI.cpp`, `ComponentUtil.hpp` ほか）
-  - `getStringWidth` → `GlyphArrangement` / `TextLayout` 系
-  - 非推奨警告をすべて解消し、CI で `/WX`（警告をエラー扱い）を検討する。
-- **ビルド・CI**
-  - `build.yml` の `JUCE_VERSION`、README、CLAUDE.md の clone コマンドを 8 系の最新タグにそろえる。
-  - ローカルの `C:/Users/memen/Desktop/JUCE`（現在 8.0.12）と CI を同じバージョンにする。
-- **回帰確認**
-  - Windows の Direct2D 描画への切り替えで、スコープや波形メモリの描画が崩れないか確かめる。
-  - `SANA_8bit_Tests` 全件、pluginval（strictness 5）、auval を通す。
-  - v2.00 で保存した DAW プロジェクトが読み込めることを確かめる（プラグイン ID とステート互換）。
-- **進め方**
-  - `feature/juce8` ブランチで、JUCE の更新と非推奨 API の置換だけを行う PR にする（音の変化ゼロが条件）。
-  - AI 機能はその後に積む。
-
-## 11. インストーラー
-
-いまは zip を配り、VST3 / AU を手作業でフォルダへ置いてもらっている。V3 では各 OS のインストーラーを用意し、置き場所の間違いや、macOS の「開発元を確認できない」警告でつまずかないようにする。
-
-- **Windows（Inno Setup）**
-  - VST3 を `C:\Program Files\Common Files\VST3\` に入れる。Standalone は `Program Files\SANA_8bit_VST\` に入れ、スタートメニューにも登録する。
-  - 入れる形式をコンポーネントとして選べるようにする（VST3 / Standalone）。アンインストーラーも付ける。
-  - x64 のみとし、Win32 は V3 で終了する（必要なら zip で残す）。
-  - コード署名（Authenticode）は証明書が用意できてから行う。署名なしだと SmartScreen が警告を出すことを README に書いておく。
-- **macOS（pkgbuild + productbuild の .pkg）**
-  - VST3 を `/Library/Audio/Plug-Ins/VST3/`、AU を `/Library/Audio/Plug-Ins/Components/`、Standalone を `/Applications/` に入れる。
-  - `productbuild --distribution` で、入れる形式を選べるようにする。
-  - Developer ID で署名し（Application と Installer の両方）、`notarytool` で公証して `stapler` で添付する。Apple Developer Program（年額）の契約が前提。
-  - AU はインストール後に Logic が再スキャンするよう、`killall -9 AudioComponentRegistrar` を postinstall に入れるか検討する。
-- **CI 連携**
-  - `build.yml` に `build_installer` 入力を追加し、各 OS のビルド成果物からインストーラーを作る。`release_tag` 指定時は draft Release に添付する。
-  - 署名用の証明書とパスワード（および公証用の App Store Connect API キー）は GitHub Secrets に置き、ログに出さない。
-  - インストーラーのバージョンは `CMakeLists.txt` の `project(... VERSION ...)` から取り、手で二重管理しない。
-  - `release.sh` の Windows 部分（未実装）は、CI のインストーラー作成に置き換えて廃止する。
-- **確認**
-  - 新しい環境へのインストール → DAW での認識 → アンインストールの一連を、Windows / macOS（Intel・Apple Silicon）で行う。
-  - v2.00 を手作業で入れてある環境に上書きインストールし、二重認識が起きず、既存プロジェクトがそのまま開けることを確かめる。
-
-## 12. 将来拡張（V3.x）
-
-- 生成履歴とお気に入り
-- 「A と B の中間」のようなモーフィング指示
-- 波形メモリ（32 サンプル）の描画指示（「のこぎり波っぽく」）
-- Wave Pattern（16 ステップ）の自動作成
-- 複数候補（3 案）の同時生成と A/B 試聴
-
-## 13. 音源エンジンの再設計（案・合意待ち）
-
-AI プリセットの前に、音作りの仕組みを「ステップで管理する」形にそろえる。AI が出力しやすい（平坦な ID と配列で表せる）ことも設計条件にする。
-
-### 13.1 参考にした製品・資料
-
-- Plogue chipsynth MD / PortaFM / SFC（マニュアル）: ステップシーケンサーをエンベロープにも LFO にも使える。テンポ同期 / ピッチ同期。複数チップの重ね。
+- Plogue chipsynth MD / PortaFM / SFC（マニュアル）: ステップシーケンサーをエンベロープにも LFO にも使える。テンポ同期 / ピッチ同期。複数チップの重ね。 <https://www.musicradar.com/reviews/plogue-chipsynth-md>
 - FamiTracker / FamiStudio の Instrument: Volume / Arpeggio / Pitch / Duty のマクロ列。ループ点・リリース点つき。 <http://famitracker.com/wiki/index.php?title=Instruments> / <https://famistudio.org/doc/instruments/>
-- AudioThing miniBit: 8 ステップの行シーケンサー、サブオシレーター、フィルタ、ビットクラッシャー、GUI 拡大縮小、ランダマイズ。 <https://www.audiothing.net/instruments/minibit/>
+- AudioThing miniBit: 8 ステップの行シーケンサー、サブオシレーター、ビットクラッシャー、GUI 拡大縮小、ランダマイズ。 <https://www.audiothing.net/instruments/minibit/>
 - Plogue chipsounds（ガイド PDF）、Magical 8bit Plug 2、BitBuddy（OSS）
-- 比較記事: <https://www.musicradar.com/reviews/plogue-chipsynth-md>, <https://integraudio.com/6-best-chiptune-vst-plugins/>
+- 比較記事: <https://integraudio.com/6-best-chiptune-vst-plugins/>
 
-### 13.2 ステップマクロ（中核）
+## 9. 実装済みの準備作業
 
-いまの ADSR（`AmpEnvelope`）、Color Envelope（ハードコードのアルペジオ表）、Wave Pattern（16 ステップ）を、1 つの「マクロ」エンジンにまとめる。
+- **JUCE 8.0.17-security への移行**（PR #32）
+  - 非推奨 API を置き換えた（`FontOptions`、`GlyphArrangement::getStringWidth`）。音の変化はない。
+  - JUCE 8 のオープンソース版は AGPLv3。README に記載済み。
+- **インストーラー**（PR #33, #34）
+  - Windows: Inno Setup。VST3 / Standalone を選んで入れられる。
+  - macOS: 署名なしの pkg。VST3 / AU / Standalone を選べ、`uninstall.sh` を同梱。
+  - どちらも CI で「インストール → 上書き → アンインストール → 一部だけ入れる」を検証している。
+  - コード署名（Authenticode / Developer ID と公証）は、証明書を用意できてから行う。
+- **警告ゼロ化**（PR #34）: CI は `-DSANA_WARNINGS_AS_ERRORS=ON`（MSVC `/WX`、clang `-Werror`）。
 
-| マクロ行 | 値 | 置き換えるもの |
-|---|---|---|
-| Volume | 0–15 | ADSR（ADSR モードも残し、マクロ無効時に使う） |
-| Arpeggio | 半音（-24〜+24） | Color Envelope のアルペジオ |
-| Pitch | セント（相対） | Sweep の一部 |
-| Wave / Duty | 波形スロット番号 | Wave Pattern |
+## 10. 将来拡張（V3.x）
 
-- 各行: 長さ（最大 64）、ループ開始・終了、リリース点（ノートオフ後はリリース点以降を再生）。
-- 速度: 「1 ステップ = n ms」または「テンポ同期（1/16 など）」。
-- データは整数配列にする。AI の出力スキーマ（§5）に `macros.volume: [..]` のように載せやすい。
-- 既存の v1/v2 ステートは、読込時に等価なマクロ（または ADSR モード）へ変換する。
-
-### 13.3 レイヤー（2〜4）
-
-- 各レイヤーが「オシレーター + マクロ一式 + デチューン / 音量 / パン」を持つ。1 ノートで全レイヤーを鳴らす。
-- 既存のパラメータ群は「レイヤー 1」として ID を維持し、追加レイヤーは `L2_` 接頭辞の新 ID にする（ホストの自動化を壊さない）。
-- CPU はボイス数 × レイヤー数で増える。上限 8 ボイス × 4 レイヤーで実測する。
-
-### 13.4 そのほかの候補（優先度順）
-
-1. アルペジエーター（Up / Down / UpDown / Random、テンポ同期）。マクロの Arpeggio と役割が重なるため、和音入力を分解する用途に限定する。
-2. GUI の拡大縮小（75〜200%）。`AffineTransform::scale` で全体を拡大し、倍率をステートに保存する。
-3. ビットクラッシャー（ビット深度・サンプルレート低下）。後段エフェクトとして 1 個。
-4. ランダマイズ（範囲を制限したもの）。AI 生成の失敗時の代替にもなる。
-5. サブオシレーター、LFO の追加は、レイヤーとマクロで代用できるため見送る。
-
-### 13.5 先に行う整理（レビュー結果から）
-
-- プリセットの switch 12 件と `initProgram` の既定値の重複を、データ（XML / JSON）に移す。
-- `SimpleVoice` の `WaveIndex` と `OSC_WAVE_TYPES`、`ColorEnvelope` の `COLOR_*` と `OSC_COLOR_TYPES` の二重定義をなくす。
-- `AmpEnvelope` から MIDI エコー（ECHO 状態）を切り離す。
-- `CMyFilter` は使っている LowPass / HighPass だけにする。
-- `EditorGUI` のページ切り替えを「ページ = Component」にまとめ、`setVisible` の列挙をなくす（拡大縮小の前提）。
+- 生成履歴とお気に入り、複数候補（3 案）の同時生成
+- 「A と B の中間」のようなモーフィング指示
+- レイヤー 3〜4 枚
+- アルペジエーター（和音入力の分解用。Arpeggio マクロとは役割を分ける）
+- ビットクラッシャー
+- 範囲を制限したランダマイズ
+- MCP サーバー経由で Claude Desktop / Claude Code から操作
