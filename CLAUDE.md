@@ -19,7 +19,9 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 
 - Source files are listed explicitly in `PLUGIN_SOURCES` in `CMakeLists.txt` — add new files there (and to the `.jucer` if keeping Projucer builds working).
 - Unity build is disabled due to include-order issues; MSVC needs `/utf-8` because sources contain Japanese comments.
-- CI (`.github/workflows/build.yml`) is `workflow_dispatch` only: `gh workflow run build.yml` (inputs `build_windows`, `build_macos`, `validate` = unit tests + pluginval/auval, `release_tag` = draft GitHub Release). `./release.sh vX.Y.Z` wraps the release dispatch. V3 plan: `docs/V3_AI_PRESET_PLAN.md`.
+- CI (`.github/workflows/build.yml`) is `workflow_dispatch` only: `gh workflow run build.yml` (inputs `build_windows`, `build_macos`, `validate` = unit tests + pluginval/auval, `build_installer`, `release_tag` = draft GitHub Release). `./release.sh vX.Y.Z` wraps the release dispatch. V3 plan: `docs/V3_AI_PRESET_PLAN.md`.
+- Installers: `installer/windows/` (Inno Setup `.iss` + `test_installer.sh`), `installer/macos/` (unsigned pkg: `build_pkg.sh`, `distribution.xml`, `test_pkg.sh`, bundled `uninstall.sh`). Version comes from `project(... VERSION)` in `CMakeLists.txt`.
+- CI builds with `-DSANA_WARNINGS_AS_ERRORS=ON` (`/WX` / `-Werror` on top of `juce_recommended_warning_flags`): keep MSVC and clang warning-free. Use `juce::exactlyEqual` for intentional float `==`, explicit casts for int↔float, `override` on destructors, no `;` after member function bodies. Clang can be checked locally from WSL with `clang++ -fsyntax-only` and the same flags.
 - No linters. Tests: `Tests/` holds a juce::UnitTest console app `SANA_8bit_Tests` (CMake option `SANA_BUILD_TESTS`, default ON; test files are CMake-only, not in the `.jucer`).
   - Build & run: `cmake --build build --config Release --target SANA_8bit_Tests && build/SANA_8bit_Tests_artefacts/Release/SANA_8bit_Tests.exe` (optional arg = category: `DSP` / `Parameters` / `GUI` / `Processor`; exit code 1 on any failure).
   - `Tests/TestHelpers.h` has `ProcessorFixture` (renders the real `PluginProcessor` with MIDI at absolute sample positions) and param helpers by ID.
@@ -28,7 +30,6 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 ### Projucer (legacy)
 `SANA_8BIT_VST.jucer` → "Save Project and Open in IDE" → build `Release - x64` / `Release - Win32` (VS) or Release (Xcode). Expects JUCE modules at `C:\Users\memen\Desktop\JUCE\modules` and the Steinberg VST SDK for VST2. `JuceLibraryCode/` is Projucer-generated; CMake generates its own `JuceHeader.h`.
 
-`release.sh` copies Projucer macOS build outputs into `PreBuilds/` and zips them (Windows part unimplemented).
 
 ## Architecture
 
