@@ -16,27 +16,54 @@ const String STATE_VERSION_ATTRIBUTE = "version";
 const float ECHO_DURATION_MAX = 3.0f;
 const std::int32_t ECHO_REPEAT_MAX = 5;
 
-const StringArray OSC_WAVE_TYPES {
-  "NES_Square50%",    "NES_Square25%",  "NES_Square12.5%",
-  "NES_Triangle",     "NES_LongNoise",  "NES_ShortNoise",
-  "Pure_Square50%",   "Pure_Square25%",
-  "Pure_Square12.5%", "Pure_Triangle",
-  "Pure_Sine",        "Pure_Saw",       "Pure_Noise",       
-  "Rough_Sine",       "Rough_Saw",      "Rough_Noise",      
-  "Waveform Memory",
-};
+// 選択肢の番号と表示名は下の表 1 か所で決める（並びがそのまま保存値の番号になる）
+#define SANA_WAVE_TYPES(X)                    \
+  X(WAVE_NES_SQUARE, "NES_Square50%")         \
+  X(WAVE_NES_SQUARE25, "NES_Square25%")       \
+  X(WAVE_NES_SQUARE125, "NES_Square12.5%")    \
+  X(WAVE_NES_TRIANGLE, "NES_Triangle")        \
+  X(WAVE_NES_LONG_NOISE, "NES_LongNoise")     \
+  X(WAVE_NES_SHORT_NOISE, "NES_ShortNoise")   \
+  X(WAVE_SQUARE, "Pure_Square50%")            \
+  X(WAVE_SQUARE25, "Pure_Square25%")          \
+  X(WAVE_SQUARE125, "Pure_Square12.5%")       \
+  X(WAVE_TRIANGLE, "Pure_Triangle")           \
+  X(WAVE_SINE, "Pure_Sine")                   \
+  X(WAVE_SAW, "Pure_Saw")                     \
+  X(WAVE_NOISE, "Pure_Noise")                 \
+  X(WAVE_ROUGH_SINE, "Rough_Sine")            \
+  X(WAVE_ROUGH_SAW, "Rough_Saw")              \
+  X(WAVE_ROUGH_NOISE, "Rough_Noise")          \
+  X(WAVE_MEMORY, "Waveform Memory")
 
-const StringArray OSC_COLOR_TYPES {
-  "NONE",
-  "ARP_Octave",
-  "ARP_4th",
-  "ARP_5th",
-  "ARP_Major",
-  "ARP_Major7th",
-  "ORC_HIT",
-  "ORC_HIT2",
-  "ORC_HIT3",
-};
+#define SANA_COLOR_TYPES(X)                   \
+  X(COLOR_NONE, "NONE")                       \
+  X(COLOR_ARP_OCTAVE, "ARP_Octave")           \
+  X(COLOR_ARP_4TH, "ARP_4th")                 \
+  X(COLOR_ARP_5TH, "ARP_5th")                 \
+  X(COLOR_ARP_MAJOR, "ARP_Major")             \
+  X(COLOR_ARP_MAJOR7TH, "ARP_Major7th")       \
+  X(COLOR_ORC_HIT, "ORC_HIT")                 \
+  X(COLOR_ORC_HIT2, "ORC_HIT2")               \
+  X(COLOR_ORC_HIT3, "ORC_HIT3")
+
+#define SANA_SWEEP_TYPES(X) X(SWEEP_OFF, "OFF") X(SWEEP_POSITIVE, "Positive") X(SWEEP_NEGATIVE, "Negative")
+
+#define SANA_VOICING_TYPES(X) X(VOICING_POLY, "POLY") X(VOICING_MONO, "MONO") X(VOICING_PORTAMENTO, "PORTAMENTO")
+
+#define SANA_ENUM_ENTRY(id, name) id,
+#define SANA_NAME_ENTRY(id, name) name,
+enum WaveIndex { SANA_WAVE_TYPES(SANA_ENUM_ENTRY) WAVE_TYPE_COUNT };
+enum ColorIndex { SANA_COLOR_TYPES(SANA_ENUM_ENTRY) COLOR_TYPE_COUNT };
+enum SweepIndex { SANA_SWEEP_TYPES(SANA_ENUM_ENTRY) SWEEP_TYPE_COUNT };
+enum VoicingIndex { SANA_VOICING_TYPES(SANA_ENUM_ENTRY) VOICING_TYPE_COUNT };
+
+const StringArray OSC_WAVE_TYPES {SANA_WAVE_TYPES(SANA_NAME_ENTRY)};
+const StringArray OSC_COLOR_TYPES {SANA_COLOR_TYPES(SANA_NAME_ENTRY)};
+const StringArray SWEEP_SWITCH {SANA_SWEEP_TYPES(SANA_NAME_ENTRY)};
+const StringArray VOICING_SWITCH {SANA_VOICING_TYPES(SANA_NAME_ENTRY)};
+#undef SANA_ENUM_ENTRY
+#undef SANA_NAME_ENTRY
 }
 
 using ParameterList = std::vector<RangedAudioParameter*>;

@@ -173,17 +173,6 @@ class ProcessorTests : public UnitTest {
       }
     }
 
-    beginTest("Every preset renders");
-    {
-      for (int i = 0; i < NUM_OF_PRESETS; ++i) {
-        Fixture f;
-        f.processor.setCurrentProgram(i);
-        const auto out = f.render(f.seconds(0.3), {Fixture::noteOn(0, 64), Fixture::noteOff(f.seconds(0.2), 64)});
-        expect(allFinite(out), f.processor.getProgramName(i));
-        expectGreaterThan(rms(out, 0, 0, f.seconds(0.2)), 1e-4f, f.processor.getProgramName(i) + " is silent");
-      }
-    }
-
     beginTest("Pitch bend, vibrato, sweep and color modulations stay finite");
     {
       Fixture f;

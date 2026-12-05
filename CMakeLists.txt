@@ -43,6 +43,8 @@ set(PLUGIN_SOURCES
     Source/DSP/AmpEnvelope.h
     Source/DSP/ColorEnvelope.cpp
     Source/DSP/ColorEnvelope.h
+    Source/DSP/FactoryPresets.cpp
+    Source/DSP/FactoryPresets.h
     Source/DSP/DspUtils.h
     Source/DSP/MIDIEcho.h
     Source/DSP/SimpleSound.cpp

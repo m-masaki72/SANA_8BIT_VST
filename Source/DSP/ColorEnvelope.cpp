@@ -2,21 +2,6 @@
 
 #include "SynthParameters.h"
 
-namespace {
-// OSC_COLOR_TYPES の並びと一致させること
-enum ColorIndex {
-  COLOR_NONE = 0,
-  COLOR_ARP_OCTAVE,
-  COLOR_ARP_4TH,
-  COLOR_ARP_5TH,
-  COLOR_ARP_MAJOR,
-  COLOR_ARP_MAJOR7TH,
-  COLOR_ORC_HIT,
-  COLOR_ORC_HIT2,
-  COLOR_ORC_HIT3,
-};
-}  // namespace
-
 ColorEnvelope::ColorEnvelope(ChipOscillatorParameters* chipOscParam) {
   _chipOscParam = chipOscParam;
 }

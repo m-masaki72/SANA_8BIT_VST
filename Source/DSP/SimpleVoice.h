@@ -56,6 +56,7 @@ class SimpleVoice : public SynthesiserVoice {
   ColorEnvelope colorEnv;
 
   EchoBuffer eb;
+  EchoTail echoTail;
 
   // Waveform用のパラメータ
   Waveforms waveForms;

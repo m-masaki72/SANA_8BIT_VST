@@ -30,11 +30,10 @@ class PluginProcessor : public BaseAudioProcessor {
   // 現在の Voicing で使われるボイス数（テスト・デバッグ用）
   std::int32_t getNumActiveVoices() const;
   
+  // パラメータ ID から探す（見つからなければ nullptr）
+  RangedAudioParameter* findParameter(const String& id);
   MidiKeyboardState& getKeyboardState() { return keyboardState; }
   AudioBufferQueue<float>& getAudioBufferQueue() { return scopeDataQueue; }
-
-  const StringArray SWEEP_SWITCH {"OFF", "Positive", "Negative"};
-  const StringArray VOICING_SWITCH {"POLY", "MONO", "PORTAMENTO"};
 
   ChipOscillatorParameters chipOscParameters;
   SweepParameters sweepParameters;
@@ -48,7 +47,7 @@ class PluginProcessor : public BaseAudioProcessor {
   WavePatternParameters wavePatternParameters;
 
  private:
-  void initProgram();
+  void resetSoundToDefaults();
   bool isPolyMode() const;
   void addVoice(Synthesiser& target);
   static float clippingFunction(float inputValue);
