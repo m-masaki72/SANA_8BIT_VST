@@ -29,6 +29,8 @@
         <FILE id="MYHPO6" name="DspUtils.h" compile="0" resource="0" file="Source/DSP/DspUtils.h"/>
         <FILE id="STPT01" name="StepTable.h" compile="0" resource="0" file="Source/DSP/StepTable.h"/>
         <FILE id="SVFL01" name="StateVariableFilter.h" compile="0" resource="0" file="Source/DSP/StateVariableFilter.h"/>
+        <FILE id="STPS01" name="StepTableState.cpp" compile="1" resource="0" file="Source/DSP/StepTableState.cpp"/>
+        <FILE id="STPS02" name="StepTableState.h" compile="0" resource="0" file="Source/DSP/StepTableState.h"/>
         <FILE id="FPRS01" name="FactoryPresets.cpp" compile="1" resource="0" file="Source/DSP/FactoryPresets.cpp"/>
         <FILE id="FPRS02" name="FactoryPresets.h" compile="0" resource="0" file="Source/DSP/FactoryPresets.h"/>
         <FILE id="i00HSI" name="MIDIEcho.h" compile="0" resource="0" file="Source/DSP/MIDIEcho.h"/>
