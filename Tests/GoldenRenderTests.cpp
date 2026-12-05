@@ -1,0 +1,175 @@
+// 音の基準テスト（V3 計画のステップ 0）。
+// ファクトリープリセットを決まった MIDI で描画し、10ms ごとの RMS と零交差数を
+// Tests/golden/ の記録と比べる。以降の変更で意図しない音の変化を検出するためのもの。
+//
+// 記録の作り直し: 環境変数 SANA_UPDATE_GOLDEN=1 を付けて実行する（比較はせず上書きする）。
+//   SANA_UPDATE_GOLDEN=1 build/SANA_8bit_Tests_artefacts/Release/SANA_8bit_Tests.exe Golden
+#include <JuceHeader.h>
+
+#include <vector>
+
+#include "TestHelpers.h"
+
+using namespace sana_test;
+using Fixture = ProcessorFixture;
+
+namespace {
+
+constexpr double kSampleRate = 48000.0;
+constexpr int kBlockSize = 512;
+constexpr int kWindow = 480;  // 10ms
+
+// 許容値: 窓ごとに |差| <= 相対 2% + 絶対 1e-4（RMS）、零交差数は max(2, 5%)
+constexpr float kRmsRel = 0.02f;
+constexpr float kRmsAbs = 1e-4f;
+constexpr int kZcAbs = 2;
+constexpr float kZcRel = 0.05f;
+
+struct Frame {
+  float rms;
+  int zc;
+};
+
+struct Case {
+  String fileName;
+  String title;
+  int program;
+  bool echo;
+};
+
+std::vector<Case> makeCases() {
+  std::vector<Case> cases;
+  for (int i = 0; i < NUM_OF_PRESETS; ++i) {
+    cases.push_back({"preset_" + String(i).paddedLeft('0', 2) + ".txt", "program " + String(i), i, false});
+  }
+  // v2 のエコーはボイスの中で鳴っている。V3 でミックス後へ移すので、その前の音を記録しておく
+  cases.push_back({"echo.txt", "program 0 + echo", 0, true});
+  return cases;
+}
+
+// 単音（C4）→ 単音（G4）→ 和音（C4 E4 G4）。リリースの余韻まで含めて 3 秒描画する
+std::vector<Fixture::Event> makeEvents(const Fixture& f) {
+  return {
+      Fixture::noteOn(0, 60, 0.8f),
+      Fixture::noteOff(f.seconds(0.6), 60),
+      Fixture::noteOn(f.seconds(0.8), 67, 1.0f),
+      Fixture::noteOff(f.seconds(1.2), 67),
+      Fixture::noteOn(f.seconds(1.4), 60, 0.6f),
+      Fixture::noteOn(f.seconds(1.4), 64, 0.6f),
+      Fixture::noteOn(f.seconds(1.4), 67, 0.6f),
+      Fixture::noteOff(f.seconds(2.0), 60),
+      Fixture::noteOff(f.seconds(2.0), 64),
+      Fixture::noteOff(f.seconds(2.0), 67),
+  };
+}
+
+std::vector<Frame> analyse(const AudioBuffer<float>& out) {
+  std::vector<Frame> frames;
+  const int n = out.getNumSamples();
+  for (int start = 0; start + kWindow <= n; start += kWindow) {
+    int zc = 0;
+    for (int i = start + 1; i < start + kWindow; ++i) {
+      const float a = out.getSample(0, i - 1);
+      const float b = out.getSample(0, i);
+      if ((a < 0.0f && b >= 0.0f) || (a >= 0.0f && b < 0.0f)) {
+        ++zc;
+      }
+    }
+    frames.push_back({rms(out, 0, start, start + kWindow), zc});
+  }
+  return frames;
+}
+
+File goldenDir() { return File(SANA_TESTS_DIR).getChildFile("golden"); }
+
+String toText(const Case& c, const std::vector<Frame>& frames) {
+  String s;
+  s << "# " << c.title << " / " << String(kSampleRate, 0) << " Hz / window " << kWindow
+    << " samples / columns: rms zero_crossings\n";
+  for (const auto& fr : frames) {
+    s << String(fr.rms, 6) << " " << fr.zc << "\n";
+  }
+  return s;
+}
+
+std::vector<Frame> fromText(const String& text) {
+  std::vector<Frame> frames;
+  StringArray lines;
+  lines.addLines(text);
+  for (const auto& line : lines) {
+    const auto t = line.trim();
+    if (t.isEmpty() || t.startsWithChar('#')) {
+      continue;
+    }
+    const auto parts = StringArray::fromTokens(t, " ", "");
+    if (parts.size() == 2) {
+      frames.push_back({parts[0].getFloatValue(), parts[1].getIntValue()});
+    }
+  }
+  return frames;
+}
+
+}  // namespace
+
+class GoldenRenderTests : public UnitTest {
+ public:
+  GoldenRenderTests() : UnitTest("Golden render", "Golden") {}
+
+  void runTest() override {
+    const bool update = SystemStats::getEnvironmentVariable("SANA_UPDATE_GOLDEN", {}) == "1";
+
+    for (const auto& c : makeCases()) {
+      beginTest(c.title);
+
+      Fixture f(kSampleRate, kBlockSize);
+      f.processor.setCurrentProgram(c.program);
+      if (c.echo) {
+        setParam(f.processor, "ECHO_ENABLE", 1.0f);
+        setParam(f.processor, "ECHO_DURATION", 0.15f);
+        setParam(f.processor, "ECHO_REPEAT", 3.0f);
+        setParam(f.processor, "ECHO_VOLUMEOFFSET", 60.0f);
+      }
+      const auto out = f.render(f.seconds(3.0), makeEvents(f));
+      expect(allFinite(out));
+      const auto frames = analyse(out);
+
+      const auto file = goldenDir().getChildFile(c.fileName);
+      if (update) {
+        goldenDir().createDirectory();
+        TemporaryFile tmp(file);
+        expect(tmp.getFile().replaceWithText(toText(c, frames), false, false, "\n"));
+        expect(tmp.overwriteTargetFileWithTemporary(), "cannot write " + file.getFullPathName());
+        continue;
+      }
+
+      expect(file.existsAsFile(), "missing " + file.getFullPathName() + " (run with SANA_UPDATE_GOLDEN=1)");
+      if (!file.existsAsFile()) {
+        continue;
+      }
+      const auto ref = fromText(file.loadFileAsString());
+      expectEquals((int)frames.size(), (int)ref.size(), "frame count");
+      if (frames.size() != ref.size()) {
+        continue;
+      }
+
+      int failures = 0;
+      String firstFailure;
+      for (size_t i = 0; i < ref.size(); ++i) {
+        const auto rmsTol = ref[i].rms * kRmsRel + kRmsAbs;
+        const auto zcTol = std::max(kZcAbs, (int)std::ceil((float)ref[i].zc * kZcRel));
+        const bool rmsOk = std::abs(frames[i].rms - ref[i].rms) <= rmsTol;
+        const bool zcOk = std::abs(frames[i].zc - ref[i].zc) <= zcTol;
+        if (!rmsOk || !zcOk) {
+          if (failures++ == 0) {
+            firstFailure << "first at " << String((double)i * kWindow / kSampleRate, 2) << "s: rms "
+                         << String(frames[i].rms, 6) << " (ref " << String(ref[i].rms, 6) << "), zc "
+                         << frames[i].zc << " (ref " << ref[i].zc << ")";
+          }
+        }
+      }
+      expect(failures == 0, c.fileName + ": " + String(failures) + " windows differ, " + firstFailure);
+    }
+  }
+};
+
+static GoldenRenderTests goldenRenderTests;

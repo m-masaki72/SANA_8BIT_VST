@@ -159,6 +159,7 @@ if(SANA_BUILD_TESTS)
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
         Tests/ProcessorTests.cpp
+        Tests/GoldenRenderTests.cpp
     )
 
     target_include_directories(SANA_8bit_Tests PRIVATE
@@ -178,6 +179,7 @@ if(SANA_BUILD_TESTS)
         JucePlugin_ProducesMidiOutput=0
         JucePlugin_IsMidiEffect=0
         JucePlugin_VersionString="${PROJECT_VERSION}"
+        SANA_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests"
     )
 
     sana_target_warnings(SANA_8bit_Tests)
