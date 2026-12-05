@@ -63,6 +63,23 @@ std::vector<Fixture::Event> makeEvents(const Fixture& f) {
   };
 }
 
+// エコー用: 短い音（リリース 0）で、写しが元の音や次の音と重ならないようにする。
+// 重なると打ち消し合いが周波数のわずかな差（プラットフォームの浮動小数点の差）で変わり、RMS が安定しないため
+std::vector<Fixture::Event> makeEchoEvents(const Fixture& f) {
+  return {
+      Fixture::noteOn(0, 60, 0.8f),
+      Fixture::noteOff(f.seconds(0.1), 60),
+      Fixture::noteOn(f.seconds(1.0), 67, 1.0f),
+      Fixture::noteOff(f.seconds(1.1), 67),
+      Fixture::noteOn(f.seconds(2.0), 60, 0.6f),
+      Fixture::noteOn(f.seconds(2.0), 64, 0.6f),
+      Fixture::noteOn(f.seconds(2.0), 67, 0.6f),
+      Fixture::noteOff(f.seconds(2.1), 60),
+      Fixture::noteOff(f.seconds(2.1), 64),
+      Fixture::noteOff(f.seconds(2.1), 67),
+  };
+}
+
 std::vector<Frame> analyse(const AudioBuffer<float>& out) {
   std::vector<Frame> frames;
   const int n = out.getNumSamples();
@@ -124,12 +141,13 @@ class GoldenRenderTests : public UnitTest {
       Fixture f(kSampleRate, kBlockSize);
       f.processor.setCurrentProgram(c.program);
       if (c.echo) {
+        setParam(f.processor, "AMPENV_RELEASE", 0.0f);
         setParam(f.processor, "ECHO_ENABLE", 1.0f);
-        setParam(f.processor, "ECHO_DURATION", 0.15f);
+        setParam(f.processor, "ECHO_DURATION", 0.15f);  // 0.1s の音の写しが 0.15 / 0.30 / 0.45s に重ならずに鳴る
         setParam(f.processor, "ECHO_REPEAT", 3.0f);
         setParam(f.processor, "ECHO_VOLUMEOFFSET", 60.0f);
       }
-      const auto out = f.render(f.seconds(3.0), makeEvents(f));
+      const auto out = f.render(f.seconds(3.0), c.echo ? makeEchoEvents(f) : makeEvents(f));
       expect(allFinite(out));
       const auto frames = analyse(out);
 
