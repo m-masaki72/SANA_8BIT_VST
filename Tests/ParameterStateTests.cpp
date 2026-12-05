@@ -237,7 +237,8 @@ class ParameterStateTests : public UnitTest {
       xml.setAttribute("OSC_WAVE_TYPE", 1000);
       xml.setAttribute("w0", 99);
       loadXml(p, xml);
-      expectEquals(getParam(p, "VOLUME"), 8.0f);
+      // 正規化値の往復で ulp 単位の誤差が出る環境（macOS arm64 の FMA 等）があるため許容誤差で比べる
+      expectWithinAbsoluteError(getParam(p, "VOLUME"), 8.0f, 1.0e-4f);
       expectEquals(getParam(p, "ECHO_REPEAT"), (float)ECHO_REPEAT_MAX);
       expectEquals(getParam(p, "PITCH_BEND_RANGE"), 0.0f);
       expect(p.chipOscParameters.OscWaveType->getIndex() < OSC_WAVE_TYPES.size());
