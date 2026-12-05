@@ -4,33 +4,6 @@
 namespace {
 const float TWO_PI = MathConstants<float>::twoPi;
 
-// OSC_WAVE_TYPES の並びと一致させること
-enum WaveIndex {
-  WAVE_NES_SQUARE = 0,
-  WAVE_NES_SQUARE25,
-  WAVE_NES_SQUARE125,
-  WAVE_NES_TRIANGLE,
-  WAVE_NES_LONG_NOISE,
-  WAVE_NES_SHORT_NOISE,
-  WAVE_SQUARE,
-  WAVE_SQUARE25,
-  WAVE_SQUARE125,
-  WAVE_TRIANGLE,
-  WAVE_SINE,
-  WAVE_SAW,
-  WAVE_NOISE,
-  WAVE_ROUGH_SINE,
-  WAVE_ROUGH_SAW,
-  WAVE_ROUGH_NOISE,
-  WAVE_MEMORY,
-};
-
-// VOICING_SWITCH {"POLY", "MONO", "PORTAMENTO"}
-const int VOICING_PORTAMENTO = 2;
-// SWEEP_SWITCH {"OFF", "Positive", "Negative"}
-const int SWEEP_POSITIVE = 1;
-const int SWEEP_NEGATIVE = 2;
-
 // 角度を 0 <= a < 2π に戻す。1サンプルの進みは通常 2π 未満なので引き算1回で済ませる。
 // [2π, 4π) では a - 2π は誤差なく計算できる（Sterbenz の補題）ため fmod と結果はビット一致する
 inline float wrapAngle(float a) {

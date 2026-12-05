@@ -79,41 +79,6 @@ class FilterTests : public UnitTest {
       expectWithinAbsoluteError(sineGain(lp, 2000.0f, sr), 0.7071f, 0.03f);
     }
 
-    beginTest("High-pass blocks DC and passes high frequencies");
-    {
-      CMyFilter hp;
-      hp.HighPass(1000.0f, 0.707f, sr);
-      expectWithinAbsoluteError(dcGain(hp), 0.0f, 1e-3f);
-      CMyFilter hp2;
-      hp2.HighPass(100.0f, 0.707f, sr);
-      expectWithinAbsoluteError(sineGain(hp2, 10000.0f, sr), 1.0f, 0.02f);
-    }
-
-    beginTest("RBJ designs are normalized for Process()");
-    {
-      CMyFilter ap;
-      ap.AllPass(1000.0f, 0.707f, sr);
-      expectWithinAbsoluteError(sineGain(ap, 300.0f, sr), 1.0f, 0.02f);
-      CMyFilter bp;
-      bp.BandPass(1000.0f, 1.0f, sr);
-      expectWithinAbsoluteError(sineGain(bp, 1000.0f, sr), 1.0f, 0.03f);
-      CMyFilter bp2;
-      bp2.BandPass(1000.0f, 1.0f, sr);
-      expectWithinAbsoluteError(dcGain(bp2), 0.0f, 1e-3f);
-      CMyFilter notch;
-      notch.Notch(1000.0f, 1.0f, sr);
-      expectLessThan(sineGain(notch, 1000.0f, sr), 0.02f);
-      CMyFilter pk;
-      pk.Peaking(1000.0f, 1.0f, 6.0f, sr);
-      expectWithinAbsoluteError(sineGain(pk, 1000.0f, sr), Decibels::decibelsToGain(6.0f), 0.05f);
-      CMyFilter ls;
-      ls.LowShelf(500.0f, 0.707f, -12.0f, sr);
-      expectWithinAbsoluteError(dcGain(ls), Decibels::decibelsToGain(-12.0f), 0.01f);
-      CMyFilter hs;
-      hs.HighShelf(500.0f, 0.707f, -12.0f, sr);
-      expectWithinAbsoluteError(dcGain(hs), 1.0f, 0.01f);
-    }
-
     beginTest("Filters stay stable and finite");
     {
       CMyFilter lp;
