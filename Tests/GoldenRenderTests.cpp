@@ -19,9 +19,11 @@ constexpr double kSampleRate = 48000.0;
 constexpr int kBlockSize = 512;
 constexpr int kWindow = 480;  // 10ms
 
-// 許容値: 窓ごとに |差| <= 相対 2% + 絶対 1e-4（RMS）、零交差数は max(2, 5%)
+// 許容値: 窓ごとに |差| <= 相対 2% + 絶対 5e-4（RMS、約 -66 dBFS）、零交差数は max(2, 5%)
+// 絶対の許容は、音の終わりがプラットフォームの浮動小数点の差で 1 サンプル前後ずれ、
+// 境目の窓の RMS が変わる分を通すため（macOS でエコーの写しの終わりが約 1 サンプル早かった）
 constexpr float kRmsRel = 0.02f;
-constexpr float kRmsAbs = 1e-4f;
+constexpr float kRmsAbs = 5e-4f;
 constexpr int kZcAbs = 2;
 constexpr float kZcRel = 0.05f;
 
