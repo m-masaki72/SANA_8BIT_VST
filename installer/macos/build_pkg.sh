@@ -26,7 +26,9 @@ component() {
   pkgbuild --analyze --root "$stage" "$plist"
   local i=0
   while /usr/libexec/PlistBuddy -c "Print :$i" "$plist" > /dev/null 2>&1; do
-    /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$plist"
+    # キーが無いエントリもあるので Delete（失敗は無視）→ Add で必ず false にする
+    /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" "$plist" > /dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "$plist"
     i=$((i + 1))
   done
   local args=(--root "$stage" --install-location "$location" --identifier "$ID_PREFIX.$suffix"
