@@ -15,7 +15,12 @@ on:
         default: true
         type: boolean
       validate:
-        description: 'Run unit tests and pluginval / auval'
+        description: 'Run unit tests and pluginval / auval (and the installer install/uninstall test)'
+        required: false
+        default: true
+        type: boolean
+      build_installer:
+        description: 'Build the Windows installer (Inno Setup)'
         required: false
         default: true
         type: boolean
@@ -84,6 +89,31 @@ jobs:
       with:
         name: SANA_8bit_VST-Windows-x64
         path: dist/
+
+    # バージョンは CMakeLists.txt の project(... VERSION x.y.z) から取る（手で二重管理しない）
+    - name: Build installer
+      if: ${{ inputs.build_installer }}
+      run: |
+        iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+        if [ ! -f "$iscc" ]; then
+          choco install innosetup -y --no-progress
+        fi
+        version=$(grep -oE '^project\([A-Za-z0-9_]+ VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')
+        echo "installer version: $version"
+        MSYS_NO_PATHCONV=1 "$iscc" /Q "/DAppVersion=$version" "/DDistDir=$(cygpath -w "$PWD/dist")" \
+          "/DOutputDir=$(cygpath -w "$PWD/dist-installer")" installer/windows/SANA_8bit_VST.iss
+        ls -la dist-installer
+
+    - name: Test installer (install / upgrade / uninstall)
+      if: ${{ inputs.build_installer && inputs.validate }}
+      run: bash installer/windows/test_installer.sh "$(ls dist-installer/*-Setup.exe | head -n 1)" dist
+
+    - name: Upload Windows installer
+      if: ${{ inputs.build_installer }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: SANA_8bit_VST-Windows-x64-Setup
+        path: dist-installer/*.exe
 
   build-macos:
     if: ${{ inputs.build_macos }}
@@ -184,6 +214,9 @@ jobs:
           (cd artifacts/SANA_8bit_VST-Windows-x64 && zip -qr ../../SANA_8bit_VST-Windows-x64.zip .)
           files+=(SANA_8bit_VST-Windows-x64.zip)
         fi
+        for f in artifacts/SANA_8bit_VST-Windows-x64-Setup/*.exe; do
+          if [ -f "$f" ]; then files+=("$f"); fi
+        done
         if [ -f artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip ]; then
           files+=(artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip)
         fi

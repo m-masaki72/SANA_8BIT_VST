@@ -72,6 +72,8 @@ Then run the produced executable.
 GitHub Actions (`.github/workflows/build.yml`) is manual-dispatch only. It builds on Windows and macOS, runs the unit tests and [pluginval](https://github.com/Tracktion/pluginval) / `auval`, and uploads packaged zips.
 `./release.sh v2.1.0` dispatches the workflow with a tag and creates a draft GitHub Release.
 
+The Windows job also builds an Inno Setup installer (`installer/windows/SANA_8bit_VST.iss`; VST3 → `Common Files\VST3`, Standalone → `Program Files\SANA_8bit_VST`) and, with `validate`, runs `installer/windows/test_installer.sh` (silent install → upgrade → uninstall → VST3-only install). The installer is not code-signed yet, so Windows SmartScreen may warn on first run ("More info" → "Run anyway").
+
 The legacy Projucer project (`SANA_8BIT_VST.jucer`) is kept for reference.
 
 ## Licence
