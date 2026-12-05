@@ -68,11 +68,22 @@ class PluginProcessor : public BaseAudioProcessor {
   AudioBuffer<float> upSampleBuffer;
   MidiBuffer upMidi;
 
-  // フィルタ係数の再計算を変化時のみに抑えるための状態
-  float lastHicutFreq = -1.0f;
-  float lastLowcutFreq = -1.0f;
-  bool wasHicutEnabled = false;
-  bool wasLowcutEnabled = false;
+  // Hi-cut / Low-cut 共通。有効化した瞬間に状態をリセットし、係数は周波数が変わった時だけ作り直す
+  struct CutFilter {
+    using Coefficients = dsp::IIR::Coefficients<float>;
+    using MakeCoefficients = Coefficients::Ptr (*)(double sampleRate, float freq);
+
+    dsp::ProcessorDuplicator<dsp::IIR::Filter<float>, Coefficients> filter;
+    float lastFreq = -1.0f;
+    bool wasEnabled = false;
+
+    void prepare(const dsp::ProcessSpec& spec);
+    void process(dsp::ProcessContextReplacing<float>& context, bool enabled, double sampleRate,
+                 float freq, MakeCoefficients makeCoefficients);
+  };
+
+  // 登録・保存・読込で共通の並び順（ステートXMLの属性順にもなる）
+  std::array<SynthParametersBase*, 10> allParameterGroups();
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;
@@ -80,12 +91,8 @@ class PluginProcessor : public BaseAudioProcessor {
   // DSPエフェクト，クリッパー，ドライブ，フィルタ
   dsp::WaveShaper<float> clipper;
   dsp::Gain<float> drive;
-  dsp::ProcessorDuplicator<dsp::IIR::Filter<float>,
-                           dsp::IIR::Coefficients<float>>
-      hicutFilter;
-  dsp::ProcessorDuplicator<dsp::IIR::Filter<float>,
-                           dsp::IIR::Coefficients<float>>
-      lowcutFilter;
+  CutFilter hicutFilter;
+  CutFilter lowcutFilter;
 
   // GUI上のキーボードコンポーネントで生成されたMIDI情報を保持しておくオブジェクト.
   // MIDIキーボードの状態を同期するためのステートオブジェクト

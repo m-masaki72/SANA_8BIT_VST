@@ -42,6 +42,10 @@ class AmpEnvelope {
 
  private:
   AmpEnvelope() = delete;
+  void updateIncrements();
+
+  // 1サンプルあたりの timer の増分（毎サンプルの割り算を避けるため、パラメータかサンプルレートが変わった時だけ計算する）
+  float _attackInc = 0.0f, _decayInc = 0.0f, _releaseInc = 0.0f, _echoInc = 0.0f;
 
   AMPENV_STATE _ampState;
   float _attackTime, _decayTime, _sustainValue, _releaseTime, _echoTime;

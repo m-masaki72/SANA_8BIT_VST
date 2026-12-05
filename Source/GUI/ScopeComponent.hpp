@@ -69,7 +69,8 @@ class AudioBufferQueue {
     abstractFifo.finishedWrite(size1);
   }
 
-  void pop(SampleType* outputBuffer) {
+  // 取り出せたら true（新しいデータが無ければ outputBuffer は変更しない）
+  bool pop(SampleType* outputBuffer) {
     // DBG("POP");
 
     int start1, size1, start2, size2;
@@ -95,6 +96,7 @@ class AudioBufferQueue {
     // 引数で渡された値だけ、先頭のインデックスを移動する
     // 内部でインデックス値の循環が行われている
     abstractFifo.finishedRead(size1);
+    return size1 > 0;
   }
 
  private:
@@ -189,6 +191,8 @@ class ScopeComponent : public juce::Component, private juce::Timer {
   // ②引数付きコンストラクタ。AudioBufferQueueクラスの参照を引数として受け取ってクラス内変数に代入する。
   ScopeComponent(Queue& queueuToUse) : audioBufferQueue(queueuToUse) {
     sampleData.fill(SampleType(0));
+    // 背景を自前で塗るので親の再描画を巻き込まない
+    setOpaque(true);
     setFramePerSecond(30);
   }
 
@@ -200,6 +204,7 @@ class ScopeComponent : public juce::Component, private juce::Timer {
 
   // ④SCOPEパネルの状態を描画する関数。パネルの領域を塗りつぶす処理と波形をプロットする処理を実行する。
   void paint(Graphics& g) override {
+    g.fillAll(sana_gui::backgroundColour());
     sana_gui::paintPanelHeader(g, getLocalBounds(), "Scope");
 
     // 波形を描画する矩形領域を特定する
@@ -230,8 +235,10 @@ class ScopeComponent : public juce::Component, private juce::Timer {
  private:
   // ⑤juce::Timerクラスのスレッドから呼び出されるコールバック関数。
   void timerCallback() override {
-    audioBufferQueue.pop(sampleData.data());
-    repaint();
+    // 新しい波形が来た時だけ再描画する（無音時に毎フレーム描き直さない）
+    if (audioBufferQueue.pop(sampleData.data())) {
+      repaint();
+    }
   }
 
   // ⑥サンプルデータの配列から折れ線グラフをプロットする
@@ -250,18 +257,23 @@ class ScopeComponent : public juce::Component, private juce::Timer {
       return y;
     };
 
-    for (size_t i = 1; i < numSamples; ++i) {
-      const float x1 =
-          jmap(SampleType(i - 1), SampleType(0), SampleType(numSamples - 1),
-               SampleType(right - w), SampleType(right));
-      float y1 = clipY(alignedCentre - gain * data[i - 1]);
-      const float x2 =
-          jmap(SampleType(i), SampleType(0), SampleType(numSamples - 1),
-               SampleType(right - w), SampleType(right));
-      const float y2 = clipY(alignedCentre - gain * data[i]);
-      const float t = 1.0f;
-      g.drawLine(x1, y1, x2, y2, t);
+    if (numSamples < 2) {
+      return;
     }
+    // 511本の drawLine（ソフトウェアレンダラでは1本ごとにパス生成）ではなく、1本のパスでまとめて描く
+    Path path;
+    path.preallocateSpace((int)numSamples * 3);
+    for (size_t i = 0; i < numSamples; ++i) {
+      const float x = jmap(SampleType(i), SampleType(0), SampleType(numSamples - 1),
+                           SampleType(right - w), SampleType(right));
+      const float y = clipY(alignedCentre - gain * data[i]);
+      if (i == 0) {
+        path.startNewSubPath(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    g.strokePath(path, PathStrokeType(1.0f));
   }
 
   // ⑦クラス変数を宣言する。

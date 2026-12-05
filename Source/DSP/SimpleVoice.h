@@ -36,7 +36,6 @@ class SimpleVoice : public SynthesiserVoice {
   void endVoice();
   void patternWaveClear();
   int patternWaveIndex(int step) const;
-  float calcModulationFactor(float angle);
   float angle2wave(float angle, float angleDelta, int waveIndex);
   bool canStartNote();
   void updateEnvParams(AmpEnvelope& ampEnv, AmpEnvelope& vibratoEnv, AmpEnvelope& portaEnv);

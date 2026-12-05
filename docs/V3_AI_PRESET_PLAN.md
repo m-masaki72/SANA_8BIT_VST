@@ -195,7 +195,30 @@ V3 では、AI 機能の実装前に JUCE を 7.0.14-security から最新の 8 
   - `feature/juce8` ブランチで、JUCE の更新と非推奨 API の置換だけを行う PR にする（音の変化ゼロが条件）。
   - AI 機能はその後に積む。
 
-## 11. 将来拡張（V3.x）
+## 11. インストーラー
+
+いまは zip を配り、VST3 / AU を手作業でフォルダへ置いてもらっている。V3 では各 OS のインストーラーを用意し、置き場所の間違いや、macOS の「開発元を確認できない」警告でつまずかないようにする。
+
+- **Windows（Inno Setup）**
+  - VST3 を `C:\Program Files\Common Files\VST3\` に入れる。Standalone は `Program Files\SANA_8bit_VST\` に入れ、スタートメニューにも登録する。
+  - 入れる形式をコンポーネントとして選べるようにする（VST3 / Standalone）。アンインストーラーも付ける。
+  - x64 のみとし、Win32 は V3 で終了する（必要なら zip で残す）。
+  - コード署名（Authenticode）は証明書が用意できてから行う。署名なしだと SmartScreen が警告を出すことを README に書いておく。
+- **macOS（pkgbuild + productbuild の .pkg）**
+  - VST3 を `/Library/Audio/Plug-Ins/VST3/`、AU を `/Library/Audio/Plug-Ins/Components/`、Standalone を `/Applications/` に入れる。
+  - `productbuild --distribution` で、入れる形式を選べるようにする。
+  - Developer ID で署名し（Application と Installer の両方）、`notarytool` で公証して `stapler` で添付する。Apple Developer Program（年額）の契約が前提。
+  - AU はインストール後に Logic が再スキャンするよう、`killall -9 AudioComponentRegistrar` を postinstall に入れるか検討する。
+- **CI 連携**
+  - `build.yml` に `build_installer` 入力を追加し、各 OS のビルド成果物からインストーラーを作る。`release_tag` 指定時は draft Release に添付する。
+  - 署名用の証明書とパスワード（および公証用の App Store Connect API キー）は GitHub Secrets に置き、ログに出さない。
+  - インストーラーのバージョンは `CMakeLists.txt` の `project(... VERSION ...)` から取り、手で二重管理しない。
+  - `release.sh` の Windows 部分（未実装）は、CI のインストーラー作成に置き換えて廃止する。
+- **確認**
+  - 新しい環境へのインストール → DAW での認識 → アンインストールの一連を、Windows / macOS（Intel・Apple Silicon）で行う。
+  - v2.00 を手作業で入れてある環境に上書きインストールし、二重認識が起きず、既存プロジェクトがそのまま開けることを確かめる。
+
+## 12. 将来拡張（V3.x）
 
 - 生成履歴とお気に入り
 - 「A と B の中間」のようなモーフィング指示
