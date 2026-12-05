@@ -1,4 +1,5 @@
 ﻿#include "SimpleVoice.h"
+#include "DspUtils.h"
 
 namespace {
 const float TWO_PI = MathConstants<float>::twoPi;
@@ -202,7 +203,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
 
   // pow(2, pitchSweep) は pitchSweep が変わった時だけ計算し直す（スイープOFF時は毎サンプルの pow が不要）
   float sweepFactorOf = pitchSweep;
-  float sweepFactor = std::pow(2.0f, pitchSweep);
+  float sweepFactor = fastExp2(pitchSweep);
 
   while (--numSamples >= 0) {
     // エコー有効時はエコー時間の経過後、無効時はリリース終了でボイスを止める
@@ -221,10 +222,10 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     // このサンプルで進める角度（ノイズのクロックにも使う）
     // pow(2, 0) == 1 なので、ビブラートが掛かっていない時は pow を省く
     const auto pitchModulationFactor =
-        (modulationFactor != 0.0f) ? std::pow(2.0f, modulationFactor / 12.0f) : 1.0f;
+        (modulationFactor != 0.0f) ? fastExp2(modulationFactor * (1.0f / 12.0f)) : 1.0f;
     if (pitchSweep != sweepFactorOf) {
       sweepFactorOf = pitchSweep;
-      sweepFactor = std::pow(2.0f, pitchSweep);
+      sweepFactor = fastExp2(pitchSweep);
     }
     const auto colorFactor = colorEnv.getManipulateAngle() + 1.0f;
     auto delta = angleDelta * pitchBendFactor * pitchModulationFactor * sweepFactor * colorFactor;

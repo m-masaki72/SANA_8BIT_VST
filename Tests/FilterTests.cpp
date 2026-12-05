@@ -50,6 +50,18 @@ class FilterTests : public UnitTest {
   void runTest() override {
     const float sr = 48000.0f;
 
+    beginTest("fastExp2 matches std::pow(2, x) within float precision");
+    {
+      double worst = 0.0;
+      for (float x = -12.0f; x <= 12.0f; x += 0.001f) {
+        const double ref = std::pow(2.0, (double)x);
+        worst = std::max(worst, std::abs((double)fastExp2(x) - ref) / ref);
+      }
+      expectLessThan(worst, 3.0e-7);
+      expectEquals(fastExp2(0.0f), 1.0f);
+      expect(std::isfinite(fastExp2(1000.0f)) && fastExp2(-1000.0f) > 0.0f);
+    }
+
     beginTest("Low-pass passes DC and attenuates near Nyquist");
     {
       CMyFilter lp;

@@ -3,6 +3,24 @@
 #include <math.h>
 #include <JuceHeader.h>
 
+#include <cstdint>
+#include <cstring>
+
+// 2^x の高速版（毎サンプルのピッチ計算用）。std::pow(2, x) との相対誤差は 2e-7 程度。
+// x = n + f (n は整数, |f| <= 0.5) に分け、2^f = e^(f ln2) を6次のテイラー展開で、
+// 2^n は指数部のビットを直接組み立てて求める。|x| >= 126 は丸める。
+inline float fastExp2(float x) {
+  x = juce::jlimit(-126.0f, 126.0f, x);
+  const int n = (int)(x + 128.5f) - 128;  // round(x)（負数でも正しく丸める）
+  const float t = (x - (float)n) * 0.69314718f;  // f * ln2, |t| <= 0.347
+  const float p =
+      1.0f + t * (1.0f + t * (0.5f + t * (1.0f / 6.0f + t * (1.0f / 24.0f + t * (1.0f / 120.0f + t * (1.0f / 720.0f))))));
+  const std::uint32_t bits = (std::uint32_t)(n + 127) << 23;
+  float scale;
+  std::memcpy(&scale, &bits, sizeof(scale));
+  return p * scale;
+}
+
 /*
 --------------------------------------------------------------------------------
 CMyFilter
