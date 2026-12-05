@@ -214,7 +214,7 @@ class ScopeComponent : public juce::Component, private juce::Timer {
     { // 経線描画
       g.setColour( Colour(240,100,240));
       auto center = drawArea.getHeight() / 2 + sana_gui::HEADER_HEIGHT;
-      g.drawLine(0, center, drawArea.getWidth(), center, 1.0f);
+      g.drawLine(0, center, (float)drawArea.getWidth(), center, 1.0f);
     }
 
     // 波形をプロットする領域をRectangle<SampleType>型に代入する

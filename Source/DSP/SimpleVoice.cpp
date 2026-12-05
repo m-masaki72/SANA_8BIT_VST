@@ -198,7 +198,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   // ピッチベンドはブロック内で変化しない（Synthesiserがイベント位置でブロックを分割する）
   const auto pitchBendFactor = std::pow(2.0f, pitchBend / 12.0f * pitchBendRange);
 
-  updateEnvParams(ampEnv, vibratoEnv, portaEnv);
+  updateEnvParams();
   eb.updateParam(_midiEchoParamsPtr->EchoDuration->get(), _midiEchoParamsPtr->EchoRepeat->get());
 
   // pow(2, pitchSweep) は pitchSweep が変わった時だけ計算し直す（スイープOFF時は毎サンプルの pow が不要）
@@ -358,7 +358,7 @@ bool SimpleVoice::canStartNote() {
   return ampEnv.isReleasing() || ampEnv.isReleaseEnded() || ampEnv.isEchoEnded();
 }
 
-void SimpleVoice::updateEnvParams(AmpEnvelope& ampEnv, AmpEnvelope& vibratoEnv, AmpEnvelope& portaEnv) {
+void SimpleVoice::updateEnvParams() {
   ampEnv.setParameters(_chipOscParamsPtr->Attack->get(),
                       _chipOscParamsPtr->Decay->get(),
                       _chipOscParamsPtr->Sustain->get(),

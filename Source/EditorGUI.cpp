@@ -37,7 +37,7 @@ EditorGUI::EditorGUI(PluginProcessor &p)
   {
     addAndMakeVisible(keyboardComponent);
     keyboardComponent.setKeyWidth(KEY_WIDTH);
-    keyboardComponent.setScrollButtonWidth(KEY_SCROLL_WIDTH);
+    keyboardComponent.setScrollButtonWidth((int)KEY_SCROLL_WIDTH);
 
     addAndMakeVisible(OscButton);
     addAndMakeVisible(EffectButton);
@@ -142,16 +142,16 @@ void EditorGUI::resized() {
     Rectangle<int> mainbounds = bounds;
     {
       Rectangle<int> leftArea =
-          mainbounds.removeFromLeft(bounds.getWidth() * 0.45f);
+          mainbounds.removeFromLeft((int)(bounds.getWidth() * 0.45f));
       chipOscComponent.setBounds(
-          leftArea.removeFromTop(leftArea.getHeight() * 0.6f).reduced(PANEL_MARGIN));
+          leftArea.removeFromTop((int)(leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
       scopeComponent.setBounds(leftArea.reduced(PANEL_MARGIN));
     }
     {
       Rectangle<int> rightArea = mainbounds;
       auto HEIGHT = rightArea.getHeight();
       waveformMemoryParamsComponent.setBounds(
-        rightArea.removeFromTop(HEIGHT * 0.6f).reduced(PANEL_MARGIN)
+        rightArea.removeFromTop((int)(HEIGHT * 0.6f)).reduced(PANEL_MARGIN)
       );
       
       wavePatternsComponent.setBounds(rightArea);
@@ -161,8 +161,8 @@ void EditorGUI::resized() {
   if (EffectButton.button.getToggleState() == true) {
     Rectangle<int> mainbounds = bounds;
     {
-      Rectangle<int> leftArea = mainbounds.removeFromLeft(bounds.getWidth() * 0.45f);
-      chipOscComponent.setBounds(leftArea.removeFromTop(leftArea.getHeight() * 0.6f).reduced(PANEL_MARGIN));
+      Rectangle<int> leftArea = mainbounds.removeFromLeft((int)(bounds.getWidth() * 0.45f));
+      chipOscComponent.setBounds(leftArea.removeFromTop((int)(leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
       scopeComponent.setBounds(leftArea.reduced(PANEL_MARGIN));
     }
     {
@@ -170,19 +170,19 @@ void EditorGUI::resized() {
       auto boundsHeight = rightArea.getHeight() / 3.f;
       auto boundsWidth = rightArea.getWidth() / 2.f;
       {
-        auto bounds = rightArea.removeFromTop(boundsHeight);
-        vibratoParamsComponent.setBounds(bounds.removeFromLeft(boundsWidth));
-        sweepParamsComponent.setBounds(bounds);
+        auto row = rightArea.removeFromTop((int)boundsHeight);
+        vibratoParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));
+        sweepParamsComponent.setBounds(row);
       }
       {
-        auto bounds = rightArea.removeFromTop(boundsHeight);
-        midiEchoParamsComponent.setBounds(bounds.removeFromLeft(boundsWidth));
-        filterParamsComponent.setBounds(bounds);
+        auto row = rightArea.removeFromTop((int)boundsHeight);
+        midiEchoParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));
+        filterParamsComponent.setBounds(row);
       }
       {
-        auto bounds = rightArea.removeFromTop(boundsHeight);
-        voicingParamsComponent.setBounds(bounds.removeFromLeft(boundsWidth));
-        optionsParamsComponent.setBounds(bounds);
+        auto row = rightArea.removeFromTop((int)boundsHeight);
+        voicingParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));
+        optionsParamsComponent.setBounds(row);
       }
     }
   }

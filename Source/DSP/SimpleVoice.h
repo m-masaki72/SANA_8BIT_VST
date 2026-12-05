@@ -38,7 +38,7 @@ class SimpleVoice : public SynthesiserVoice {
   int patternWaveIndex(int step) const;
   float angle2wave(float angle, float angleDelta, int waveIndex);
   bool canStartNote();
-  void updateEnvParams(AmpEnvelope& ampEnv, AmpEnvelope& vibratoEnv, AmpEnvelope& portaEnv);
+  void updateEnvParams();
 
   // パラメータを管理するオブジェクトのポインタ変数。
   ChipOscillatorParameters* _chipOscParamsPtr;

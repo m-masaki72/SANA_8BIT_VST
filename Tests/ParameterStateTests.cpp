@@ -321,9 +321,9 @@ class ParameterStateTests : public UnitTest {
       bool foundNoise = false;
       for (int i = 0; i < p.getNumPrograms(); ++i) {
         p.setCurrentProgram(i);
-        const auto name = p.chipOscParameters.OscWaveType->getCurrentChoiceName();
-        expect(OSC_WAVE_TYPES.contains(name));
-        foundNoise = foundNoise || name == "NES_LongNoise";
+        const auto waveName = p.chipOscParameters.OscWaveType->getCurrentChoiceName();
+        expect(OSC_WAVE_TYPES.contains(waveName));
+        foundNoise = foundNoise || waveName == "NES_LongNoise";
       }
       expect(foundNoise, "no preset uses NES_LongNoise");
     }

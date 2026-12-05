@@ -165,9 +165,9 @@ class WaveformMemoryParametersComponent : public Component,
   // FIleDragAndDropTarget
   virtual bool isInterestedInFileDrag(const StringArray& files) override;
   virtual void filesDropped(const StringArray& files, int x, int y) override;
-  virtual void fileDragEnter(const StringArray& files, int x, int y) override {};
-  virtual void fileDragMove(const StringArray& files, int x, int y) override {};
-  virtual void fileDragExit(const StringArray& files) override {};
+  virtual void fileDragEnter(const StringArray&, int, int) override {}
+  virtual void fileDragMove(const StringArray&, int, int) override {}
+  virtual void fileDragExit(const StringArray&) override {}
 
   // FileBrowserListener
   virtual void fileClicked(const File& file, const MouseEvent& event) override;	

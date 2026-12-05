@@ -6,6 +6,17 @@ project(SANA_8bit_VST VERSION 2.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# 警告をエラー扱いにする（CI は ON。ローカルは既定 OFF で -DSANA_WARNINGS_AS_ERRORS=ON で確認できる）
+option(SANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+function(sana_target_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)  # ソースに日本語コメントがあるため
+    endif()
+    if(SANA_WARNINGS_AS_ERRORS)
+        target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)
+    endif()
+endfunction()
+
 # macOS Universal Binary support
 if(APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build architectures for macOS")
@@ -110,13 +121,9 @@ target_compile_definitions(SANA_8bit_VST PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=1
 )
 
-# Force UTF-8 encoding for MSVC (fixes Japanese comments in source files)
-if(MSVC)
-    target_compile_options(SANA_8bit_VST PRIVATE /utf-8)
-endif()
+sana_target_warnings(SANA_8bit_VST)
 
 # Link JUCE modules
 target_link_libraries(SANA_8bit_VST
@@ -173,9 +180,7 @@ if(SANA_BUILD_TESTS)
         JucePlugin_VersionString="${PROJECT_VERSION}"
     )
 
-    if(MSVC)
-        target_compile_options(SANA_8bit_Tests PRIVATE /utf-8)
-    endif()
+    sana_target_warnings(SANA_8bit_Tests)
 
     target_link_libraries(SANA_8bit_Tests
         PRIVATE

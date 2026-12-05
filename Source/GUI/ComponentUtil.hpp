@@ -97,8 +97,8 @@ class TextSlider : public ParameterWidget {
     bindParameter(param);
   };
   TextSlider(std::string labelName, std::string unit, AudioParameterInt *param)
-      : TextSlider(labelName, unit, param->get(), param->getRange().getStart(),
-                   param->getRange().getEnd(), 1.0f) {
+      : TextSlider(labelName, unit, (float)param->get(), (float)param->getRange().getStart(),
+                   (float)param->getRange().getEnd(), 1.0f) {
     attachGesture(param);
     bindParameter(param);
   };
@@ -160,7 +160,7 @@ class TextSliderIncDec : public TextSlider {
  public:
   TextSliderIncDec(std::string labelName, std::string unit, int value,
                    int start, int end)
-      : TextSlider(labelName, unit, value, start, end, 1.0f) {
+      : TextSlider(labelName, unit, (float)value, (float)start, (float)end, 1.0f) {
     slider.setSliderStyle(Slider::SliderStyle::IncDecButtons);
   };
 
@@ -248,7 +248,7 @@ class SwitchButton : public ParameterWidget {
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    bounds.removeFromLeft(LABEL_WIDTH * 0.2);
+    bounds.removeFromLeft((int)(LABEL_WIDTH * 0.2));
     button.setBounds(bounds.reduced(LOCAL_MARGIN));
   };
 
