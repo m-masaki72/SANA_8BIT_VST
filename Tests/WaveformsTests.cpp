@@ -23,7 +23,7 @@ std::vector<float> generate(int count, Fn&& fn) {
 
 bool hasPeriod(const std::vector<float>& seq, int period, int start, int length) {
   for (int i = start; i < start + length; ++i) {
-    if (seq[(size_t)i] != seq[(size_t)(i + period)]) {
+    if (!exactlyEqual(seq[(size_t)i], seq[(size_t)(i + period)])) {
       return false;
     }
   }
@@ -33,7 +33,7 @@ bool hasPeriod(const std::vector<float>& seq, int period, int start, int length)
 int countChanges(const std::vector<float>& seq) {
   int changes = 0;
   for (size_t i = 1; i < seq.size(); ++i) {
-    if (seq[i] != seq[i - 1]) {
+    if (!exactlyEqual(seq[i], seq[i - 1])) {
       ++changes;
     }
   }
@@ -181,7 +181,7 @@ class WaveformsTests : public UnitTest {
       const auto seq = generate(period * 2 + 2000, [&] { return w.longNoise(ONE_CLOCK_DELTA); });
       bool binary = true;
       for (auto v : seq) {
-        binary = binary && (v == 1.0f || v == -1.0f);
+        binary = binary && (exactlyEqual(v, 1.0f) || exactlyEqual(v, -1.0f));
       }
       expect(binary, "long noise must be +-1");
       expect(hasPeriod(seq, period, 1000, period), "sequence does not repeat after 32767 clocks");

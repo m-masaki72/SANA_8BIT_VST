@@ -20,7 +20,7 @@ class SimpleSound : public SynthesiserSound {
   SimpleSound(const BigInteger& notes, const BigInteger& channels);
 
   // デストラクタ
-  virtual ~SimpleSound();
+  ~SimpleSound() override;
 
   // ④純粋仮想関数をオーバーライド宣言する。
   virtual bool appliesToNote(int midiNoteNumber) override;

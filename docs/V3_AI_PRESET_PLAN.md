@@ -1,6 +1,6 @@
 # V3 計画: AI プリセット機能（自然言語 → パラメータ一括設定）
 
-ステータス: 計画のみ（未実装）／作成 2026-12-05
+ステータス: AI 機能は計画のみ（未実装）。§10 JUCE 8 移行・§11 インストーラー（Windows: Inno Setup / macOS: 署名なし pkg）・警告ゼロ化（CI で `/WX` / `-Werror`）は実装済み／作成 2026-12-05
 
 ## 1. ゴール
 
@@ -225,3 +225,53 @@ V3 では、AI 機能の実装前に JUCE を 7.0.14-security から最新の 8 
 - 波形メモリ（32 サンプル）の描画指示（「のこぎり波っぽく」）
 - Wave Pattern（16 ステップ）の自動作成
 - 複数候補（3 案）の同時生成と A/B 試聴
+
+## 13. 音源エンジンの再設計（案・合意待ち）
+
+AI プリセットの前に、音作りの仕組みを「ステップで管理する」形にそろえる。AI が出力しやすい（平坦な ID と配列で表せる）ことも設計条件にする。
+
+### 13.1 参考にした製品・資料
+
+- Plogue chipsynth MD / PortaFM / SFC（マニュアル）: ステップシーケンサーをエンベロープにも LFO にも使える。テンポ同期 / ピッチ同期。複数チップの重ね。
+- FamiTracker / FamiStudio の Instrument: Volume / Arpeggio / Pitch / Duty のマクロ列。ループ点・リリース点つき。 <http://famitracker.com/wiki/index.php?title=Instruments> / <https://famistudio.org/doc/instruments/>
+- AudioThing miniBit: 8 ステップの行シーケンサー、サブオシレーター、フィルタ、ビットクラッシャー、GUI 拡大縮小、ランダマイズ。 <https://www.audiothing.net/instruments/minibit/>
+- Plogue chipsounds（ガイド PDF）、Magical 8bit Plug 2、BitBuddy（OSS）
+- 比較記事: <https://www.musicradar.com/reviews/plogue-chipsynth-md>, <https://integraudio.com/6-best-chiptune-vst-plugins/>
+
+### 13.2 ステップマクロ（中核）
+
+いまの ADSR（`AmpEnvelope`）、Color Envelope（ハードコードのアルペジオ表）、Wave Pattern（16 ステップ）を、1 つの「マクロ」エンジンにまとめる。
+
+| マクロ行 | 値 | 置き換えるもの |
+|---|---|---|
+| Volume | 0–15 | ADSR（ADSR モードも残し、マクロ無効時に使う） |
+| Arpeggio | 半音（-24〜+24） | Color Envelope のアルペジオ |
+| Pitch | セント（相対） | Sweep の一部 |
+| Wave / Duty | 波形スロット番号 | Wave Pattern |
+
+- 各行: 長さ（最大 64）、ループ開始・終了、リリース点（ノートオフ後はリリース点以降を再生）。
+- 速度: 「1 ステップ = n ms」または「テンポ同期（1/16 など）」。
+- データは整数配列にする。AI の出力スキーマ（§5）に `macros.volume: [..]` のように載せやすい。
+- 既存の v1/v2 ステートは、読込時に等価なマクロ（または ADSR モード）へ変換する。
+
+### 13.3 レイヤー（2〜4）
+
+- 各レイヤーが「オシレーター + マクロ一式 + デチューン / 音量 / パン」を持つ。1 ノートで全レイヤーを鳴らす。
+- 既存のパラメータ群は「レイヤー 1」として ID を維持し、追加レイヤーは `L2_` 接頭辞の新 ID にする（ホストの自動化を壊さない）。
+- CPU はボイス数 × レイヤー数で増える。上限 8 ボイス × 4 レイヤーで実測する。
+
+### 13.4 そのほかの候補（優先度順）
+
+1. アルペジエーター（Up / Down / UpDown / Random、テンポ同期）。マクロの Arpeggio と役割が重なるため、和音入力を分解する用途に限定する。
+2. GUI の拡大縮小（75〜200%）。`AffineTransform::scale` で全体を拡大し、倍率をステートに保存する。
+3. ビットクラッシャー（ビット深度・サンプルレート低下）。後段エフェクトとして 1 個。
+4. ランダマイズ（範囲を制限したもの）。AI 生成の失敗時の代替にもなる。
+5. サブオシレーター、LFO の追加は、レイヤーとマクロで代用できるため見送る。
+
+### 13.5 先に行う整理（レビュー結果から）
+
+- プリセットの switch 12 件と `initProgram` の既定値の重複を、データ（XML / JSON）に移す。
+- `SimpleVoice` の `WaveIndex` と `OSC_WAVE_TYPES`、`ColorEnvelope` の `COLOR_*` と `OSC_COLOR_TYPES` の二重定義をなくす。
+- `AmpEnvelope` から MIDI エコー（ECHO 状態）を切り離す。
+- `CMyFilter` は使っている LowPass / HighPass だけにする。
+- `EditorGUI` のページ切り替えを「ページ = Component」にまとめ、`setVisible` の列挙をなくす（拡大縮小の前提）。

@@ -15,7 +15,6 @@ AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
 
 PluginProcessor ::PluginProcessor ()
     : BaseAudioProcessor(),
-      presetsParameters(),
       chipOscParameters(
         new AudioParameterChoice("OSC_WAVE_TYPE", "Osc-WaveType", OSC_WAVE_TYPES, 0),
         new AudioParameterFloat("VOLUME", "Volume", -32.0f, 8.0f, -20.0f),
@@ -50,7 +49,6 @@ PluginProcessor ::PluginProcessor ()
         new AudioParameterBool("LOWCUT_ENABLE", "Filter-Lowcut-Enable", false),
         new AudioParameterFloat("FILTER_HICUT-FREQ", "Filter-Hicut-Freq", 40.0f, 20000.0f, 20000.0f),
         new AudioParameterFloat("FILTER_LOWCUT-FREQ", "Filter-Lowcut-Freq", 40.0f, 20000.0f, 40.0f)),
-      waveformMemoryParameters(),
       wavePatternParameters(),
       scopeDataCollector(scopeDataQueue) {
   for (auto* group : allParameterGroups()) {
@@ -177,8 +175,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
 
   dsp::ProcessSpec spec = dsp::ProcessSpec();
   spec.sampleRate = sampleRate;
-  spec.numChannels = getTotalNumOutputChannels();
-  spec.maximumBlockSize = samplesPerBlock;
+  spec.numChannels = (uint32)getTotalNumOutputChannels();
+  spec.maximumBlockSize = (uint32)samplesPerBlock;
   initEffecters(spec);
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
@@ -369,7 +367,7 @@ void PluginProcessor::CutFilter::process(dsp::ProcessContextReplacing<float>& co
     if (!wasEnabled) {
       filter.reset();
     }
-    if (freq != lastFreq) {
+    if (!exactlyEqual(freq, lastFreq)) {
       *filter.state = *makeCoefficients(sampleRate, freq);
       lastFreq = freq;
     }

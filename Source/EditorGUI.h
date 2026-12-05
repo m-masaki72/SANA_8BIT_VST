@@ -10,14 +10,12 @@ class EditorGUI : public AudioProcessorEditor,
                                         public Button::Listener {
  public:
   EditorGUI(PluginProcessor & p);
-  ~EditorGUI();
+  ~EditorGUI() override;
   void paint(Graphics& g) override;
   void resized() override;
   void buttonClicked(Button* button) override;
 
  private:
-  PluginProcessor & processor;
-
   MidiKeyboardComponent keyboardComponent;
 
   PageButton OscButton;

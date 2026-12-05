@@ -10,7 +10,7 @@ bool loadWaveformFile(const File& file, WaveformMemoryParameters& params);
 // パラメータパネルの共通部分: 見出しの描画、登録ウィジェットの定期同期、行レイアウト補助
 class BaseComponent : public Component, private juce::Timer {
  public:
-  explicit BaseComponent(String title) : _title(std::move(title)) { startTimerHz(5); };
+  explicit BaseComponent(String title) : _title(std::move(title)) { startTimerHz(5); }
 
   // 非表示のパネル（別ページ）はポーリングを止め、表示された瞬間に最新値へ同期する
   void visibilityChanged() override {
@@ -36,7 +36,7 @@ class BaseComponent : public Component, private juce::Timer {
 
   // 見出しを除いた領域と、それを rows 等分した1行の高さ
   Rectangle<int> contentBounds() const { return getLocalBounds().withTrimmedTop((int)sana_gui::HEADER_HEIGHT); }
-  std::int32_t rowHeight(float rows) const { return std::int32_t((getHeight() - sana_gui::HEADER_HEIGHT) / rows); }
+  std::int32_t rowHeight(float rows) const { return std::int32_t(((float)getHeight() - sana_gui::HEADER_HEIGHT) / rows); }
 
  private:
   void timerCallback() override {
@@ -151,7 +151,7 @@ class WaveformMemoryParametersComponent : public Component,
                                           public FileBrowserListener {
  public:
   WaveformMemoryParametersComponent(WaveformMemoryParameters* waveformMemoryParams);
-  ~WaveformMemoryParametersComponent();
+  ~WaveformMemoryParametersComponent() override;
 
   virtual void paint(Graphics& g) override;
   virtual void resized() override;
@@ -165,14 +165,14 @@ class WaveformMemoryParametersComponent : public Component,
   // FIleDragAndDropTarget
   virtual bool isInterestedInFileDrag(const StringArray& files) override;
   virtual void filesDropped(const StringArray& files, int x, int y) override;
-  virtual void fileDragEnter(const StringArray& files, int x, int y) override {};
-  virtual void fileDragMove(const StringArray& files, int x, int y) override {};
-  virtual void fileDragExit(const StringArray& files) override {};
+  virtual void fileDragEnter(const StringArray&, int, int) override {}
+  virtual void fileDragMove(const StringArray&, int, int) override {}
+  virtual void fileDragExit(const StringArray&) override {}
 
   // FileBrowserListener
   virtual void fileClicked(const File& file, const MouseEvent& event) override;	
-  virtual void selectionChanged() override {};
-  virtual void fileDoubleClicked(const File &) override {};	
+  virtual void selectionChanged() override {}
+  virtual void fileDoubleClicked(const File &) override {}	
   virtual void browserRootChanged(const File &file) override;	
 
   WaveformMemoryParameters* _waveformMemoryParamsPtr;
@@ -213,7 +213,6 @@ class WavePatternsComponent : public BaseComponent {
   virtual void resized() override;
 
  private:
-  WavePatternParameters* _wavePatternParameters;
   SwitchButton _enableSwitch;
   SwitchButton _loopSwitch;
   TextSlider _stepTimeSlider;

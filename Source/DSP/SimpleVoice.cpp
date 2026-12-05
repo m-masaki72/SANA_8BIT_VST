@@ -68,7 +68,7 @@ SimpleVoice::SimpleVoice(
     _wavePatternParams(wavePatternParams),
     ampEnv(chipOscParams->Attack->get(), chipOscParams->Decay->get(),
             chipOscParams->Sustain->get(), chipOscParams->Release->get(),
-            midiEchoParams->EchoDuration->get() * midiEchoParams->EchoRepeat->get()),
+            midiEchoParams->EchoDuration->get() * (float)midiEchoParams->EchoRepeat->get()),
     vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f, 0.0f),
     portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f, 0.0f),
     colorEnv(chipOscParams),
@@ -196,9 +196,9 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   }
 
   // ピッチベンドはブロック内で変化しない（Synthesiserがイベント位置でブロックを分割する）
-  const auto pitchBendFactor = std::pow(2.0f, pitchBend / 12.0f * pitchBendRange);
+  const auto pitchBendFactor = std::pow(2.0f, pitchBend / 12.0f * (float)pitchBendRange);
 
-  updateEnvParams(ampEnv, vibratoEnv, portaEnv);
+  updateEnvParams();
   eb.updateParam(_midiEchoParamsPtr->EchoDuration->get(), _midiEchoParamsPtr->EchoRepeat->get());
 
   // pow(2, pitchSweep) は pitchSweep が変わった時だけ計算し直す（スイープOFF時は毎サンプルの pow が不要）
@@ -223,7 +223,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     // pow(2, 0) == 1 なので、ビブラートが掛かっていない時は pow を省く
     const auto pitchModulationFactor =
         (modulationFactor != 0.0f) ? fastExp2(modulationFactor * (1.0f / 12.0f)) : 1.0f;
-    if (pitchSweep != sweepFactorOf) {
+    if (!exactlyEqual(pitchSweep, sweepFactorOf)) {
       sweepFactorOf = pitchSweep;
       sweepFactor = fastExp2(pitchSweep);
     }
@@ -276,7 +276,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
       patternCounter++;
 
       // パターン更新処理
-      if (patternCounter >= patternStepNum) {
+      if ((float)patternCounter >= patternStepNum) {
         patternCounter = 0;
 
         patternIndex++;
@@ -358,13 +358,13 @@ bool SimpleVoice::canStartNote() {
   return ampEnv.isReleasing() || ampEnv.isReleaseEnded() || ampEnv.isEchoEnded();
 }
 
-void SimpleVoice::updateEnvParams(AmpEnvelope& ampEnv, AmpEnvelope& vibratoEnv, AmpEnvelope& portaEnv) {
+void SimpleVoice::updateEnvParams() {
   ampEnv.setParameters(_chipOscParamsPtr->Attack->get(),
                       _chipOscParamsPtr->Decay->get(),
                       _chipOscParamsPtr->Sustain->get(),
                       _chipOscParamsPtr->Release->get(),
                       _midiEchoParamsPtr->EchoDuration->get() *
-                          _midiEchoParamsPtr->EchoRepeat->get());
+                          (float)_midiEchoParamsPtr->EchoRepeat->get());
   vibratoEnv.setParameters(_vibratoParamsPtr->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f, 0.0f);
   portaEnv.setParameters(_voicingParamsPtr->StepTime->get(), 0.0f, 1.0f, 0.0f, 0.0f);
 }

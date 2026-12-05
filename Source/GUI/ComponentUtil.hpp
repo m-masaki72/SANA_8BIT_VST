@@ -87,7 +87,7 @@ class TextSlider : public ParameterWidget {
 
     addAndMakeVisible(slider);
     addAndMakeVisible(label);
-  };
+  }
 
   TextSlider(std::string labelName, std::string unit,
              AudioParameterFloat *param, float degree = 0.1f, float pivot = 0.0f)
@@ -95,13 +95,13 @@ class TextSlider : public ParameterWidget {
                    param->range.end, degree, pivot) {
     attachGesture(param);
     bindParameter(param);
-  };
+  }
   TextSlider(std::string labelName, std::string unit, AudioParameterInt *param)
-      : TextSlider(labelName, unit, param->get(), param->getRange().getStart(),
-                   param->getRange().getEnd(), 1.0f) {
+      : TextSlider(labelName, unit, (float)param->get(), (float)param->getRange().getStart(),
+                   (float)param->getRange().getEnd(), 1.0f) {
     attachGesture(param);
     bindParameter(param);
-  };
+  }
 
   // ドラッグ（IncDec ボタン操作を含む）の間はホストにジェスチャー中であることを伝える
   void attachGesture(AudioProcessorParameter *param) {
@@ -136,19 +136,19 @@ class TextSlider : public ParameterWidget {
   virtual void setAlpha(float alpha) {
     slider.setAlpha(alpha);
     label.setAlpha(alpha);
-  };
+  }
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
     label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
     slider.setBounds(bounds.reduced(LOCAL_MARGIN));
-  };
+  }
 
   virtual void setValue(float val) {
     slider.setValue(val, dontSendNotification);
-  };
+  }
 
-  virtual float getValue() { return (float)slider.getValue(); };
+  virtual float getValue() { return (float)slider.getValue(); }
 
  private:
   TextSlider();
@@ -160,9 +160,9 @@ class TextSliderIncDec : public TextSlider {
  public:
   TextSliderIncDec(std::string labelName, std::string unit, int value,
                    int start, int end)
-      : TextSlider(labelName, unit, value, start, end, 1.0f) {
+      : TextSlider(labelName, unit, (float)value, (float)start, (float)end, 1.0f) {
     slider.setSliderStyle(Slider::SliderStyle::IncDecButtons);
-  };
+  }
 
   // IncDec はクリックごとに setParameter 側でジェスチャーを張る（ドラッグジェスチャーは付けない）
   TextSliderIncDec(std::string labelName, std::string unit, AudioParameterInt *param)
@@ -170,7 +170,7 @@ class TextSliderIncDec : public TextSlider {
                          param->getRange().getStart(),
                          param->getRange().getEnd()) {
     bindParameter(param);
-  };
+  }
 
  private:
   TextSliderIncDec();
@@ -199,7 +199,7 @@ class TextSelector : public ParameterWidget {
     label.setJustificationType(Justification::centred);
     label.setEditable(false, false, false);
     addAndMakeVisible(label);
-  };
+  }
 
   void syncFromParameter() override { setSelectedItemIndex(_param->getIndex()); }
 
@@ -207,11 +207,11 @@ class TextSelector : public ParameterWidget {
     Rectangle<int> bounds = getLocalBounds();
     label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
     selector.setBounds(bounds.reduced(LOCAL_MARGIN * 2));
-  };
+  }
 
   virtual int getSelectedItemIndex() {
     return selector.getSelectedItemIndex();
-  };
+  }
 
   virtual void setSelectedItemIndex(int index) {
     selector.setSelectedItemIndex(index, dontSendNotification);
@@ -242,19 +242,19 @@ class SwitchButton : public ParameterWidget {
       notifyUserChange();
     };
     addAndMakeVisible(button);
-  };
+  }
 
   void syncFromParameter() override { setToggleState(_param->get()); }
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    bounds.removeFromLeft(LABEL_WIDTH * 0.2);
+    bounds.removeFromLeft((int)(LABEL_WIDTH * 0.2));
     button.setBounds(bounds.reduced(LOCAL_MARGIN));
-  };
+  }
 
   virtual void setToggleState(bool flag) {
     button.setToggleState(flag, dontSendNotification);
-  };
+  }
 
   virtual bool getToggleState() { return button.getToggleState(); }
 
@@ -282,15 +282,15 @@ class PageButton : public Component {
     button.setToggleState(true, NotificationType::dontSendNotification);
 
     addAndMakeVisible(button);
-  };
+  }
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
     button.setBounds(bounds.reduced(LOCAL_MARGIN));
-  };
+  }
 
   virtual void setToggleState(bool flag) {
     button.setToggleState(flag, NotificationType::dontSendNotification);
-  };
+  }
 
  private:
   PageButton();
@@ -317,20 +317,20 @@ class StepSliders : public Component, private juce::Timer {
     // Draw Scale Line
     g.setColour(Colours::white);
     for (auto i = 0; i <= _gridRows; ++i) {
-      const float p_y = height / (float)_gridRows * i;
+      const float p_y = height / (float)_gridRows * (float)i;
       g.drawLine(Line<float>(0.0f, p_y, width, p_y), 1.0f);
     }
     for (auto i = 0; i <= _gridColumns; ++i) {
-      const float p_x = width / (float)_gridColumns * i;
+      const float p_x = width / (float)_gridColumns * (float)i;
       g.drawLine(Line<float>(p_x, 0.0f, p_x, height), 1.0f);
     }
 
     // Draw Slider
     const auto barWidth = width / (float)_numSteps;
     for (auto i = 0; i < _numSteps; ++i) {
-      const auto barHeight = height * (_values[(size_t)i] + 1.0f) / (float)_numLevels;
-      Rectangle<float> area(i * barWidth, height - barHeight, barWidth, barHeight);
-      const float saturateRate = (i + _numSteps / 2.f) / (_numSteps + _numSteps / 2.f);
+      const auto barHeight = height * ((float)_values[(size_t)i] + 1.0f) / (float)_numLevels;
+      Rectangle<float> area((float)i * barWidth, height - barHeight, barWidth, barHeight);
+      const float saturateRate = ((float)i + (float)_numSteps / 2.f) / ((float)_numSteps + (float)_numSteps / 2.f);
       g.setColour(Colours::lime.withSaturation(saturateRate));
       g.fillRect(area.reduced(0.5f));
     }
@@ -380,7 +380,7 @@ class StepSliders : public Component, private juce::Timer {
 
   // ドラッグが速いと途中のステップを飛ばすので、前回位置との間を補間して書き込む
   void applyStroke(Point<float> from, Point<float> to) {
-    const auto stepWidth = getWidth() / (float)_numSteps;
+    const auto stepWidth = (float)getWidth() / (float)_numSteps;
     const auto distance = std::abs(to.x - from.x);
     const auto count = std::max(1, (int)std::ceil(distance / std::max(1.0f, stepWidth * 0.5f)));
     for (auto i = 1; i <= count; ++i) {

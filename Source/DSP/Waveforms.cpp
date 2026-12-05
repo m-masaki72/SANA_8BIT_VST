@@ -90,7 +90,7 @@ float Waveforms::longNoise(const float angleDelta) {
   if (advanceNoiseClock(angleDelta)) {
     std::uint16_t result =
         ((_longNoizeReg & (0x0002)) >> 1) ^ ((_longNoizeReg & (0x0004)) >> 2);
-    result = result << 15;
+    result = (std::uint16_t)(result << 15);
     _longNoizeReg = (_longNoizeReg >> 1) | result;
     _noiseVal = (_longNoizeReg & 0x0001) * 2.0f - 1.0f;
   }
@@ -102,7 +102,7 @@ float Waveforms::shortNoise(const float angleDelta) {
   if (advanceNoiseClock(angleDelta)) {
     std::uint16_t result =
         ((_shortNoizeReg & (0x0002)) >> 1) ^ ((_shortNoizeReg & (0x00B0)) >> 7);
-    result = result << 15;
+    result = (std::uint16_t)(result << 15);
     _shortNoizeReg = (_shortNoizeReg >> 1) | result;
     _noiseVal = (_shortNoizeReg & 0x0001) * 2.0f - 1.0f;
   }
@@ -119,7 +119,7 @@ float Waveforms::noise(const float angleDelta) {
 // 乱数を時間軸と振幅軸側でクオンタイズしたもの（5段階を等確率で出す）
 float Waveforms::lobitNoise(const float angleDelta) {
   if (advanceNoiseClock(angleDelta)) {
-    _noiseVal = _rand.nextInt(5) * 0.5f - 1.0f;
+    _noiseVal = (float)_rand.nextInt(5) * 0.5f - 1.0f;
   }
   return _noiseVal;
 }
@@ -141,10 +141,10 @@ float Waveforms::nesTriangle(float angle) {
 
   if (angle < ONE_PI) {
     std::int32_t value = std::int32_t(angle / ONE_PI * 16) * 2;
-    return (-1.0f + value / 15.0f);
+    return (-1.0f + (float)value / 15.0f);
   } else {
     std::int32_t value = std::int32_t((angle - ONE_PI) / ONE_PI * 16) * 2;
-    return (1.0f - value / 15.0f);
+    return (1.0f - (float)value / 15.0f);
   }
 }
 
@@ -156,12 +156,12 @@ float Waveforms::waveformMemory(
   auto index = jlimit(0, WAVESAMPLE_LENGTH - 1,
                       (std::int32_t)(angle * WAVESAMPLE_LENGTH / TWO_PI));
   std::int32_t val = jlimit(0, 15, _waveformMemoryParamsPtr->WaveSamplesArray[index]->get());
-  return val / 8.0f - 1.0f;
+  return (float)val / 8.0f - 1.0f;
 }
 
 // 4bitクオンタイズ関数 qNum * 2倍の数でクオンタイズする
 float Waveforms::quantize(float sample, int qNum) {
-  return round(sample * qNum) / qNum;
+  return std::round(sample * (float)qNum) / (float)qNum;
 }
 
 // 角度（ラジアン）を 0 <= angle < 2π の範囲に正規化する（負の値も扱う）

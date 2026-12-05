@@ -75,7 +75,7 @@ void ColorEnvelope::cycle(float sampleRate) {
   _envDuration = _chipOscParam->ColorDuration->get();
   // ORC_HIT系はループさせない
   _isLoop = _chipOscParam->ColorType->getIndex() < COLOR_ORC_HIT;
-  if (sampleRate != _sampleRate) {
+  if (!exactlyEqual(sampleRate, _sampleRate)) {
     _sampleRate = sampleRate;
     _invSampleRate = 1 / sampleRate;
   }

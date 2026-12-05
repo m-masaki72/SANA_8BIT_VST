@@ -88,24 +88,24 @@ ChipOscillatorComponent::ChipOscillatorComponent(ChipOscillatorParameters* oscPa
   addParameterWidget(colorTypeSelector);
   addParameterWidget(colorDurationSlider);
 
-  colorDurationSlider.LABEL_WIDTH = 0.f;
+  colorDurationSlider.LABEL_WIDTH = 0;
 }
 
 void ChipOscillatorComponent::resized() {
   // 7行は割り切れないので float のまま各行で切り捨てる（従来どおり）
-  const auto compHeight = (getHeight() - sana_gui::HEADER_HEIGHT) / 7.0f;
+  const auto compHeight = ((float)getHeight() - sana_gui::HEADER_HEIGHT) / 7.0f;
   auto bounds = contentBounds();
 
-  waveTypeSelector.setBounds(bounds.removeFromTop(compHeight));
-  volumeLevelSlider.setBounds(bounds.removeFromTop(compHeight));
-  attackSlider.setBounds(bounds.removeFromTop(compHeight));
-  decaySlider.setBounds(bounds.removeFromTop(compHeight));
-  sustainSlider.setBounds(bounds.removeFromTop(compHeight));
-  releaseSlider.setBounds(bounds.removeFromTop(compHeight));
+  waveTypeSelector.setBounds(bounds.removeFromTop((int)compHeight));
+  volumeLevelSlider.setBounds(bounds.removeFromTop((int)compHeight));
+  attackSlider.setBounds(bounds.removeFromTop((int)compHeight));
+  decaySlider.setBounds(bounds.removeFromTop((int)compHeight));
+  sustainSlider.setBounds(bounds.removeFromTop((int)compHeight));
+  releaseSlider.setBounds(bounds.removeFromTop((int)compHeight));
   {
-    auto area = bounds.removeFromTop(compHeight);
-    auto width = area.getWidth() / 2.0f;
-    colorTypeSelector.setBounds(area.removeFromLeft(width));
+    auto area = bounds.removeFromTop((int)compHeight);
+    auto width = (float)area.getWidth() / 2.0f;
+    colorTypeSelector.setBounds(area.removeFromLeft((int)width));
     colorDurationSlider.setBounds(area);
   }
 }
@@ -125,7 +125,7 @@ void SweepParametersComponent::resized() {
   auto bounds = contentBounds();
 
   updateState();
-  sweepSwitchSelector.setBounds(bounds.removeFromTop(compHeight * 0.6f));
+  sweepSwitchSelector.setBounds(bounds.removeFromTop((int)((float)compHeight * 0.6f)));
   timeSlider.setBounds(bounds.removeFromTop(compHeight));
 }
 
@@ -160,7 +160,7 @@ void VibratoParametersComponent::resized() {
   updateState();
   {
     auto b = bounds.removeFromTop(compHeight);
-    enableSwitch.setBounds(b.removeFromLeft(b.getWidth() * 0.3f));
+    enableSwitch.setBounds(b.removeFromLeft((int)((float)b.getWidth() * 0.3f)));
     attackDeleySwitch.setBounds(b);
   }
   amountSlider.setBounds(bounds.removeFromTop(compHeight));
@@ -298,10 +298,10 @@ void WaveformMemoryParametersComponent::resized() {
 
   {
     Rectangle<int> area = bounds.removeFromBottom(BUTTON_HEIGHT);
-    const auto width = area.getWidth() / 3.f;
-    fileBrowserButton.setBounds(area.removeFromLeft(width).reduced(LOCAL_MARGIN));
-    saveButton.setBounds(area.removeFromLeft(width).reduced(LOCAL_MARGIN));
-    loadButton.setBounds(area.removeFromLeft(width).reduced(LOCAL_MARGIN));
+    const auto width = (float)area.getWidth() / 3.f;
+    fileBrowserButton.setBounds(area.removeFromLeft((int)width).reduced(LOCAL_MARGIN));
+    saveButton.setBounds(area.removeFromLeft((int)width).reduced(LOCAL_MARGIN));
+    loadButton.setBounds(area.removeFromLeft((int)width).reduced(LOCAL_MARGIN));
   }
 
   if (isFileBrowserEnabled) {
@@ -337,7 +337,7 @@ bool WaveformMemoryParametersComponent::isInterestedInFileDrag(
 }
 
 void WaveformMemoryParametersComponent::filesDropped(const StringArray& files,
-                                                     int x, int y) {
+                                                     int /*x*/, int /*y*/) {
   for (const auto& path : files) {
     if (loadWaveformFile(File(path), *_waveformMemoryParamsPtr)) {
       return;
@@ -345,7 +345,7 @@ void WaveformMemoryParametersComponent::filesDropped(const StringArray& files,
   }
 }
 
-void WaveformMemoryParametersComponent::fileClicked(const File& file, const MouseEvent& event) {
+void WaveformMemoryParametersComponent::fileClicked(const File& file, const MouseEvent& /*event*/) {
   loadWaveformFile(file, *_waveformMemoryParamsPtr);
 }
 
@@ -386,7 +386,6 @@ void FilterParametersComponent::updateState() {
 
 WavePatternsComponent::WavePatternsComponent(WavePatternParameters* wavePatternParameters)
     : BaseComponent("WavePatterns"),
-      _wavePatternParameters(wavePatternParameters),
       _enableSwitch("On", wavePatternParameters->PatternEnabled),
       _loopSwitch("Loop", wavePatternParameters->LoopEnabled),
       _stepTimeSlider("Duration", "sec", wavePatternParameters->StepTime, MIN_DELTA, 0.25f),
@@ -413,17 +412,17 @@ WavePatternsComponent::WavePatternsComponent(WavePatternParameters* wavePatternP
 void WavePatternsComponent::resized() {
   auto bounds = contentBounds();
   {
-    auto area = bounds.removeFromTop(bounds.getHeight() / 4.0f);
-    auto width = area.getWidth() / 4.0f;
-    _enableSwitch.setBounds(area.removeFromLeft(width));
-    _loopSwitch.setBounds(area.removeFromLeft(width));
+    auto area = bounds.removeFromTop((int)((float)bounds.getHeight() / 4.0f));
+    auto width = (float)area.getWidth() / 4.0f;
+    _enableSwitch.setBounds(area.removeFromLeft((int)width));
+    _loopSwitch.setBounds(area.removeFromLeft((int)width));
     _stepTimeSlider.setBounds(area);
   }
   {
     auto area = bounds.removeFromLeft(200);
-    auto compHeight = area.getHeight() / (float)WAVEPATTERN_TYPES;
+    auto compHeight = (float)area.getHeight() / (float)WAVEPATTERN_TYPES;
     for (auto& selector : _waveTypeSelectors) {
-      selector.setBounds(area.removeFromTop(compHeight));
+      selector.setBounds(area.removeFromTop((int)compHeight));
     }
   }
 
