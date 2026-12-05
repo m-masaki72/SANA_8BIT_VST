@@ -9,9 +9,9 @@ SANA 8BIT VST is a chiptune VSTi synthesizer built with the JUCE framework. It p
 ## Build Commands
 
 ### CMake (primary; matches CI)
-JUCE 7.0.14-security (same as CI; 7.0.9 fails on the macOS 15 SDK) is cloned into `./JUCE` (gitignored); override with `-DJUCE_DIR=<path>`. Code must also compile on JUCE 7 (no JUCE 8-only APIs such as `FontOptions`).
+JUCE 8.0.17-security (same as CI) is cloned into `./JUCE` (gitignored); override with `-DJUCE_DIR=<path>`. JUCE 8 APIs only: `Font::getStringWidth` is gone (use `GlyphArrangement::getStringWidth`), build fonts with `FontOptions`. JUCE 8 open source is AGPLv3 (noted in README).
 ```bash
-git clone --depth 1 --branch 7.0.14-security https://github.com/juce-framework/JUCE.git JUCE
+git clone --depth 1 --branch 8.0.17-security https://github.com/juce-framework/JUCE.git JUCE
 cmake -B build -A x64   # picks the newest Visual Studio; macOS: -G Xcode
 cmake --build build --config Release
 ```

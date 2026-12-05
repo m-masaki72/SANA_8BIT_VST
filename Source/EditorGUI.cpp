@@ -119,7 +119,7 @@ EditorGUI::~EditorGUI() {
 void EditorGUI::paint(Graphics& g) {
   g.fillAll(sana_gui::backgroundColour());
   g.setColour(Colours::white);
-  g.setFont(Font(32, Font::bold));
+  g.setFont(Font(FontOptions(32.0f, Font::bold)));
   std::string VersionName = "Version ";
   VersionName += JucePlugin_VersionString;
   g.drawFittedText(VersionName, AudioProcessorEditor::getLocalBounds(),
