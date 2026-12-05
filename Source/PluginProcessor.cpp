@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include "DSP/FactoryPresets.h"
 #include "DSP/SimpleSound.h"
 #include "DSP/SimpleVoice.h"
 #include "EditorGUI.h"
@@ -72,84 +73,19 @@ int PluginProcessor::getCurrentProgram() {
 
 void PluginProcessor::setCurrentProgram(int index) {
   if (currentProgIndex != index) {
-    initProgram();
-    const auto noiseWaveIndex = OSC_WAVE_TYPES.indexOf("NES_LongNoise");
-
-    switch (index) {
-      case 0:
-        break;
-      case 1:
-        *chipOscParameters.OscWaveType = 2;
-        *chipOscParameters.Decay = 5.000f;
-        *chipOscParameters.Sustain = 0.0f;
-        *vibratoParameters.VibratoAmount = 0.05f;
-        *vibratoParameters.VibratoSpeed = 13.0f;
-        break;
-      case 2:
-        *chipOscParameters.Attack = 1.000f;
-        *vibratoParameters.VibratoAmount = 0.05f;
-        *vibratoParameters.VibratoSpeed = 5.0f;
-        break;
-      case 3:
-        *chipOscParameters.Decay = 0.500f;
-        *chipOscParameters.Sustain = 0.0f;
-        break;
-      case 4:
-        *chipOscParameters.OscWaveType = 1;
-        *chipOscParameters.Decay = 0.050f;
-        *chipOscParameters.Sustain = 0.60f;
-        *vibratoParameters.VibratoAmount = 0.05f;
-        *vibratoParameters.VibratoSpeed = 6.0f;
-        break;
-      case 5:
-        *vibratoParameters.VibratoAmount = 1.0f;
-        *vibratoParameters.VibratoSpeed = 6.0f;
-        *vibratoParameters.VibratoAttackTime = 3.0f;
-        break;
-      case 6:
-        *chipOscParameters.Decay = 0.300f;
-        *chipOscParameters.Sustain = 0.5f;
-        break;
-      case 7:
-        *sweepParameters.SweepSwitch = 1;
-        *sweepParameters.SweepTime = 3.0f;
-        break;
-      case 8:
-        *chipOscParameters.OscWaveType = noiseWaveIndex;
-        *chipOscParameters.Decay = 0.200f;
-        *chipOscParameters.Sustain = 0.0f;
-        break;
-      case 9:
-        *chipOscParameters.OscWaveType = noiseWaveIndex;
-        *chipOscParameters.Decay = 0.800f;
-        *chipOscParameters.Sustain = 0.0f;
-        break;
-      case 10:
-        *chipOscParameters.OscWaveType = noiseWaveIndex;
-        *chipOscParameters.Attack = 0.100f;
-        *chipOscParameters.Decay = 2.500f;
-        *chipOscParameters.Sustain = 0.0f;
-        break;
-      case 11:
-        *chipOscParameters.Decay = 0.200f;
-        *chipOscParameters.Sustain = 0.0f;
-        *sweepParameters.SweepSwitch = 2;
-        *sweepParameters.SweepTime = 0.4f;
-        break;
-      default:
-        break;
+    resetSoundToDefaults();
+    if (auto* params = FactoryPresets::getParams(index).getDynamicObject()) {
+      for (const auto& [id, value] : params->getProperties()) {
+        auto* param = findParameter(id.toString());
+        const bool applied = param != nullptr && setParameterFromVar(*param, value);
+        jassertquiet(applied);  // ファクトリープリセットの ID と値はテストで確認している
+      }
     }
     *presetsParameters.ProgramIndex = currentProgIndex = index;
   }
 }
 
-const String PluginProcessor::getProgramName(int index) {
-  static const char* const names[NUM_OF_PRESETS] = {
-      "Initial Program", "Voice Lead",   "String",      "Mallet",       "Brass",        "Modulated Lead",
-      "Backing Lead",    "Riser Lead",   "Noise Hihat", "Noise Snare",  "Noise Cymbal", "Pulse Bass&Tom",
-  };
-  return isPositiveAndBelow(index, NUM_OF_PRESETS) ? String(names[index]) : String();
-}
+const String PluginProcessor::getProgramName(int index) { return FactoryPresets::getName(index); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) {
   // サウンド再生可能なノート番号の範囲を定義する。setRange(開始, ビット数, 値) なので 0～127 の128個
@@ -289,31 +225,30 @@ void PluginProcessor::setStateInformation(const void* data,
   }
 }
 
-void PluginProcessor::initProgram() {
-  *chipOscParameters.OscWaveType = 0;
-  *chipOscParameters.VolumeLevel = -20.0f;
-  *chipOscParameters.Attack = 0.000f;
-  *chipOscParameters.Decay = 0.000f;
-  *chipOscParameters.Sustain = 1.0f;
-  *chipOscParameters.Release = 0.000f;
-  *chipOscParameters.ColorType = 0;
-  *chipOscParameters.ColorDuration = 0.1f;
+// プリセット切替で音色を既定値（パラメータ宣言時の値）に戻す。
+// ボイシング・オプション・波形メモリ・パターンの中身・エコーやフィルタの数値はユーザーの設定として残す（v2 と同じ範囲）
+void PluginProcessor::resetSoundToDefaults() {
+  auto reset = [](RangedAudioParameter* p) { p->setValueNotifyingHost(p->getDefaultValue()); };
+  for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters}) {
+    for (auto* p : group->getParameters()) {
+      reset(p);
+    }
+  }
+  reset(midiEchoParameters.IsEchoEnable);
+  reset(filterParameters.HicutEnable);
+  reset(filterParameters.LowcutEnable);
+  reset(wavePatternParameters.PatternEnabled);
+}
 
-  *sweepParameters.SweepSwitch = 0;
-  *sweepParameters.SweepTime = 1.0f;
-
-  *vibratoParameters.VibratoEnable = true;
-  *vibratoParameters.VibratoAttackDeleySwitch = true;
-  *vibratoParameters.VibratoAmount = 0.0f;
-  *vibratoParameters.VibratoSpeed = 0.1000f;
-  *vibratoParameters.VibratoAttackTime = 0.0f;
-
-  *midiEchoParameters.IsEchoEnable = false;
-
-  *filterParameters.HicutEnable = false;
-  *filterParameters.LowcutEnable = false;
-
-  *wavePatternParameters.PatternEnabled = false;
+RangedAudioParameter* PluginProcessor::findParameter(const String& id) {
+  for (auto* group : allParameterGroups()) {
+    for (auto* p : group->getParameters()) {
+      if (p->getParameterID() == id) {
+        return p;
+      }
+    }
+  }
+  return nullptr;
 }
 
 bool PluginProcessor::isPolyMode() const {

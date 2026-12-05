@@ -27,6 +27,8 @@
         <FILE id="LQAmtS" name="AmpEnvelope.cpp" compile="1" resource="0" file="Source/DSP/AmpEnvelope.cpp"/>
         <FILE id="kOw8q1" name="AmpEnvelope.h" compile="0" resource="0" file="Source/DSP/AmpEnvelope.h"/>
         <FILE id="MYHPO6" name="DspUtils.h" compile="0" resource="0" file="Source/DSP/DspUtils.h"/>
+        <FILE id="FPRS01" name="FactoryPresets.cpp" compile="1" resource="0" file="Source/DSP/FactoryPresets.cpp"/>
+        <FILE id="FPRS02" name="FactoryPresets.h" compile="0" resource="0" file="Source/DSP/FactoryPresets.h"/>
         <FILE id="i00HSI" name="MIDIEcho.h" compile="0" resource="0" file="Source/DSP/MIDIEcho.h"/>
         <FILE id="fOBoQl" name="SimpleSound.cpp" compile="1" resource="0" file="Source/DSP/SimpleSound.cpp"/>
         <FILE id="NkrG8d" name="SimpleSound.h" compile="0" resource="0" file="Source/DSP/SimpleSound.h"/>

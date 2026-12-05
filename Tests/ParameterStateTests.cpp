@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 
+#include "DSP/FactoryPresets.h"
 #include "TestHelpers.h"
 
 using namespace sana_test;
@@ -313,6 +314,30 @@ class ParameterStateTests : public UnitTest {
       // 波形メモリはユーザーが描いた波形なのでプリセット切替では保持する（v2.00 と同じ挙動）
       expectEquals(getParam(p, "w5"), 9.0f);
       expectEquals(getParam(p, "VOLUME"), -20.0f);
+    }
+
+    beginTest("Factory preset data uses known parameter IDs and valid values");
+    {
+      PluginProcessor p;
+      expectEquals(FactoryPresets::count(), NUM_OF_PRESETS);
+      for (int i = 0; i < FactoryPresets::count(); ++i) {
+        auto* params = FactoryPresets::getParams(i).getDynamicObject();
+        expect(params != nullptr, "preset " + String(i) + " has no params");
+        if (params == nullptr) {
+          continue;
+        }
+        for (const auto& [id, value] : params->getProperties()) {
+          auto* param = p.findParameter(id.toString());
+          expect(param != nullptr, "unknown ID " + id.toString());
+          expect(param != nullptr && setParameterFromVar(*param, value), "bad value for " + id.toString());
+        }
+      }
+      auto* wave = p.findParameter("OSC_WAVE_TYPE");
+      expect(!setParameterFromVar(*wave, "NoSuchWave"));
+      expect(!setParameterFromVar(*wave, 3));
+      expect(!setParameterFromVar(*p.findParameter("ECHO_ENABLE"), 1.0));
+      expect(setParameterFromVar(*p.findParameter("VOLUME"), 100.0));
+      expectEquals(getParam(p, "VOLUME"), 8.0f);
     }
 
     beginTest("Noise presets select the long-noise waveform by name");

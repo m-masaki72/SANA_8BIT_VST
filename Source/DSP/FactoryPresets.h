@@ -1,0 +1,16 @@
+#pragma once
+#include <JuceHeader.h>
+
+// ファクトリープリセット（JSON のデータ）。
+// 各プリセットは {"name": 名前, "params": {パラメータ ID: 値}} の形で、params は既定値から変える項目だけを持つ。
+// 選択肢の値は名前（文字列）で書く（番号はバージョンで変わりうるため）。
+namespace FactoryPresets {
+int count();
+String getName(int index);
+// プリセットの params。index が範囲外なら空の var
+var getParams(int index);
+}  // namespace FactoryPresets
+
+// プリセットの値 1 つをパラメータに設定する（ホストに通知する）。
+// 選択肢は名前、Bool は true/false、それ以外は数値（範囲外はクランプ）。解釈できない値は設定せず false を返す
+bool setParameterFromVar(RangedAudioParameter& param, const var& value);
