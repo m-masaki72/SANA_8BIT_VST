@@ -25,6 +25,7 @@ struct EditorSettings {
   bool showScope = true;
   bool showKeyboard = true;
   bool showCharacter = true;  // AI キャラクター（§3.2）
+  bool characterVoice = true;  // キャラクターのピコピコ声（Standalone だけ）
   int aiScope = 15;  // AI の変更範囲（PresetFormat::Scope の組み合わせ。1〜15）
 
   bool operator==(const EditorSettings& other) const;

@@ -246,6 +246,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
   spec.numChannels = (uint32)INTERNAL_CHANNELS;
   spec.maximumBlockSize = (uint32)samplesPerBlock;
   initEffecters(spec);
+  characterVoice.prepare(sampleRate);
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
   circuit.prepare(sampleRate);
@@ -325,6 +326,11 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // キャラクター用: 鍵盤の画面から足した音も含む MIDI と、クリップ前のピーク
   playMonitor.process(midiMessages, internalBuffer, numSamples);
+
+  // キャラクターの声（Standalone だけ。モニターには入れず、クリッパーは通す）
+  if (voiceEnabled()) {
+    characterVoice.render(internalBuffer, numSamples);
+  }
 
   // クリッピング処理
   clipper.process(context);

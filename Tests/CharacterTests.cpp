@@ -1,5 +1,5 @@
 // AI キャラクター（§3.2、ステップ 8a）: 演奏の様子（PlayMonitor）・和音の判定・セリフの間隔と出来事・
-// セリフの JSON・絵・画面の設定（切ると止まる）・AI バーからの出来事
+// セリフの JSON・絵・画面の設定（切ると止まる）・AI バーからの出来事。ステップ 8b: ピコピコ声（Standalone だけ）
 #include <JuceHeader.h>
 
 #include "AiClient.h"
@@ -372,6 +372,111 @@ class CharacterTests : public UnitTest {
       expect(bar.client().waitForResult(5000));
       bar.pollClient();
       expectEquals(events.joinIntoString("|"), String("0:|2:limit|0:|2:network"));
+    }
+    beginTest("The character voice counts syllables and beeps quietly, then stops");
+    {
+      expectEquals(CharacterVoice::syllablesFor(""), 0);
+      expectEquals(CharacterVoice::syllablesFor("   "), 0);
+      expectEquals(CharacterVoice::syllablesFor("a"), 2);
+      expectEquals(CharacterVoice::syllablesFor("Hello world"), 4);
+      expectEquals(CharacterVoice::syllablesFor(String::fromUTF8("こんにちは")), 5);
+      expectEquals(CharacterVoice::syllablesFor(String::repeatedString("x", 300)), CharacterVoice::MAX_SYLLABLES);
+
+      const double rate = 48000.0;
+      const int length = (int)(rate * 0.3);
+      auto beep = [&](int syllables, std::uint32_t seed) {
+        CharacterVoice voice;
+        voice.prepare(rate);
+        AudioBuffer<float> buffer(2, length);
+        buffer.clear();
+        voice.say(syllables, seed);
+        for (int start = 0; start < length; start += 512) {
+          AudioBuffer<float> block(buffer.getArrayOfWritePointers(), 2, start, jmin(512, length - start));
+          voice.render(block, block.getNumSamples());
+        }
+        expect(!voice.active());
+        return buffer;
+      };
+      const auto a = beep(3, 7);
+      const int spoken = (int)(rate * (CharacterVoice::SYLLABLE_MS + CharacterVoice::GAP_MS) / 1000.0) * 3;
+      expect(sana_test::peak(a, 0, spoken) > CharacterVoice::LEVEL * 0.9f);
+      expect(sana_test::peak(a, 0, length) <= CharacterVoice::LEVEL + 1.0e-6f);
+      expect(sana_test::peak(a, spoken, length) < 1.0e-9f);
+      expect(std::abs(a.getSample(0, 0)) < 1.0e-9f);  // フェードインで始まる
+      const auto b = beep(3, 7);
+      bool same = true;
+      for (int i = 0; i < length; ++i) {
+        same = same && juce::exactlyEqual(a.getSample(1, i), b.getSample(1, i));
+      }
+      expect(same);
+      expect(sana_test::peak(beep(0, 7), 0, length) < 1.0e-9f);
+
+      CharacterVoice voice;
+      voice.prepare(rate);
+      AudioBuffer<float> buffer(1, 1000);
+      buffer.clear();
+      voice.say(10, 1);
+      voice.render(buffer, 1000);
+      expect(voice.active());
+      voice.stop();
+      buffer.clear();
+      voice.render(buffer, 1000);
+      expect(!voice.active());
+      expect(sana_test::peak(buffer, 0, 1000) < 1.0e-9f);
+    }
+
+    beginTest("The voice never reaches the output of the plugin (only the standalone app)");
+    {
+      using F = sana_test::ProcessorFixture;
+      sana_test::ProcessorFixture quiet;
+      sana_test::ProcessorFixture talking;
+      expect(!talking.processor.voiceEnabled());
+      talking.processor.getCharacterVoice().say(10, 3);
+      const auto x = quiet.render(quiet.seconds(0.3), {F::noteOn(0, 60)});
+      const auto y = talking.render(talking.seconds(0.3), {F::noteOn(0, 60)});
+      bool same = true;
+      for (int ch = 0; ch < 2; ++ch) {
+        for (int i = 0; i < x.getNumSamples(); ++i) {
+          same = same && juce::exactlyEqual(x.getSample(ch, i), y.getSample(ch, i));
+        }
+      }
+      expect(same);
+    }
+
+    beginTest("The view reports each new line once, and the voice setting round-trips");
+    {
+      PlayMonitor monitor;
+      CharacterView view(monitor, CharacterLines::fromJson(builtInJson(), "en"));
+      double now = 0.0;
+      view.setClock([&now] { return now; });
+      StringArray heard;
+      view.onSpeak = [&heard](const String& text) { heard.add(text); };
+      view.tick();
+      expectEquals(heard.size(), 1);
+      expectEquals(heard[0], view.brain().lastLine());
+      now = 1000.0;
+      view.tick();
+      expectEquals(heard.size(), 1);
+      view.brain().explain(now, "Brighter square lead");
+      view.tick();
+      expectEquals(heard.size(), 2);
+      expectEquals(heard[1], String("Brighter square lead"));
+      expectEquals(view.brain().spoken(), 2);
+
+      sana_gui::EditorSettings s;
+      expect(sana_gui::EditorSettings::fromXml(nullptr).characterVoice);
+      s.characterVoice = false;
+      const auto back = sana_gui::EditorSettings::fromXml(s.toXml().get());
+      expect(!back.characterVoice);
+      expect(back == s);
+      expect(!(back == sana_gui::EditorSettings{}));
+
+      // プラグイン（テストも同じ）では声のメニューを出さず、セリフで鳴らさない
+      TempDir tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      editor.character().tick();
+      expect(!p.getCharacterVoice().active());
     }
   }
 };

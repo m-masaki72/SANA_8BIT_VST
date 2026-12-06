@@ -20,6 +20,7 @@ const int MENU_THEME_BASE = 100;
 const int MENU_SHOW_SCOPE = 200;
 const int MENU_SHOW_KEYBOARD = 201;
 const int MENU_SHOW_CHARACTER = 202;
+const int MENU_CHARACTER_VOICE = 203;
 }  // namespace
 
 EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
@@ -56,6 +57,12 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     p.getPatch().redo();
   };
   _aiBar.setInstallIdFile(_settingsFile.getSiblingFile("ai.settings"));
+  _voiceAvailable = p.voiceEnabled();
+  _character.onSpeak = [this, &p](const String& text) {
+    if (_voiceAvailable && _settings.characterVoice) {
+      p.getCharacterVoice().say(CharacterVoice::syllablesFor(text), (std::uint32_t)Random::getSystemRandom().nextInt());
+    }
+  };
   _aiBar.onAiEvent = [this](sana_gui::AiBar::Event event, const String& text) {
     const double now = _character.now();
     auto& brain = _character.brain();
@@ -201,6 +208,9 @@ void EditorGUI::showViewMenu() {
   menu.addItem(MENU_SHOW_SCOPE, "Show scope", true, _settings.showScope);
   menu.addItem(MENU_SHOW_KEYBOARD, "Show keyboard", true, _settings.showKeyboard);
   menu.addItem(MENU_SHOW_CHARACTER, "Show character", true, _settings.showCharacter);
+  if (_voiceAvailable) {
+    menu.addItem(MENU_CHARACTER_VOICE, "Character voice", _settings.showCharacter, _settings.characterVoice);
+  }
 
   menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_viewButton),
                      [safe = Component::SafePointer<EditorGUI>(this)](int result) {
@@ -218,6 +228,8 @@ void EditorGUI::showViewMenu() {
                          s.showKeyboard = !s.showKeyboard;
                        } else if (result == MENU_SHOW_CHARACTER) {
                          s.showCharacter = !s.showCharacter;
+                       } else if (result == MENU_CHARACTER_VOICE) {
+                         s.characterVoice = !s.characterVoice;
                        }
                        safe->applySettings(s);
                      });
