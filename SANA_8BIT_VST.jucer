@@ -87,6 +87,8 @@
       <FILE id="XC2zXk" name="EditorGUI.cpp" compile="1" resource="0" file="Source/EditorGUI.cpp"/>
       <FILE id="PRLB01" name="PresetLibrary.cpp" compile="1" resource="0" file="Source/PresetLibrary.cpp"/>
       <FILE id="PRLB02" name="PresetLibrary.h" compile="0" resource="0" file="Source/PresetLibrary.h"/>
+      <FILE id="AICL01" name="AiClient.cpp" compile="1" resource="0" file="Source/AiClient.cpp"/>
+      <FILE id="AICL02" name="AiClient.h" compile="0" resource="0" file="Source/AiClient.h"/>
       <FILE id="AIPR01" name="AiPrompt.cpp" compile="1" resource="0" file="Source/AiPrompt.cpp"/>
       <FILE id="AIPR02" name="AiPrompt.h" compile="0" resource="0" file="Source/AiPrompt.h"/>
       <FILE id="AISS01" name="AiSession.cpp" compile="1" resource="0" file="Source/AiSession.cpp"/>

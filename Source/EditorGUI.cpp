@@ -10,7 +10,7 @@ const std::int32_t PAGE_BUTTON_HEIGHT = 40;
 const std::int32_t PAGE_BUTTON_WIDTH = 100;
 const std::int32_t TOOL_BUTTON_WIDTH = 64;
 const std::int32_t SCOPE_HEIGHT = 110;
-const std::int32_t AI_BAR_HEIGHT = 34;
+const std::int32_t AI_BAR_HEIGHT = 60;
 
 // 表示メニューの項目 ID
 const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
@@ -52,6 +52,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     _aiBar.discardAll();
     p.getPatch().redo();
   };
+  _aiBar.setInstallIdFile(_settingsFile.getSiblingFile("ai.settings"));
   _aiBar.onScopeChanged = [this](int scope) {
     auto settings = _settings;
     settings.aiScope = scope;

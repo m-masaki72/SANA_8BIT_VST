@@ -38,6 +38,25 @@ env:
   PLUGINVAL_STRICTNESS: 5
 
 jobs:
+  # AI サーバー（server/）の型検査とテスト（モックの Claude API。API キーは使わない）
+  server:
+    if: ${{ inputs.validate }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: server/package-lock.json
+    - run: npm ci
+    - run: npm run typecheck
+    - run: npm test
+
   build-windows:
     if: ${{ inputs.build_windows }}
     runs-on: windows-latest
