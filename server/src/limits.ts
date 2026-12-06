@@ -1,6 +1,6 @@
 // 1 日の回数上限（§4.2「使用量を絞る」）。Durable Object の storage で数える（index.ts の Limits が包む）
-export const PER_INSTALL_PER_DAY = 100;
-export const GLOBAL_PER_DAY = 1000;
+export const PER_INSTALL_PER_DAY = 30;
+export const GLOBAL_PER_DAY = 300;
 
 export type LimitVerdict = "ok" | "limit_install" | "limit_global";
 
