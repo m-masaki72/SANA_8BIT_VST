@@ -70,11 +70,11 @@ PluginProcessor ::PluginProcessor ()
 
 PluginProcessor ::~PluginProcessor () {}
 
-std::array<SynthParametersBase*, 15> PluginProcessor::allParameterGroups() {
+std::array<SynthParametersBase*, 16> PluginProcessor::allParameterGroups() {
   return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
           &voicingParameters,  &optionsParameters,  &midiEchoParameters,       &waveformMemoryParameters,
           &filterParameters,   &wavePatternParameters, &layer1Parameters,      &layer2Parameters,
-          &vibrato2Parameters, &circuitParameters, &chorusParameters};
+          &vibrato2Parameters, &circuitParameters, &chorusParameters, &reverbParameters};
 }
 
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
@@ -132,6 +132,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
   circuit.prepare(sampleRate);
   chorus.prepare(sampleRate);
+  reverb.prepare(sampleRate, samplesPerBlock);
 
   for (auto& e : echo) {
     e.setSampleRate((int)sampleRate);
@@ -194,6 +195,8 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // エコー（ボイスを混ぜた後。遅延した写しの足し算なので、ボイスごとにかけた v2 とほぼ同じ音）
   processEcho(internalBuffer, numSamples);
+  // リバーブ（量 0 では何もしない）
+  reverb.process(internalBuffer, numSamples, reverbSettings());
 
   // ゲインを上げる
   drive.setGainDecibels(chipOscParameters.VolumeLevel->get());
@@ -279,7 +282,8 @@ void PluginProcessor::resetSoundToDefaults() {
   auto reset = [](RangedAudioParameter* p) { p->setValueNotifyingHost(p->getDefaultValue()); };
   for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters,
                                                                   &layer1Parameters, &layer2Parameters,
-                                                                  &vibrato2Parameters, &circuitParameters, &chorusParameters}) {
+                                                                  &vibrato2Parameters, &circuitParameters, &chorusParameters,
+                                                                  &reverbParameters}) {
     for (auto* p : group->getParameters()) {
       reset(p);
     }
@@ -403,6 +407,14 @@ Chorus::Settings PluginProcessor::chorusSettings() const {
   s.detuneCents = chorusParameters.Detune->get();
   s.width = chorusParameters.Width->get() / 100.0f;
   s.mix = chorusParameters.Mix->get() / 100.0f;
+  return s;
+}
+
+ReverbFx::Settings PluginProcessor::reverbSettings() const {
+  ReverbFx::Settings s;
+  s.size = reverbParameters.Size->get() / 100.0f;
+  s.damping = reverbParameters.Damping->get() / 100.0f;
+  s.mix = reverbParameters.Mix->get() / 100.0f;
   return s;
 }
 

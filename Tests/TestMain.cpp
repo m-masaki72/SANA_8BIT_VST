@@ -1,5 +1,5 @@
 // SANA 8bit VST のユニットテスト実行用コンソールアプリ。
-// 使い方: SANA_8bit_Tests [カテゴリ名]   （カテゴリ: DSP / Parameters / GUI / Processor）
+// 使い方: SANA_8bit_Tests [カテゴリ名]   （カテゴリ: DSP / Parameters / GUI / Processor / Golden / Performance）
 // 失敗が1件でもあれば終了コード 1 を返す。
 #include <JuceHeader.h>
 
