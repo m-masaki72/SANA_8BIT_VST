@@ -2,11 +2,6 @@
 #include "../DSP/SynthParameters.h"
 #include "ComponentUtil.hpp"
 
-// .wfm（波形メモリ）ファイルの読み書き。値は 0..15 に丸め、32個を超える分は無視する
-String waveformToText(const WaveformMemoryParameters& params);
-std::int32_t parseWaveformText(const String& text, WaveformMemoryParameters& params);
-bool loadWaveformFile(const File& file, WaveformMemoryParameters& params);
-
 // パラメータパネルの共通部分: 見出しの描画、登録ウィジェットの定期同期、行レイアウト補助
 class BaseComponent : public Component, private juce::Timer {
  public:
@@ -50,39 +45,6 @@ class BaseComponent : public Component, private juce::Timer {
   std::vector<ParameterWidget*> _widgets;
 };
 
-class ChipOscillatorComponent : public BaseComponent {
- public:
-  ChipOscillatorComponent(ChipOscillatorParameters* oscParams);
-  virtual void resized() override;
-
- private:
-  ChipOscillatorComponent();
-
-  TextSelector waveTypeSelector;
-  TextSlider volumeLevelSlider;
-  TextSlider attackSlider;
-  TextSlider decaySlider;
-  TextSlider sustainSlider;
-  TextSlider releaseSlider;
-  TextSelector colorTypeSelector;
-  TextSlider colorDurationSlider;
-};
-
-class SweepParametersComponent : public BaseComponent {
- public:
-  SweepParametersComponent(SweepParameters* sweepParams);
-  virtual void resized() override;
-
- private:
-  SweepParametersComponent();
-  void updateState() override;
-
-  SweepParameters* _sweepParamsPtr;
-
-  TextSelector sweepSwitchSelector;
-  TextSlider timeSlider;
-};
-
 class VibratoParametersComponent : public BaseComponent {
  public:
   VibratoParametersComponent(VibratoParameters* vibratoParams);
@@ -99,33 +61,6 @@ class VibratoParametersComponent : public BaseComponent {
   TextSlider amountSlider;
   TextSlider speedSlider;
   TextSlider attackDeleyTimeSlider;
-};
-
-class VoicingParametersComponent : public BaseComponent {
- public:
-  VoicingParametersComponent(VoicingParameters* voicingParams);
-  virtual void resized() override;
-
- private:
-  VoicingParametersComponent();
-  void updateState() override;
-
-  VoicingParameters* _voicingParamsPtr;
-
-  TextSelector voicingTypeSelector;
-  TextSlider stepTimeSlider;
-};
-
-class OptionsParametersComponent : public BaseComponent {
- public:
-  OptionsParametersComponent(OptionsParameters* optionsParams);
-  virtual void resized() override;
-
- private:
-  OptionsParametersComponent();
-
-  TextSliderIncDec pitchStandardSlider;
-  TextSliderIncDec pitchBendRangeSlider;
 };
 
 class MidiEchoParametersComponent : public BaseComponent {
@@ -145,50 +80,6 @@ class MidiEchoParametersComponent : public BaseComponent {
   TextSlider volumeOffsetSlider;
 };
 
-class WaveformMemoryParametersComponent : public Component,
-                                          Button::Listener,
-                                          public FileDragAndDropTarget, 
-                                          public FileBrowserListener {
- public:
-  WaveformMemoryParametersComponent(WaveformMemoryParameters* waveformMemoryParams);
-  ~WaveformMemoryParametersComponent() override;
-
-  virtual void paint(Graphics& g) override;
-  virtual void resized() override;
-
- private:
-  WaveformMemoryParametersComponent();
-
-  // Button::Listener
-  virtual void buttonClicked(Button* button) override;
-
-  // FIleDragAndDropTarget
-  virtual bool isInterestedInFileDrag(const StringArray& files) override;
-  virtual void filesDropped(const StringArray& files, int x, int y) override;
-  virtual void fileDragEnter(const StringArray&, int, int) override {}
-  virtual void fileDragMove(const StringArray&, int, int) override {}
-  virtual void fileDragExit(const StringArray&) override {}
-
-  // FileBrowserListener
-  virtual void fileClicked(const File& file, const MouseEvent& event) override;	
-  virtual void selectionChanged() override {}
-  virtual void fileDoubleClicked(const File &) override {}	
-  virtual void browserRootChanged(const File &file) override;	
-
-  WaveformMemoryParameters* _waveformMemoryParamsPtr;
-
-  std::unique_ptr<FileChooser> fc;
-
-  WaveSampleSliders waveRangeSlider;
-  std::unique_ptr<FileBrowserComponent> _fileBrowser;
-  TextButton saveButton;
-  TextButton loadButton;
-  TextButton fileBrowserButton;
-  bool isFileBrowserEnabled = false;
-  const int BUTTON_HEIGHT = 32;
-  const int FILE_BROWSER_WIDTH = 240;
-};
-
 class FilterParametersComponent : public BaseComponent {
  public:
   FilterParametersComponent(FilterParameters* filterParams);
@@ -205,19 +96,6 @@ class FilterParametersComponent : public BaseComponent {
 
   TextSlider hicutFreqSlider;
   TextSlider lowcutFreqSlider;
-};
-
-class WavePatternsComponent : public BaseComponent {
- public:
-  WavePatternsComponent(WavePatternParameters* wavePatternParameters);
-  virtual void resized() override;
-
- private:
-  SwitchButton _enableSwitch;
-  SwitchButton _loopSwitch;
-  TextSlider _stepTimeSlider;
-  TextSelector _waveTypeSelectors[4];
-  PatternSliders _rangeSliders;
 };
 
 // パラメータを上から 1 行ずつ並べるパネル（V3 のページ用）。型に合わせてスライダー・選択欄・スイッチを作る

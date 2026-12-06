@@ -60,8 +60,14 @@ PluginProcessor ::PluginProcessor ()
         new AudioParameterFloat("L2_VIBRATO_SPEED", "Layer2-Vibrato-Speed", {0.0f, 20.0f, MIN_DELTA}, 4.f),
         new AudioParameterFloat("L2_VIBRATO_ATTACKTIME", "Layer2-Vibrato-AttackTime", {0.0f, 15.0f, MIN_DELTA}, 0.0f)),
       scopeDataCollector(scopeDataQueue) {
+  // 廃止した v2 のつまみ（ADSR・Sweep・Color・波形・Wave Pattern・波形メモリ）はホストに出さない。
+  // 古い状態とファクトリープリセットの変換にだけ使う。マスター音量は残す
+  const auto legacy = legacyKnobs();
+  const auto isHidden = [&](const RangedAudioParameter* p) {
+    return p != chipOscParameters.VolumeLevel && std::find(legacy.begin(), legacy.end(), p) != legacy.end();
+  };
   for (auto* group : allParameterGroups()) {
-    group->addAllParameters(*this);
+    group->addAllParameters(*this, isHidden);
   }
   for (auto& layer : voiceEngine.layers) {
     LegacyConversion::reserve(layer.table);

@@ -79,9 +79,14 @@ class SynthParametersBase {
 
   virtual ParameterList getParameters() = 0;
 
-  void addAllParameters(AudioProcessor& processor);
+  // isHidden が真のパラメータはホストに出さず、このグループが持つ（古い状態の変換にだけ使う）
+  void addAllParameters(AudioProcessor& processor,
+                        const std::function<bool(const RangedAudioParameter*)>& isHidden = nullptr);
   void saveParameters(XmlElement& xml);
   void loadParameters(const XmlElement& xml);
+
+ private:
+  std::vector<std::unique_ptr<RangedAudioParameter>> _hidden;
 };
 
 class ChipOscillatorParameters : public SynthParametersBase {

@@ -108,9 +108,14 @@ void loadParam(const XmlElement& xml, RangedAudioParameter* param) {
 }
 }  // namespace
 
-void SynthParametersBase::addAllParameters(AudioProcessor& processor) {
+void SynthParametersBase::addAllParameters(AudioProcessor& processor,
+                                           const std::function<bool(const RangedAudioParameter*)>& isHidden) {
   for (auto* p : getParameters()) {
-    processor.addParameter(p);
+    if (isHidden != nullptr && isHidden(p)) {
+      _hidden.emplace_back(p);
+    } else {
+      processor.addParameter(p);
+    }
   }
 }
 
