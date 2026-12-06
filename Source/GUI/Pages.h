@@ -22,6 +22,7 @@
 #include "SequenceList.h"
 #include "SignalFlowBar.h"
 #include "StepTableEditor.h"
+#include "TileStrip.h"
 
 class PluginProcessor;
 
@@ -67,6 +68,9 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   PaletteSelector& paletteSelector() { return _palette; }
   SequenceList& sequence() { return _sequence; }
   LineEditor& lineEditor() { return _line; }
+  // 選んだ行の型（Wave の行では波形のタイル: パレットの A を替える）
+  TileStrip& presetTiles() { return _presets; }
+  void pickPreset(int index);
   // 真ん中を 5 行の表にする（false で線エディタに戻す）
   void showTable(bool table);
   bool tableShown() const { return _tableShown; }
@@ -83,6 +87,7 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override { triggerAsyncUpdate(); }
   void valueTreeChildOrderChanged(ValueTree&, int, int) override { triggerAsyncUpdate(); }
   void handleAsyncUpdate() override { refreshFromPatch(); }
+  void refreshPresets(const Patch::Layer& layer);
 
   Patch::State& _patch;
   ValueTree _tree;
@@ -92,6 +97,8 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
 
   SequenceList _sequence;
   LineEditor _line;
+  TileStrip _presets{"Preset"};
+  int _presetKind = -1;  // タイルを並べた行（-1 = まだ）
   TextButton _backToLine{"Back to line"};
   StepTablePanel _table;
   PaletteSelector _palette;

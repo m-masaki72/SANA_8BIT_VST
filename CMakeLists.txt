@@ -70,6 +70,8 @@ set(PLUGIN_SOURCES
     Source/DSP/StateVariableFilter.h
     Source/DSP/StepEdit.cpp
     Source/DSP/StepCurve.cpp
+    Source/DSP/RowPresets.cpp
+    Source/DSP/RowPresets.h
     Source/DSP/StepCurve.h
     Source/DSP/StepEdit.h
     Source/DSP/StepTable.h
@@ -96,6 +98,8 @@ set(PLUGIN_SOURCES
     Source/GUI/SignalFlowBar.cpp
     Source/GUI/SequenceList.cpp
     Source/GUI/LineEditor.cpp
+    Source/GUI/TileStrip.cpp
+    Source/GUI/TileStrip.h
     Source/GUI/LineEditor.h
     Source/GUI/SequenceList.h
     Source/GUI/Pages.h
@@ -250,6 +254,7 @@ if(SANA_BUILD_TESTS)
         Tests/CharacterTests.cpp
         Tests/StepEditTests.cpp
         Tests/StepCurveTests.cpp
+        Tests/TileTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp
     )

@@ -1,0 +1,248 @@
+#include "TileStrip.h"
+
+#include <cmath>
+
+#include "../PluginProcessor.h"
+#include "Theme.h"
+
+namespace sana_gui {
+
+namespace {
+constexpr int POLL_HZ = 10;
+constexpr int GAP = 3;
+constexpr float MATCH_TOLERANCE = 1.0e-3f;
+
+RangedAudioParameter* findParameter(AudioProcessor& p, const String& id) {
+  for (auto* param : p.getParameters()) {
+    if (auto* ranged = dynamic_cast<RangedAudioParameter*>(param); ranged != nullptr && ranged->getParameterID() == id) {
+      return ranged;
+    }
+  }
+  return nullptr;
+}
+}  // namespace
+
+TileStrip::TileStrip(String title) : _title(std::move(title)) {}
+
+TileStrip::~TileStrip() { stopTimer(); }
+
+void TileStrip::setTitle(const String& title) {
+  _title = title;
+  repaint();
+}
+
+void TileStrip::setTiles(const StringArray& names, const StringArray& tooltips) {
+  _tiles.clear();
+  for (int i = 0; i < names.size(); ++i) {
+    auto tile = std::make_unique<TextButton>(names[i]);
+    if (i < tooltips.size()) {
+      tile->setTooltip(tooltips[i]);
+    }
+    tile->onClick = [this, i] {
+      if (onPick) {
+        onPick(i);
+      }
+      poll();
+    };
+    addAndMakeVisible(*tile);
+    _tiles.push_back(std::move(tile));
+  }
+  _current = -1;
+  resized();
+  repaint();
+}
+
+void TileStrip::setCurrent(int index) {
+  index = index >= 0 && index < tileCount() ? index : -1;
+  if (index != _current) {
+    _current = index;
+    repaint();
+  }
+}
+
+String TileStrip::caption() const {
+  if (_tiles.empty()) {
+    return _title;
+  }
+  return _title + ": " + (_current >= 0 ? _tiles[(size_t)_current]->getButtonText() : String("Custom"));
+}
+
+void TileStrip::poll() {
+  if (currentProvider) {
+    setCurrent(currentProvider());
+  }
+}
+
+void TileStrip::updateTimer() {
+  if (currentProvider && isShowing()) {
+    poll();
+    startTimerHz(POLL_HZ);
+  } else {
+    stopTimer();
+  }
+}
+
+void TileStrip::visibilityChanged() { updateTimer(); }
+void TileStrip::parentHierarchyChanged() { updateTimer(); }
+
+Rectangle<int> TileStrip::titleBounds() const {
+  auto area = getLocalBounds();
+  return area.removeFromTop(vertical() ? TILE_HEIGHT : CAPTION_HEIGHT);
+}
+
+void TileStrip::paint(Graphics& g) {
+  if (vertical()) {
+    g.setColour(colourOf(*this, panelOutlineColourId));
+    g.drawRect(getLocalBounds(), 1);
+  }
+  g.setColour(colourOf(*this, panelTitleColourId));
+  g.setFont(FontOptions(12.0f));
+  g.drawFittedText(caption(), titleBounds().reduced(vertical() ? 4 : 0, 0), Justification::centredLeft, 1);
+}
+
+void TileStrip::paintOverChildren(Graphics& g) {
+  if (_current < 0) {
+    return;
+  }
+  g.setColour(colourOf(*this, accentColourId));
+  g.drawRect(_tiles[(size_t)_current]->getBounds().expanded(1), 2);
+}
+
+void TileStrip::resized() {
+  if (_tiles.empty()) {
+    return;
+  }
+  auto area = getLocalBounds();
+  const int count = (int)_tiles.size();
+  if (vertical()) {
+    area.removeFromTop(TILE_HEIGHT);
+    area = area.reduced(GAP + 1, 0);
+    for (auto& tile : _tiles) {
+      tile->setBounds(area.removeFromTop(TILE_HEIGHT).reduced(0, 1));
+      area.removeFromTop(GAP);
+    }
+    return;
+  }
+  area.removeFromTop(CAPTION_HEIGHT);
+  const int width = std::min(90, (area.getWidth() - GAP * (count - 1)) / count);
+  for (auto& tile : _tiles) {
+    tile->setBounds(area.removeFromLeft(width).reduced(0, 2));
+    area.removeFromLeft(GAP);
+  }
+}
+
+//==============================================================================
+std::vector<EffectType> effectTypes(Box box) {
+  switch (box) {
+    case Box::Circuit: {
+      // 機種は選ぶだけ。ビット・レート・ドライブは素の値に戻す（Lo-Fi だけ下げる）
+      const auto model = [](const char* name, const char* description, int index) {
+        return EffectType{name, description,
+                          {{"CIRCUIT_TYPE", (float)index},
+                           {"CIRCUIT_BITS", 16.0f},
+                           {"CIRCUIT_RATE", 48000.0f},
+                           {"CIRCUIT_DRIVE", 0.0f},
+                           {"CIRCUIT_MIX", 100.0f}}};
+      };
+      return {model("Clean", "No chip colouring", 0),
+              model("NES", "NES-style DAC and filters", 1),
+              model("GameBoy", "Game Boy-style DAC and filters", 2),
+              model("PSG", "PSG-style DAC and filters", 3),
+              model("C64", "C64-style DAC and filters", 4),
+              {"Lo-Fi",
+               "Fewer bits and a low sample rate",
+               {{"CIRCUIT_TYPE", 0.0f},
+                {"CIRCUIT_BITS", 6.0f},
+                {"CIRCUIT_RATE", 8000.0f},
+                {"CIRCUIT_DRIVE", 20.0f},
+                {"CIRCUIT_MIX", 100.0f}}}};
+    }
+    case Box::Chorus:
+      return {{"Off", "No chorus", {{"CHORUS_MIX", 0.0f}}},
+              {"Subtle",
+               "A little movement",
+               {{"CHORUS_RATE", 0.8f}, {"CHORUS_DEPTH", 30.0f}, {"CHORUS_DETUNE", 0.0f}, {"CHORUS_WIDTH", 70.0f}, {"CHORUS_MIX", 30.0f}}},
+              {"Wide",
+               "Wide stereo chorus",
+               {{"CHORUS_RATE", 0.4f}, {"CHORUS_DEPTH", 50.0f}, {"CHORUS_DETUNE", 8.0f}, {"CHORUS_WIDTH", 100.0f}, {"CHORUS_MIX", 50.0f}}},
+              {"Detune",
+               "Two slightly detuned copies",
+               {{"CHORUS_RATE", 0.1f}, {"CHORUS_DEPTH", 5.0f}, {"CHORUS_DETUNE", 15.0f}, {"CHORUS_WIDTH", 100.0f}, {"CHORUS_MIX", 50.0f}}}};
+    case Box::Echo:
+      return {{"Off", "No echo", {{"ECHO_ENABLE", 0.0f}}},
+              {"Slap",
+               "One short repeat",
+               {{"ECHO_ENABLE", 1.0f}, {"ECHO_DURATION", 0.08f}, {"ECHO_REPEAT", 1.0f}, {"ECHO_VOLUMEOFFSET", 50.0f}, {"ECHO_PINGPONG", 0.0f}}},
+              {"Echo",
+               "A few repeats",
+               {{"ECHO_ENABLE", 1.0f}, {"ECHO_DURATION", 0.25f}, {"ECHO_REPEAT", 3.0f}, {"ECHO_VOLUMEOFFSET", 60.0f}, {"ECHO_PINGPONG", 0.0f}}},
+              {"Ping-pong",
+               "Repeats bounce left and right",
+               {{"ECHO_ENABLE", 1.0f}, {"ECHO_DURATION", 0.2f}, {"ECHO_REPEAT", 4.0f}, {"ECHO_VOLUMEOFFSET", 70.0f}, {"ECHO_PINGPONG", 1.0f}}}};
+    case Box::Reverb:
+      return {{"Off", "No reverb", {{"REVERB_MIX", 0.0f}}},
+              {"Room", "A small room", {{"REVERB_SIZE", 30.0f}, {"REVERB_DAMPING", 50.0f}, {"REVERB_MIX", 20.0f}}},
+              {"Hall", "A large hall", {{"REVERB_SIZE", 80.0f}, {"REVERB_DAMPING", 30.0f}, {"REVERB_MIX", 30.0f}}},
+              {"Space", "Long and bright", {{"REVERB_SIZE", 100.0f}, {"REVERB_DAMPING", 10.0f}, {"REVERB_MIX", 45.0f}}}};
+    case Box::Layer1:
+    case Box::Layer2:
+    case Box::Mixer:
+    case Box::Out:
+    case Box::Count: break;
+  }
+  return {};
+}
+
+int matchEffectType(PluginProcessor& p, const std::vector<EffectType>& types) {
+  for (size_t i = 0; i < types.size(); ++i) {
+    bool same = true;
+    for (const auto& [id, value] : types[i].values) {
+      auto* param = findParameter(p, id);
+      if (param == nullptr || std::abs(param->getValue() - param->convertTo0to1(value)) > MATCH_TOLERANCE) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      return (int)i;
+    }
+  }
+  return -1;
+}
+
+void applyEffectType(PluginProcessor& p, Box box, const EffectType& type) {
+  auto& patch = p.getPatch();
+  patch.beginTransaction(boxTitle(box) + " type: " + type.name);
+  for (const auto& [id, value] : type.values) {
+    if (auto* param = findParameter(p, id)) {
+      const float normalised = param->convertTo0to1(value);
+      if (!juce::exactlyEqual(param->getValue(), normalised)) {
+        patch.setParameter(*param, normalised);
+      }
+    }
+  }
+}
+
+std::unique_ptr<TileStrip> makeEffectTypeStrip(PluginProcessor& p, Box box) {
+  const auto types = effectTypes(box);
+  if (types.empty()) {
+    return nullptr;
+  }
+  auto strip = std::make_unique<TileStrip>("Type");
+  StringArray names, tooltips;
+  for (const auto& type : types) {
+    names.add(type.name);
+    tooltips.add(type.description);
+  }
+  strip->setTiles(names, tooltips);
+  strip->onPick = [&p, box, types](int index) {
+    if (index >= 0 && index < (int)types.size()) {
+      applyEffectType(p, box, types[(size_t)index]);
+    }
+  };
+  strip->currentProvider = [&p, types] { return matchEffectType(p, types); };
+  strip->poll();
+  return strip;
+}
+
+}  // namespace sana_gui

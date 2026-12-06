@@ -33,6 +33,10 @@
               file="Source/GUI/LineEditor.cpp"/>
         <FILE id="LINEDH" name="LineEditor.h" compile="0" resource="0"
               file="Source/GUI/LineEditor.h"/>
+        <FILE id="TILSTC" name="TileStrip.cpp" compile="1" resource="0"
+              file="Source/GUI/TileStrip.cpp"/>
+        <FILE id="TILSTH" name="TileStrip.h" compile="0" resource="0"
+              file="Source/GUI/TileStrip.h"/>
         <FILE id="PRBR01" name="PresetBar.cpp" compile="1" resource="0" file="Source/GUI/PresetBar.cpp"/>
         <FILE id="PRBR02" name="PresetBar.h" compile="0" resource="0" file="Source/GUI/PresetBar.h"/>
         <FILE id="AIBR01" name="AiBar.cpp" compile="1" resource="0" file="Source/GUI/AiBar.cpp"/>
@@ -65,6 +69,8 @@
         <FILE id="STPE02" name="StepEdit.h" compile="0" resource="0" file="Source/DSP/StepEdit.h"/>
         <FILE id="STCV01" name="StepCurve.cpp" compile="1" resource="0" file="Source/DSP/StepCurve.cpp"/>
         <FILE id="STCV02" name="StepCurve.h" compile="0" resource="0" file="Source/DSP/StepCurve.h"/>
+        <FILE id="RWPR01" name="RowPresets.cpp" compile="1" resource="0" file="Source/DSP/RowPresets.cpp"/>
+        <FILE id="RWPR02" name="RowPresets.h" compile="0" resource="0" file="Source/DSP/RowPresets.h"/>
         <FILE id="STPT01" name="StepTable.h" compile="0" resource="0" file="Source/DSP/StepTable.h"/>
         <FILE id="SVFL01" name="StateVariableFilter.h" compile="0" resource="0" file="Source/DSP/StateVariableFilter.h"/>
         <FILE id="STPS01" name="StepTableState.cpp" compile="1" resource="0" file="Source/DSP/StepTableState.cpp"/>

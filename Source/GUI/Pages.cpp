@@ -1,5 +1,6 @@
 #include "Pages.h"
 
+#include "../DSP/RowPresets.h"
 #include "../PluginProcessor.h"
 
 namespace sana_gui {
@@ -124,6 +125,8 @@ OscillatorPage::OscillatorPage(PluginProcessor& p)
 
   addAndMakeVisible(_sequence);
   addAndMakeVisible(_line);
+  _presets.onPick = [this](int index) { pickPreset(index); };
+  addAndMakeVisible(_presets);
   addChildComponent(_table);
   addChildComponent(_backToLine);
   addAndMakeVisible(_palette);
@@ -178,6 +181,77 @@ void OscillatorPage::refreshFromPatch() {
   _palette.setPalette(layer.palette);
   const auto kind = _sequence.selectedRow();
   _line.setRow(_layer, kind, layer.table.row(kind));
+  refreshPresets(layer);
+}
+
+namespace {
+// Wave の行で出す波形のタイル（パレットの A を替える）
+struct WaveTile {
+  const char* name;
+  const char* description;
+  Wave::Shape shape;
+};
+constexpr WaveTile WAVE_TILES[] = {{"Square", "Square wave (50 %)", Wave::Shape::Square50},
+                                   {"Pulse", "Pulse wave (25 %)", Wave::Shape::Square25},
+                                   {"Thin", "Thin pulse (12.5 %)", Wave::Shape::Square12},
+                                   {"Tri", "Triangle wave", Wave::Shape::Triangle},
+                                   {"Saw", "Saw wave", Wave::Shape::Saw},
+                                   {"Noise", "Noise", Wave::Shape::NoiseLong}};
+}  // namespace
+
+void OscillatorPage::refreshPresets(const Patch::Layer& layer) {
+  const auto kind = _sequence.selectedRow();
+  if ((int)kind != _presetKind) {
+    _presetKind = (int)kind;
+    StringArray names, tooltips;
+    if (kind == StepTable::RowKind::Wave) {
+      for (const auto& tile : WAVE_TILES) {
+        names.add(tile.name);
+        tooltips.add(String(tile.description) + " in palette slot A");
+      }
+      _presets.setTitle("Wave A");
+    } else {
+      for (const auto& preset : RowPresets::presetsFor(kind)) {
+        names.add(preset.name);
+        tooltips.add(preset.description);
+      }
+      _presets.setTitle("Preset");
+    }
+    _presets.setTiles(names, tooltips);
+  }
+  if (kind == StepTable::RowKind::Wave) {
+    int current = -1;
+    for (int i = 0; i < (int)std::size(WAVE_TILES); ++i) {
+      if (layer.palette.slots[0] == Wave::Slot::builtin(WAVE_TILES[i].shape)) {
+        current = i;
+      }
+    }
+    _presets.setCurrent(current);
+  } else {
+    _presets.setCurrent(RowPresets::match(kind, layer.table.row(kind)));
+  }
+}
+
+void OscillatorPage::pickPreset(int index) {
+  const auto kind = _sequence.selectedRow();
+  auto data = _patch.snapshot().layers[(size_t)_layer];
+  if (kind == StepTable::RowKind::Wave) {
+    if (index < 0 || index >= (int)std::size(WAVE_TILES)) {
+      return;
+    }
+    data.palette.slots[0] = Wave::Slot::builtin(WAVE_TILES[index].shape);
+    _patch.beginTransaction(String("Wave: ") + WAVE_TILES[index].name);
+    _patch.setLayerPalette(_layer, data.palette);
+  } else {
+    const auto presets = RowPresets::presetsFor(kind);
+    if (index < 0 || index >= (int)presets.size()) {
+      return;
+    }
+    data.table.rows[(size_t)kind] = RowPresets::make(kind, presets[(size_t)index], data.table.row(kind));
+    _patch.beginTransaction(String("Preset: ") + presets[(size_t)index].name);
+    _patch.setLayerTable(_layer, data.table);
+  }
+  refreshFromPatch();
 }
 
 void OscillatorPage::resized() {
@@ -195,6 +269,7 @@ void OscillatorPage::resized() {
   _palette.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE + PANEL_MARGIN * 2).reduced(PANEL_MARGIN));
   _backToLine.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT).reduced(PANEL_MARGIN, 1));
   _sequence.setBounds(left.reduced(PANEL_MARGIN));
+  _presets.setBounds(area.removeFromTop(TileStrip::STRIP_HEIGHT + PANEL_MARGIN).withTrimmedTop(PANEL_MARGIN).reduced(PANEL_MARGIN, 0));
   _table.setBounds(area.reduced(PANEL_MARGIN));
   _line.setBounds(area.reduced(PANEL_MARGIN));
 }
@@ -221,6 +296,9 @@ void PanelPage::resized() {
 std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box) {
   using Items = std::vector<ParameterListPanel::Item>;
   std::vector<std::unique_ptr<Component>> panels;
+  if (auto types = makeEffectTypeStrip(p, box)) {
+    panels.push_back(std::move(types));
+  }
   switch (box) {
     case Box::Layer1:
     case Box::Layer2:
