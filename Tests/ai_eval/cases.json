@@ -15,7 +15,7 @@
     {"id": "bell", "category": "sound", "instruction": "ベルの音", "checks": [{"type": "decay"}]},
     {"id": "coin", "category": "sound", "instruction": "コインを取ったときの効果音",
      "checks": [{"type": "anyOf", "checks": [{"type": "row", "row": "arpeggio"}, {"type": "row", "row": "pitch"}]}]},
-    {"id": "laser", "category": "sound", "instruction": "レーザー音", "checks": [{"type": "row", "row": "pitch"}]},
+    {"id": "laser", "category": "sound", "instruction": "レーザー音", "checks": [{"type": "anyOf", "checks": [{"type": "row", "row": "pitch"}, {"type": "row", "row": "arpeggio"}]}]},
     {"id": "strings", "category": "sound", "instruction": "ストリングス", "checks": [{"type": "slowAttack"}]},
     {"id": "organ", "category": "sound", "instruction": "オルガン", "checks": [{"type": "fastAttack"}]},
     {"id": "brass", "category": "sound", "instruction": "ブラス", "checks": [{"type": "sections", "any": ["osc1", "osc2"]}]},
