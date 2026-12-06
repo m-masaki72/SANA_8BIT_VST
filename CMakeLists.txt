@@ -91,6 +91,7 @@ set(PLUGIN_SOURCES
     Source/GUI/EditorSettings.cpp
     Source/GUI/EditorSettings.h
     Source/GUI/Pages.cpp
+    Source/GUI/SignalFlowBar.cpp
     Source/GUI/Pages.h
     Source/GUI/PresetBar.cpp
     Source/GUI/PresetBar.h

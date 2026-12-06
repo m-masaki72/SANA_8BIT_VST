@@ -112,10 +112,22 @@ class PagesTests : public UnitTest {
     {
       PluginProcessor p;
       sana_gui::OscillatorPage osc(p);
-      sana_gui::EffectsPage effects(p);
-      sana_gui::LayerPage layer(p);
-      for (auto* c : std::initializer_list<Component*>{&osc, &effects, &layer}) {
-        c->setBounds(0, 0, 960, 390);
+      std::vector<std::unique_ptr<Component>> pages;
+      for (int box = 0; box < sana_gui::BOX_COUNT; ++box) {
+        auto page = sana_gui::makeBoxPage(p, (sana_gui::Box)box);
+        const bool layer = box == (int)sana_gui::Box::Layer1 || box == (int)sana_gui::Box::Layer2;
+        expect((page == nullptr) == layer);
+        if (page != nullptr) {
+          expect(page->panelCount() > 0);
+          pages.push_back(std::move(page));
+        }
+      }
+      std::vector<Component*> all{&osc};
+      for (auto& page : pages) {
+        all.push_back(page.get());
+      }
+      for (auto* c : all) {
+        c->setBounds(0, 0, 960, 280);
         render(*c);
         c->setBounds(0, 0, 960, 500);
         render(*c);
@@ -137,6 +149,47 @@ class PagesTests : public UnitTest {
       sana_test::setParam(p, "L2_LAYER_LEVEL", 25.0f);
       panel.item(1).syncFromParameter();
       expectEquals((float)dynamic_cast<TextSlider&>(panel.item(1)).slider.getValue(), 25.0f);
+    }
+
+    beginTest("Signal flow bar: boxes in order, statuses follow the parameters, a click selects");
+    {
+      using sana_gui::Box;
+      PluginProcessor p;
+      sana_gui::SignalFlowBar bar(p);
+      bar.setBounds(0, 0, 960, 64);
+      render(bar);
+      for (int i = 0; i + 1 < sana_gui::BOX_COUNT; ++i) {
+        const auto a = bar.boxBounds((Box)i);
+        const auto b = bar.boxBounds((Box)(i + 1));
+        expect(!a.isEmpty() && bar.getLocalBounds().contains(a));
+        expect(!a.intersects(b));
+        if (i >= (int)Box::Mixer) {
+          expect(a.getRight() < b.getX());  // MIXER から右へ処理の順
+        }
+      }
+
+      sana_test::setParam(p, "L2_LAYER_ENABLE", 0.0f);
+      sana_test::setParam(p, "REVERB_MIX", 0.0f);
+      bar.refresh();
+      expect(!bar.status(Box::Layer2).active);
+      expectEquals(bar.status(Box::Layer2).summary, String("OFF"));
+      expect(!bar.status(Box::Reverb).active);
+      sana_test::setParam(p, "L2_LAYER_ENABLE", 1.0f);
+      sana_test::setParam(p, "REVERB_MIX", 40.0f);
+      bar.refresh();
+      expect(bar.status(Box::Layer2).active && bar.status(Box::Layer2).summary != "OFF");
+      expect(bar.status(Box::Reverb).active);
+      expect(bar.status(Box::Reverb).summary.contains("40"));
+      render(bar);
+
+      Box fired = Box::Count;
+      bar.onSelect = [&](Box box) { fired = box; };
+      bar.setSelected(Box::Echo);
+      expect(bar.selected() == Box::Echo && fired == Box::Count);  // setSelected は知らせない
+      const auto centre = bar.boxBounds(Box::Circuit).getCentre().toFloat();
+      bar.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), centre, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                               &bar, &bar, Time::getCurrentTime(), centre, Time::getCurrentTime(), 1, false));
+      expect(bar.selected() == Box::Circuit && fired == Box::Circuit);
     }
   }
 };

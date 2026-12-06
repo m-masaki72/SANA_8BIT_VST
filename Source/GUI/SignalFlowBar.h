@@ -1,0 +1,70 @@
+/*
+  ==============================================================================
+
+    SignalFlowBar.h
+    音の通り道の帯（docs/V3_GUI_REDESIGN_PLAN.md §3・§9 G1）。
+    L1・L2 → MIXER → CIRCUIT → CHORUS → ECHO → REVERB → OUT の箱を処理の順に並べ、
+    押した箱の画面を下に開く。箱には今の設定の一言を出し、効いていない箱は点線で薄く描く。
+
+  ==============================================================================
+*/
+
+#pragma once
+
+#include <JuceHeader.h>
+
+#include <array>
+#include <functional>
+
+class PluginProcessor;
+
+namespace sana_gui {
+
+// 通り道の箱。並びは処理の順
+enum class Box { Layer1, Layer2, Mixer, Circuit, Chorus, Echo, Reverb, Out, Count };
+constexpr int BOX_COUNT = (int)Box::Count;
+
+String boxTitle(Box box);
+
+// 箱に出す一言と、その箱が音に効いているか
+struct BoxStatus {
+  String summary;
+  bool active = true;
+
+  bool operator==(const BoxStatus& other) const { return summary == other.summary && active == other.active; }
+  bool operator!=(const BoxStatus& other) const { return !(*this == other); }
+};
+
+BoxStatus boxStatus(PluginProcessor& p, Box box);
+
+class SignalFlowBar : public Component, private Timer {
+ public:
+  explicit SignalFlowBar(PluginProcessor& p);
+
+  Box selected() const { return _selected; }
+  // 選んだ箱を変える。onSelect は呼ばない（呼ぶのは箱を押したときだけ）
+  void setSelected(Box box);
+  std::function<void(Box)> onSelect;
+
+  Rectangle<int> boxBounds(Box box) const { return _bounds[(size_t)box]; }
+  const BoxStatus& status(Box box) const { return _status[(size_t)box]; }
+  // パラメータとパッチを読み直す（定期的に呼ばれる。テストからも呼ぶ）
+  void refresh();
+
+  void paint(Graphics& g) override;
+  void resized() override;
+  void mouseDown(const MouseEvent& e) override;
+  void visibilityChanged() override;
+
+ private:
+  void timerCallback() override { refresh(); }
+
+  PluginProcessor& _processor;
+  Box _selected = Box::Layer1;
+  std::array<Rectangle<int>, BOX_COUNT> _bounds;
+  std::array<BoxStatus, BOX_COUNT> _status;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SignalFlowBar)
+};
+
+}  // namespace sana_gui

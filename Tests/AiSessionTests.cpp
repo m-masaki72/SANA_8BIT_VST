@@ -275,8 +275,8 @@ class AiSessionTests : public UnitTest {
       TempFile temp;
       PluginProcessor p;
       EditorGUI editor(p, temp.file);
-      for (auto page : {EditorGUI::Page::Oscillator, EditorGUI::Page::Effects, EditorGUI::Page::Layer}) {
-        editor.showPage(page);
+      for (int box = 0; box < sana_gui::BOX_COUNT; ++box) {
+        editor.showBox((sana_gui::Box)box);
         StringArray problems;
         std::function<void(Component&, const String&)> check = [&](Component& parent, const String& path) {
           for (auto* child : parent.getChildren()) {

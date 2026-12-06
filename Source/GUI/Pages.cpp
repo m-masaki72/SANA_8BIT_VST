@@ -6,7 +6,6 @@ namespace sana_gui {
 
 namespace {
 constexpr int PANEL_MARGIN = 3;
-constexpr int LAYER_BAR_HEIGHT = 28;
 constexpr int PALETTE_WIDTH = 132;
 constexpr int PALETTE_LABEL_WIDTH = 20;
 constexpr int PALETTE_ROW_HEIGHT = 24;
@@ -78,12 +77,6 @@ void PaletteSelector::resized() {
 //==============================================================================
 OscillatorPage::OscillatorPage(PluginProcessor& p) : _patch(p.getPatch()), _tree(p.getPatch().tree()) {
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
-    auto& button = _layerButtons[(size_t)layer];
-    button.setButtonText("L" + String(layer + 1));
-    button.setClickingTogglesState(false);
-    button.onClick = [this, layer] { showLayer(layer); };
-    addAndMakeVisible(button);
-
     auto& params = *p.layerParameters()[(size_t)layer];
     _knobs[(size_t)layer] = std::make_unique<ParameterListPanel>(
         "OSC L" + String(layer + 1),
@@ -127,7 +120,6 @@ OscillatorPage::~OscillatorPage() {
 void OscillatorPage::showLayer(int layer) {
   _layer = jlimit(0, Patch::LAYER_COUNT - 1, layer);
   for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
-    _layerButtons[(size_t)i].setToggleState(i == _layer, dontSendNotification);
     _knobs[(size_t)i]->setVisible(i == _layer);
     _vibrato[(size_t)i]->setVisible(i == _layer);
   }
@@ -143,13 +135,6 @@ void OscillatorPage::refreshFromPatch() {
 
 void OscillatorPage::resized() {
   auto area = getLocalBounds();
-  {
-    auto bar = area.removeFromTop(LAYER_BAR_HEIGHT).reduced(PANEL_MARGIN, 2);
-    for (auto& button : _layerButtons) {
-      button.setBounds(bar.removeFromLeft(48));
-      bar.removeFromLeft(4);
-    }
-  }
   {
     auto right = area.removeFromRight(KNOBS_WIDTH);
     const auto knobsHeight = (int)((float)right.getHeight() * 0.6f);
@@ -169,78 +154,84 @@ void OscillatorPage::resized() {
   _palette.setBounds(paletteArea.reduced(PANEL_MARGIN, 0));
 }
 
-//==============================================================================
-EffectsPage::EffectsPage(PluginProcessor& p)
-    : _circuit("CIRCUIT", {{p.circuitParameters.Model, "Model", ""},
-                           {p.circuitParameters.LowCut, "LowCut", "Hz"},
-                           {p.circuitParameters.HiCut, "HiCut", "Hz"},
-                           {p.circuitParameters.Drive, "Drive", "%"},
-                           {p.circuitParameters.Bits, "Bits", "bit"},
-                           {p.circuitParameters.Rate, "Rate", "Hz"},
-                           {p.circuitParameters.Mix, "Mix", "%"}}),
-      _chorus("CHORUS",
-              {{p.chorusParameters.Rate, "Rate", "Hz"},
-               {p.chorusParameters.Depth, "Depth", "%"},
-               {p.chorusParameters.Detune, "Detune", "ct"},
-               {p.chorusParameters.Width, "Width", "%"},
-               {p.chorusParameters.Mix, "Mix", "%"}},
-              7),
-      _echo(&p.midiEchoParameters),
-      _reverb("REVERB",
-              {{p.reverbParameters.Size, "Size", "%"},
-               {p.reverbParameters.Damping, "Damping", "%"},
-               {p.reverbParameters.Mix, "Mix", "%"}},
-              7),
-      _filter(&p.filterParameters) {
-  for (auto* c : std::initializer_list<Component*>{&_circuit, &_chorus, &_echo, &_reverb, &_filter}) {
-    addAndMakeVisible(c);
-  }
-}
-
-void EffectsPage::resized() {
-  auto area = getLocalBounds();
-  Component* const columns[] = {&_circuit, &_chorus, &_echo, &_reverb, &_filter};
-  const auto width = (float)area.getWidth() / (float)std::size(columns);
-  for (auto* c : columns) {
-    c->setBounds(area.removeFromLeft((int)width).reduced(PANEL_MARGIN));
-  }
-}
 
 //==============================================================================
-LayerPage::LayerPage(PluginProcessor& p)
-    : _voicing("VOICING",
-               {{p.voicingParameters.VoicingSwitch, "Type", ""},
-                {p.voicingParameters.StepTime, "Porta", "sec"},
-                {p.voicingParameters.StepSpeed, "Speed", "%"}},
-               5),
-      _master("MASTER",
-              {{p.chipOscParameters.VolumeLevel, "Volume", "dB"},
-               {p.optionsParameters.PitchStandard, "Tunes", "Hz"},
-               {p.optionsParameters.PitchBendRange, "PB Range", ""}},
-              5) {
-  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
-    auto& params = *p.layerParameters()[(size_t)layer];
-    _mixers[(size_t)layer] =
-        std::make_unique<ParameterListPanel>("LAYER " + String(layer + 1),
-                                             std::vector<ParameterListPanel::Item>{{params.Enable, "On", ""},
-                                                                                   {params.Level, "Level", "%"},
-                                                                                   {params.DetuneSemi, "Semi", ""},
-                                                                                   {params.DetuneCent, "Cent", "ct"},
-                                                                                   {params.Pan, "Pan", ""}});
-    addAndMakeVisible(*_mixers[(size_t)layer]);
+PanelPage::PanelPage(std::vector<std::unique_ptr<Component>> panels) : _panels(std::move(panels)) {
+  for (auto& panel : _panels) {
+    addAndMakeVisible(*panel);
   }
-  addAndMakeVisible(_voicing);
-  addAndMakeVisible(_master);
 }
 
-void LayerPage::resized() {
+void PanelPage::resized() {
   auto area = getLocalBounds();
-  const auto width = (float)area.getWidth() / 4.0f;
-  for (auto& mixer : _mixers) {
-    mixer->setBounds(area.removeFromLeft((int)width).reduced(PANEL_MARGIN));
+  if (_panels.empty()) {
+    return;
   }
-  _voicing.setBounds(area.removeFromLeft((int)width).reduced(PANEL_MARGIN));
-  _master.setBounds(area.reduced(PANEL_MARGIN));
+  const int width = std::min(COLUMN_MAX, area.getWidth() / (int)_panels.size());
+  for (auto& panel : _panels) {
+    panel->setBounds(area.removeFromLeft(width).reduced(PANEL_MARGIN));
+  }
+}
+
+std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box) {
+  using Items = std::vector<ParameterListPanel::Item>;
+  std::vector<std::unique_ptr<Component>> panels;
+  switch (box) {
+    case Box::Layer1:
+    case Box::Layer2:
+    case Box::Count: return nullptr;
+    case Box::Mixer:
+      for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+        auto& params = *p.layerParameters()[(size_t)layer];
+        panels.push_back(std::make_unique<ParameterListPanel>(
+            "LAYER " + String(layer + 1), Items{{params.Enable, "On", ""},
+                                                {params.Level, "Level", "%"},
+                                                {params.DetuneSemi, "Semi", ""},
+                                                {params.DetuneCent, "Cent", "ct"},
+                                                {params.Pan, "Pan", ""}},
+            KNOB_ROWS));
+      }
+      panels.push_back(std::make_unique<ParameterListPanel>("VOICING",
+                                                            Items{{p.voicingParameters.VoicingSwitch, "Type", ""},
+                                                                  {p.voicingParameters.StepTime, "Porta", "sec"},
+                                                                  {p.voicingParameters.StepSpeed, "Speed", "%"}},
+                                                            KNOB_ROWS));
+      break;
+    case Box::Circuit:
+      panels.push_back(std::make_unique<ParameterListPanel>("CIRCUIT", Items{{p.circuitParameters.Model, "Model", ""},
+                                                                             {p.circuitParameters.LowCut, "LowCut", "Hz"},
+                                                                             {p.circuitParameters.HiCut, "HiCut", "Hz"},
+                                                                             {p.circuitParameters.Drive, "Drive", "%"},
+                                                                             {p.circuitParameters.Bits, "Bits", "bit"},
+                                                                             {p.circuitParameters.Rate, "Rate", "Hz"},
+                                                                             {p.circuitParameters.Mix, "Mix", "%"}},
+                                                            KNOB_ROWS));
+      break;
+    case Box::Chorus:
+      panels.push_back(std::make_unique<ParameterListPanel>("CHORUS", Items{{p.chorusParameters.Rate, "Rate", "Hz"},
+                                                                            {p.chorusParameters.Depth, "Depth", "%"},
+                                                                            {p.chorusParameters.Detune, "Detune", "ct"},
+                                                                            {p.chorusParameters.Width, "Width", "%"},
+                                                                            {p.chorusParameters.Mix, "Mix", "%"}},
+                                                            KNOB_ROWS));
+      break;
+    case Box::Echo: panels.push_back(std::make_unique<MidiEchoParametersComponent>(&p.midiEchoParameters)); break;
+    case Box::Reverb:
+      panels.push_back(std::make_unique<ParameterListPanel>("REVERB", Items{{p.reverbParameters.Size, "Size", "%"},
+                                                                            {p.reverbParameters.Damping, "Damping", "%"},
+                                                                            {p.reverbParameters.Mix, "Mix", "%"}},
+                                                            KNOB_ROWS));
+      break;
+    case Box::Out:
+      panels.push_back(std::make_unique<ParameterListPanel>("MASTER",
+                                                            Items{{p.chipOscParameters.VolumeLevel, "Volume", "dB"},
+                                                                  {p.optionsParameters.PitchStandard, "Tunes", "Hz"},
+                                                                  {p.optionsParameters.PitchBendRange, "PB Range", ""}},
+                                                            KNOB_ROWS));
+      panels.push_back(std::make_unique<FilterParametersComponent>(&p.filterParameters));
+      break;
+  }
+  return std::make_unique<PanelPage>(std::move(panels));
 }
 
 }  // namespace sana_gui

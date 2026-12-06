@@ -145,24 +145,49 @@ class EditorSettingsTests : public UnitTest {
       expectEquals(reopened.getWidth(), EditorGUI::BASE_WIDTH * 2);
     }
 
-    beginTest("Pages switch and every theme renders");
+    beginTest("Flow bar boxes switch the screen and every theme renders");
     {
       TempSettingsFile tmp;
       PluginProcessor p;
       EditorGUI editor(p, tmp.file());
-      expect(editor.currentPage() == EditorGUI::Page::Oscillator);
-      for (auto page : {EditorGUI::Page::Effects, EditorGUI::Page::Layer}) {
-        editor.showPage(page);
-        expect(editor.currentPage() == page);
+      using sana_gui::Box;
+      expect(editor.currentBox() == Box::Layer1);
+      expect(editor.oscillatorPage().isVisible() && editor.oscillatorPage().currentLayer() == 0);
+      for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {
+        const auto box = (Box)i;
+        editor.showBox(box);
+        expect(editor.currentBox() == box);
+        expect(editor.flowBar().selected() == box);
+        const bool layer = box == Box::Layer1 || box == Box::Layer2;
+        expect(editor.oscillatorPage().isVisible() == layer);
+        if (layer) {
+          expectEquals(editor.oscillatorPage().currentLayer(), box == Box::Layer1 ? 0 : 1);
+          expect(editor.boxPage(box) == nullptr);
+        } else {
+          expect(editor.boxPage(box) != nullptr && editor.boxPage(box)->isVisible());
+        }
+        for (int j = 0; j < sana_gui::BOX_COUNT; ++j) {
+          if (j != i && editor.boxPage((Box)j) != nullptr) {
+            expect(!editor.boxPage((Box)j)->isVisible());
+          }
+        }
         render(editor);
       }
+
+      // 帯の箱を押すと画面が替わる
+      auto& bar = editor.flowBar();
+      const auto centre = bar.boxBounds(Box::Reverb).getCentre();
+      bar.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), centre.toFloat(), {}, 0.0f, 0.0f, 0.0f,
+                               0.0f, 0.0f, &bar, &bar, Time::getCurrentTime(), centre.toFloat(), Time::getCurrentTime(),
+                               1, false));
+      expect(editor.currentBox() == Box::Reverb);
       for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
         auto s = editor.settings();
         s.theme = (ThemeId)i;
         editor.applySettings(s);
         render(editor);
       }
-      editor.showPage(EditorGUI::Page::Oscillator);
+      editor.showBox(sana_gui::Box::Layer1);
       render(editor);
     }
   }

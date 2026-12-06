@@ -2,9 +2,8 @@
   ==============================================================================
 
     Pages.h
-    エディタのページ。音色の 3 段（docs/V3_AI_PRESET_PLAN.md §2.3・§3）にそろえ、
-    オシレーター / エフェクト / レイヤーの 3 ページにする。ページごとに 1 つの Component にまとめ、
-    表示の切り替えはページ単位で行う。
+    通り道の帯（SignalFlowBar）の箱ごとの画面。L1・L2 はオシレーター画面（表示するレイヤーを替える）、
+    ほかの箱はパラメータのパネルを横に並べた PanelPage（makeBoxPage で作る）。
 
   ==============================================================================
 */
@@ -19,6 +18,7 @@
 
 #include "../DSP/PatchState.h"
 #include "ParametersComponent.h"
+#include "SignalFlowBar.h"
 #include "StepTableEditor.h"
 
 class PluginProcessor;
@@ -49,7 +49,7 @@ class PaletteSelector : public Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PaletteSelector)
 };
 
-// オシレーター: レイヤーの切り替え、ステップ表 5 行、波形パレット、音源のつまみ（フィルタ・深さ・ビブラート）
+// オシレーター（箱 L1・L2）: ステップ表 5 行、波形パレット、音源のつまみ（フィルタ・深さ・ビブラート）
 class OscillatorPage : public Component, private ValueTree::Listener, private AsyncUpdater {
  public:
   explicit OscillatorPage(PluginProcessor& p);
@@ -76,7 +76,6 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   ValueTree _tree;
   int _layer = 0;
 
-  std::array<TextButton, Patch::LAYER_COUNT> _layerButtons;
   StepTablePanel _table;
   PaletteSelector _palette;
   std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _knobs;
@@ -85,34 +84,25 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OscillatorPage)
 };
 
-// エフェクト: 処理の順（回路 → コーラス → エコー → リバーブ）に左から並べ、最後に v2 のカットフィルタ
-class EffectsPage : public Component {
+// パネルを左から同じ幅で並べる画面（幅は COLUMN_MAX まで。余りは右に空ける）
+class PanelPage : public Component {
  public:
-  explicit EffectsPage(PluginProcessor& p);
+  static constexpr int COLUMN_MAX = 300;
+
+  explicit PanelPage(std::vector<std::unique_ptr<Component>> panels);
   void resized() override;
 
- private:
-  ParameterListPanel _circuit;
-  ParameterListPanel _chorus;
-  MidiEchoParametersComponent _echo;
-  ParameterListPanel _reverb;
-  FilterParametersComponent _filter;
-
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsPage)
-};
-
-// レイヤー: 2 枚を左右に並べたミキサーと、両レイヤー共通の演奏設定・マスター
-class LayerPage : public Component {
- public:
-  explicit LayerPage(PluginProcessor& p);
-  void resized() override;
+  int panelCount() const { return (int)_panels.size(); }
+  Component& panel(int index) { return *_panels[(size_t)index]; }
 
  private:
-  std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _mixers;
-  ParameterListPanel _voicing;
-  ParameterListPanel _master;
+  std::vector<std::unique_ptr<Component>> _panels;
 
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LayerPage)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PanelPage)
 };
+
+// L1・L2 以外の箱の画面を作る（L1・L2 は nullptr。OscillatorPage を使う）
+//   MIXER: 2 層のミキサーと Voicing、CIRCUIT / CHORUS / ECHO / REVERB: それぞれのパネル、OUT: Master と Hi/Low Cut
+std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box);
 
 }  // namespace sana_gui

@@ -21,6 +21,10 @@
               file="Source/GUI/Pages.cpp"/>
         <FILE id="PAGESH" name="Pages.h" compile="0" resource="0"
               file="Source/GUI/Pages.h"/>
+        <FILE id="SFLOWC" name="SignalFlowBar.cpp" compile="1" resource="0"
+              file="Source/GUI/SignalFlowBar.cpp"/>
+        <FILE id="SFLOWH" name="SignalFlowBar.h" compile="0" resource="0"
+              file="Source/GUI/SignalFlowBar.h"/>
         <FILE id="PRBR01" name="PresetBar.cpp" compile="1" resource="0" file="Source/GUI/PresetBar.cpp"/>
         <FILE id="PRBR02" name="PresetBar.h" compile="0" resource="0" file="Source/GUI/PresetBar.h"/>
         <FILE id="AIBR01" name="AiBar.cpp" compile="1" resource="0" file="Source/GUI/AiBar.cpp"/>

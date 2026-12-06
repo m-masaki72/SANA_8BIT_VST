@@ -6,10 +6,10 @@ namespace {
 const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
 const std::int32_t PANEL_MARGIN = 3;
-const std::int32_t PAGE_BUTTON_HEIGHT = 40;
-const std::int32_t PAGE_BUTTON_WIDTH = 100;
+const std::int32_t TOP_BAR_HEIGHT = 40;
+const std::int32_t FLOW_BAR_HEIGHT = 64;
 const std::int32_t TOOL_BUTTON_WIDTH = 64;
-const std::int32_t SCOPE_HEIGHT = 110;
+const std::int32_t SCOPE_HEIGHT = 80;
 const std::int32_t AI_BAR_HEIGHT = 60;
 const std::int32_t CHARACTER_WIDTH = 300;
 
@@ -28,16 +28,12 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
       _settingsFile(std::move(settingsFile)),
       _settings(sana_gui::EditorSettings::load(_settingsFile)),
       _keyboard(p.getKeyboardState(), MidiKeyboardComponent::Orientation::horizontalKeyboard),
-      _oscillatorButton("Oscillator", this),
-      _effectsButton("Effects", this),
-      _layerButton("Layer", this),
       _presetBar(p),
       _aiBar(p),
+      _flowBar(p),
       _scope(p.getAudioBufferQueue()),
       _character(p.getPlayMonitor(), sana_gui::CharacterLines::builtIn()),
-      _oscillatorPage(p),
-      _effectsPage(p),
-      _layerPage(p) {
+      _oscillatorPage(p) {
   addAndMakeVisible(_content);
 
   _keyboard.setKeyWidth(KEY_WIDTH);
@@ -79,16 +75,23 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     applySettings(settings);
   };
 
-  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_oscillatorButton, &_effectsButton, &_layerButton,
-                                                   &_viewButton, &_undoButton, &_redoButton, &_presetBar, &_aiBar, &_scope, &_character,
-                                                   &_oscillatorPage, &_effectsPage, &_layerPage}) {
+  _flowBar.onSelect = [this](Box box) { showBox(box); };
+
+  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_viewButton, &_undoButton, &_redoButton, &_presetBar,
+                                                   &_flowBar, &_aiBar, &_scope, &_character, &_oscillatorPage}) {
     _content.addAndMakeVisible(c);
+  }
+  for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {
+    _boxPages[(size_t)i] = sana_gui::makeBoxPage(p, (Box)i);
+    if (_boxPages[(size_t)i] != nullptr) {
+      _content.addChildComponent(*_boxPages[(size_t)i]);
+    }
   }
 
   _lookAndFeel.applyTheme(_settings.theme);
   setLookAndFeel(&_lookAndFeel);
 
-  showPage(Page::Oscillator);
+  showBox(Box::Layer1);
   applySettings(_settings);
 }
 
@@ -123,14 +126,22 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
   }
 }
 
-void EditorGUI::showPage(Page page) {
-  _page = page;
-  _oscillatorButton.setToggleState(page == Page::Oscillator);
-  _effectsButton.setToggleState(page == Page::Effects);
-  _layerButton.setToggleState(page == Page::Layer);
-  _oscillatorPage.setVisible(page == Page::Oscillator);
-  _effectsPage.setVisible(page == Page::Effects);
-  _layerPage.setVisible(page == Page::Layer);
+void EditorGUI::showBox(Box box) {
+  if (box == Box::Count) {
+    return;
+  }
+  _box = box;
+  _flowBar.setSelected(box);
+  const bool layer = box == Box::Layer1 || box == Box::Layer2;
+  if (layer) {
+    _oscillatorPage.showLayer(box == Box::Layer1 ? 0 : 1);
+  }
+  _oscillatorPage.setVisible(layer);
+  for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {
+    if (auto* page = _boxPages[(size_t)i].get()) {
+      page->setVisible(i == (int)box);
+    }
+  }
 }
 
 void EditorGUI::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
@@ -154,15 +165,13 @@ void EditorGUI::layoutContent() {
     _keyboard.setBounds(bounds.removeFromBottom(KEY_HEIGHT));
   }
   {
-    auto area = bounds.removeFromTop(PAGE_BUTTON_HEIGHT);
-    _oscillatorButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
-    _effectsButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
-    _layerButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
+    auto area = bounds.removeFromTop(TOP_BAR_HEIGHT);
     _viewButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _presetBar.setBounds(area.reduced(4, 4));
   }
+  _flowBar.setBounds(bounds.removeFromTop(FLOW_BAR_HEIGHT));
   _aiBar.setBounds(bounds.removeFromTop(AI_BAR_HEIGHT).reduced(PANEL_MARGIN, 0));
   // 下の帯: スコープと、その右にキャラクター（どちらかがあれば帯を取る）
   if (_settings.showScope || _settings.showCharacter) {
@@ -175,18 +184,11 @@ void EditorGUI::layoutContent() {
       _scope.setBounds(strip.reduced(PANEL_MARGIN));
     }
   }
-  for (auto* page : std::initializer_list<Component*>{&_oscillatorPage, &_effectsPage, &_layerPage}) {
-    page->setBounds(bounds);
-  }
-}
-
-void EditorGUI::buttonClicked(Button* button) {
-  if (button == &_oscillatorButton.button) {
-    showPage(Page::Oscillator);
-  } else if (button == &_effectsButton.button) {
-    showPage(Page::Effects);
-  } else if (button == &_layerButton.button) {
-    showPage(Page::Layer);
+  _oscillatorPage.setBounds(bounds);
+  for (auto& page : _boxPages) {
+    if (page != nullptr) {
+      page->setBounds(bounds);
+    }
   }
 }
 
