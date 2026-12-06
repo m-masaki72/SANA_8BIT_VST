@@ -40,8 +40,9 @@ class ParameterStateTests : public UnitTest {
       const int count = ids.size();
       ids.removeDuplicates(false);
       expectEquals(ids.size(), count);
-      // 8 + 2 + 5 + 2 + 2 + 4 + 32 + 4 + 1 + (16 + 4 + 3) + レイヤー 12 × 2 + ステップ速度 1 + レイヤー 2 のビブラート 5 + 回路 7 + コーラス 5 + エコーのピンポン 1 + リバーブ 3
-      expectEquals(count, 129);
+      // 全 129 個から、ホストに出さない v2 のつまみ 64 個（オシレーター 7・Sweep 2・波形メモリ 32・
+      // Wave Pattern 16 + 4 + 3）を引いた数
+      expectEquals(count, 65);
     }
 
     beginTest("Parameter IDs used by saved projects still exist");
@@ -102,6 +103,30 @@ class ParameterStateTests : public UnitTest {
         automatable += param->isAutomatable() ? 1 : 0;
       }
       expectEquals(automatable, p.getParameters().size() - 1);
+    }
+
+    beginTest("Retired v2 knobs are hidden from the host but still saved and loaded");
+    {
+      PluginProcessor p;
+      StringArray hostIds;
+      for (auto* param : p.getParameters()) {
+        hostIds.add(dynamic_cast<RangedAudioParameter*>(param)->paramID);
+      }
+      for (auto* id : {"OSC_WAVE_TYPE", "AMPENV_ATTACK", "AMPENV_SUSTAIN", "SWEEP_SWITCH", "OSC_COLOR_TYPE",
+                       "w0", "WavePatternType0", "PATTERN_ENABLE"}) {
+        expect(!hostIds.contains(id), id);
+        expect(p.findParameter(id) != nullptr, id);
+      }
+      for (auto* id : {"VOLUME", "PROGRAM_INDEX", "VIBRATO_ENABLE", "LAYER_LEVEL", "L2_LAYER_LEVEL"}) {
+        expect(hostIds.contains(id), id);
+      }
+
+      // 隠したつまみも状態に入り、読み込める（古い状態の変換に使う）
+      setParam(p, "AMPENV_SUSTAIN", 0.25f);
+      auto xml = stateXml(p);
+      PluginProcessor q;
+      loadXml(q, *xml);
+      expectWithinAbsoluteError(getParam(q, "AMPENV_SUSTAIN"), 0.25f, 1e-4f);
     }
 
     beginTest("State XML carries the version attribute");
