@@ -184,7 +184,7 @@ void AiSession::restoreOriginal() {
   _processor.getPatch().preview(_originalPatch);
   for (const auto& [param, value] : _originalParams) {
     if (!juce::exactlyEqual(param->getValue(), value)) {
-      param->setValueNotifyingHost(value);
+      param->setValue(value);  // 試聴はホストに知らせない（自動化に記録させない）。画面は定期的に読み直す
     }
   }
 }
@@ -202,7 +202,7 @@ void AiSession::audition(int index) {
   _processor.getPatch().preview(result.patch);
   for (const auto& [param, value] : result.params) {
     if (!juce::exactlyEqual(param->getValue(), value)) {
-      param->setValueNotifyingHost(value);
+      param->setValue(value);  // 試聴はホストに知らせない（自動化に記録させない）。画面は定期的に読み直す
     }
   }
 }

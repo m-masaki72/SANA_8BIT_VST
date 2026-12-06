@@ -68,6 +68,27 @@ class AiSessionTests : public UnitTest {
       expect(!p.getPatch().undoManager().canUndo());
     }
 
+    beginTest("Only Apply tells the host (auditioning is never recorded as automation)");
+    {
+      struct HostSpy : AudioProcessorListener {
+        int changes = 0;
+        void audioProcessorParameterChanged(AudioProcessor*, int, float) override { ++changes; }
+        void audioProcessorChanged(AudioProcessor*, const ChangeDetails&) override {}
+      } host;
+      PluginProcessor p;
+      p.addListener(&host);
+      AiSession session(p);
+      session.load(JSON::parse(ANSWER), PresetFormat::SCOPE_ALL);
+      session.audition(1);
+      session.audition(2);
+      session.audition(AiSession::ORIGINAL);
+      session.audition(1);
+      expectEquals(host.changes, 0);
+      session.apply(1);
+      expectEquals(host.changes, 2);  // chorus と reverb の量
+      p.removeListener(&host);
+    }
+
     beginTest("Apply is one undo step that goes back to the sound before the proposals");
     {
       PluginProcessor p;
