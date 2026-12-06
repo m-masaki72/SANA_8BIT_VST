@@ -180,7 +180,8 @@ class StepCurveTests : public UnitTest {
       // 帯: ループとリリース
       line.setLoop(4, 7);
       line.setRelease(6);
-      const auto& row = patch.snapshot().layers[0].table.rows[0];
+      const auto snapshot = patch.snapshot();
+      const auto& row = snapshot.layers[0].table.rows[0];
       expect(row.loopStart == 4 && row.loopEnd == 7 && row.releasePoint == 6);
       expect(line.summary().contains("Attack") && line.summary().contains("Release"), line.summary());
 

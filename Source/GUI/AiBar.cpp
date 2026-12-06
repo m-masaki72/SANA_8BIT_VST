@@ -390,7 +390,6 @@ void ProposalLines::paint(Graphics& g) {
     return;
   }
   const auto text = findColour(Label::textColourId);
-  const auto accent = colourOf(*this, accentColourId);
   const auto ai = colourOf(*this, aiAccentColourId);
   const auto outline = colourOf(*this, panelOutlineColourId);
   const auto& original = _session.original();
