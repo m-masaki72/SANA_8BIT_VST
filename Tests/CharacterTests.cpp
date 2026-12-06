@@ -363,7 +363,7 @@ class CharacterTests : public UnitTest {
       events.clear();
       AiClient::Response response{429, R"({"error": {"code": "limit_install", "message": "x"}})"};
       bar.setClient(std::make_unique<AiClient>("https://example.invalid/v1/generate",
-                                               [&response](const String&, const String&) { return response; }));
+                                               [&response](const String&, const String&, const String&) { return response; }));
       expect(bar.generate("bass"));
       expect(bar.client().waitForResult(5000));
       bar.pollClient();

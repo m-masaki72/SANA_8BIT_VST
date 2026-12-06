@@ -7,6 +7,7 @@ import { DailyLimits, type LimitVerdict } from "./limits";
 
 export interface Env {
   ANTHROPIC_API_KEY: string; // `wrangler secret put ANTHROPIC_API_KEY` だけに置く
+  SANA_APP_SECRET?: string; // 署名の合言葉（`wrangler secret put SANA_APP_SECRET`。プラグインのビルドと同じ値）
   LIMITS: DurableObjectNamespace<Limits>;
 }
 
@@ -40,6 +41,7 @@ export default {
     return handleGenerate(request, {
       createMessage: streamWith(client),
       limiter: { consume: (id, day) => limits.consume(id, day), refund: (id, day) => limits.refund(id, day) },
+      appSecret: env.SANA_APP_SECRET,
     });
   },
 } satisfies ExportedHandler<Env>;

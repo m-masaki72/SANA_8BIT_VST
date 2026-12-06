@@ -40,6 +40,8 @@ set(PLUGIN_SOURCES
     Source/PresetLibrary.h
     Source/AiClient.cpp
     Source/AiClient.h
+    Source/AiSignature.cpp
+    Source/AiSignature.h
     Source/AiPrompt.cpp
     Source/AiPrompt.h
     Source/AiSession.cpp
@@ -171,6 +173,20 @@ target_compile_definitions(SANA_8bit_VST PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
 )
+
+# AI サーバーへの署名の合言葉（Source/AiSignature.h、docs/RELEASE_V3.md）。
+# 公開リポジトリなのでソースには書かず、configure のときに環境変数 SANA_APP_SECRET から入れる（キャッシュには残さない）。
+# テストのターゲットには入れない（テストは決まった合言葉で確かめる）
+set(SANA_APP_SECRET "$ENV{SANA_APP_SECRET}")
+if(SANA_APP_SECRET)
+    if(NOT SANA_APP_SECRET MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "SANA_APP_SECRET must be lowercase hex")
+    endif()
+    target_compile_definitions(SANA_8bit_VST PRIVATE SANA_APP_SECRET="${SANA_APP_SECRET}")
+    message(STATUS "AI request signing: on")
+else()
+    message(STATUS "AI request signing: off (SANA_APP_SECRET is not set)")
+endif()
 
 sana_target_warnings(SANA_8bit_VST)
 

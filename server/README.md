@@ -7,6 +7,10 @@ SANA 8bit VST の AI バー（[Generate]）から指示文を受け取り、音�
 
 `POST /v1/generate`（JSON、64 KiB まで）。次の 4 項目だけで、ほかの項目があれば 400。
 
+`SANA_APP_SECRET` が設定されていれば、ヘッダー `X-Sana-Time`（UNIX 秒）と `X-Sana-Signature`（`時刻.本文` の HMAC-SHA256、小文字 16 進）が必要。
+合言葉はプラグインのビルドに埋め込む（`Source/AiSignature.h`）。SANA 以外から使いにくくするだけで、解析されたら防げない（本当の守りは回数と支出の上限）。
+時刻は ±10 分まで。設定がなければ（開発・評価）署名は見ない。
+
 | 項目 | 中身 |
 |---|---|
 | `installId` | プラグインが初回に作る匿名の ID（小文字の UUID） |
@@ -22,6 +26,8 @@ SANA 8bit VST の AI バー（[Generate]）から指示文を受け取り、音�
 |---|---|
 | 200 `{"proposals": [...]}` | 最大 3 案（名前 24 字・説明 80 字に切る） |
 | 400 / 413 `bad_request` | 入力が不正・大きすぎる（数えない） |
+| 401 `unauthorized` | 署名がない・合わない（数えない） |
+| 401 `clock`（`time` = サーバーの時刻） | 署名は正しいが時計がずれている。プラグインはこの時刻で 1 回だけ送り直す |
 | 429 `limit_install` / `limit_global` | 1 日の上限（ID ごと 30 回・全体 300 回、UTC で日替わり） |
 | 422 `refused` | AI が断った |
 | 502 `upstream` / `incomplete` / `bad_output`、503 `busy` | AI 側の失敗（`upstream` / `busy` は数えない） |
@@ -60,7 +66,8 @@ EVAL_MODEL=claude-opus-5-5 EVAL_EFFORT=medium npm run eval  # モデル・effort
 
 1. `npx wrangler login`
 2. `npx wrangler secret put ANTHROPIC_API_KEY`（キーはここだけに置く）
-3. `npm run deploy`
-4. 出た URL（`https://sana-8bit-ai.<サブドメイン>.workers.dev/v1/generate`）を `Source/AiClient.cpp` の `AiClient::ENDPOINT` に書く
-5. Anthropic Console でワークスペースの支出上限（$100/月）を設定する
-6. `usage` の `cache_read_input_tokens` がログに出ているか（キャッシュが効いているか）を確かめる
+3. `npx wrangler secret put SANA_APP_SECRET`（署名の合言葉。同じ値を GitHub の secret にも。作り方は `docs/RELEASE_V3.md`）
+4. `npm run deploy`
+5. 出た URL（`https://sana-8bit-ai.<サブドメイン>.workers.dev/v1/generate`）を `Source/AiClient.cpp` の `AiClient::ENDPOINT` に書く
+6. Anthropic Console でワークスペースの支出上限（$100/月）を設定する
+7. `usage` の `cache_read_input_tokens` がログに出ているか（キャッシュが効いているか）を確かめる

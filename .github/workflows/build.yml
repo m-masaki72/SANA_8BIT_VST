@@ -73,6 +73,8 @@ jobs:
       run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
 
     - name: Configure CMake
+      env:
+        SANA_APP_SECRET: ${{ secrets.SANA_APP_SECRET }}   # AI サーバーへの署名の合言葉（未設定なら署名なしのビルド）
       run: cmake -B build -A x64 -DSANA_WARNINGS_AS_ERRORS=ON   # ランナーにある最新の Visual Studio を自動選択
 
     - name: Build
@@ -151,6 +153,8 @@ jobs:
       run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
 
     - name: Configure CMake (Universal Binary)
+      env:
+        SANA_APP_SECRET: ${{ secrets.SANA_APP_SECRET }}
       run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DSANA_WARNINGS_AS_ERRORS=ON
 
     - name: Build

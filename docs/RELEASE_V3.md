@@ -16,11 +16,14 @@
    - 評価に使った仮の鍵は使わない（無効にして、`server/.dev.vars` も消す）。
    - ワークスペースの支出上限を $100/月にしておく（最後の砦）。
 4. キーをサーバーに登録する（貼り付けを求められる。画面には出ない）: `npx wrangler secret put ANTHROPIC_API_KEY`
-5. 公開する: `npm run deploy`
+5. 署名の合言葉を作って、サーバーと GitHub の両方に登録する（SANA 以外からの要求を断るため。値は画面に出ない）:
+   `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $s = -join ($b | % { $_.ToString('x2') }); $s | npx wrangler secret put SANA_APP_SECRET; gh secret set SANA_APP_SECRET --body $s; Remove-Variable s, b`
+   - CI はこの GitHub の secret を使ってビルドに埋め込む。手元でビルドするときは環境変数 `SANA_APP_SECRET` に同じ値を入れてから `cmake -B build`。
+6. 公開する: `npm run deploy`
    - 最後に `https://sana-8bit-ai.<サブドメイン>.workers.dev` の形の URL が出る。
-6. 動いているか確かめる（数えられず、料金もかからない。`bad_request` が返れば正常）:
+7. 動いているか確かめる（数えられず、料金もかからない。署名がないので `unauthorized` が返れば正常）:
    `try { Invoke-RestMethod -Method Post -Uri "https://sana-8bit-ai.<サブドメイン>.workers.dev/v1/generate" -ContentType "application/json" -Body "{}" } catch { $_.ErrorDetails.Message }`
-7. `cd ..` でリポジトリに戻る。
+8. `cd ..` でリポジトリに戻る。
 
 ## 3. プラグインにサーバーの URL を書く
 
@@ -53,5 +56,7 @@
 |---|---|
 | [Generate] が「本日の上限」と言う | UTC の 0 時（日本時間 9 時）に戻る。上限は `server/src/limits.ts` の 2 行 |
 | [Generate] が失敗する | `npx wrangler tail` でログを見る。`upstream` ならキーか Anthropic 側、`bad_output` が続くならわたくしに |
+| 「This build of SANA can't use the AI server」と出る | ログが `unsigned_missing` なら合言葉なしのビルド（GitHub の secret を確かめる）、`unsigned_bad` ならサーバーとビルドの合言葉が違う |
+| 合言葉が抜かれたらしい | 手順 2-5 で作り直し、新しいビルドを出す（古いビルドの [Generate] は使えなくなる） |
 | 費用が心配 | Console の Usage を見る。サーバーを止めるだけなら `npx wrangler delete`（プラグインは Prompt / Paste JSON で使い続けられる） |
 | キーを替えたい | 新しいキーで手順 2-4 をもう一度（`deploy` は不要）。古いキーを Console で無効にする |

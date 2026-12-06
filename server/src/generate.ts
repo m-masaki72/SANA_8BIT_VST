@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { type LimitVerdict, today } from "./limits";
 import { SYSTEM_PROMPT, userMessage } from "./prompt";
+import { checkSignature } from "./signature";
 import { BODY_MAX_BYTES, checkOutput, checkRequest, type GenerateRequest, OUTPUT_SCHEMA } from "./validate";
 
 // モデル・max_tokens・system はここで固定する（クライアントからは変えられない）
@@ -36,6 +37,8 @@ export interface Deps {
   limiter: Limiter;
   log?: (record: LogRecord) => void;
   now?: () => Date;
+  // 署名の合言葉（`wrangler secret put SANA_APP_SECRET`）。空なら署名を見ない（開発・評価用）
+  appSecret?: string;
 }
 
 export function streamWith(client: Anthropic): CreateMessage {
@@ -79,6 +82,19 @@ export async function handleGenerate(request: Request, deps: Deps): Promise<Resp
   if (new TextEncoder().encode(text).length > BODY_MAX_BYTES) {
     log({ outcome: "too_large" });
     return error(413, "bad_request", "the request is too large");
+  }
+  if (deps.appSecret) {
+    // 署名の合わない要求は数えずに断る（SANA 以外から使いにくくするだけ。signature.ts）
+    const nowSeconds = Math.floor((deps.now?.() ?? new Date()).getTime() / 1000);
+    const verdict = await checkSignature(deps.appSecret, request.headers, text, nowSeconds);
+    if (verdict === "clock") {
+      log({ outcome: "clock" });
+      return json(401, { error: { code: "clock", message: "the clock of this computer is off", time: nowSeconds } });
+    }
+    if (verdict !== "ok") {
+      log({ outcome: `unsigned_${verdict}` });
+      return error(401, "unauthorized", "this client is not allowed");
+    }
   }
   let body: unknown;
   try {
