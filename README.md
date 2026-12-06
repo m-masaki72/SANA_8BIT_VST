@@ -20,9 +20,13 @@ Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 - **Two layers** with level, pan and detune, plus poly / mono / portamento voicing and a master volume.
 - **Effects** after the mix: circuit colour (NES-, GameBoy-, PSG- and C64-*style*; an approximation, not an emulation), filter, chorus, echo (ping-pong) and reverb.
 - **Presets**: 20 factory presets (the 12 from v2 plus 8 new ones that show layers and effects) and user presets saved as JSON in `Documents/SANA_8bit_VST/Presets`.
-- **AI bar** (under the preset bar): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. Scope chips limit what the AI may change (layer 1 / layer 2 / effects / layers).
+- **One screen, following the signal**: the strip at the top shows L1 · L2 → MIXER → CIRCUIT → CHORUS → ECHO → REVERB → OUT. Click a box to edit it below; the layer cards show a mini waveform, a level you can drag and an on/off switch.
+- **Lines instead of numbers**: SEQUENCE lists every motion of both layers (Volume / Pitch / Arp / Cutoff / Wave) as small lines with a playhead. The selected one opens in the line editor: drag points, pick Linear / Curve / Step between them, see the Attack / Loop / Release bands. **Table** still shows the full step table.
+- **Presets per row and per effect**: tiles such as Lead / Pluck / Pad / Tremolo (Volume), Major / Minor / Octave (Arp), Square / Tri / Saw / Noise (Wave), and effect types (Clean / NES / GameBoy …, Room / Hall …). One click = one Undo step.
+- **AI panel** (always on the right): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. The AI works on the box you have open (Target); **All** lets it change everything. Each proposal shows the rows it changes as small yellow lines over the original.
   - **Prompt** copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
   - **Generate** sends the request to the SANA AI server (see Privacy). If the server cannot be reached or the daily limit is used up, Prompt / Paste JSON still work.
+- **Themes**: the new default is SANA Night; the v2 purple (SANA Purple), NES, Game Boy and Dark are in the View menu.
 
 Projects saved with v1 / v2 still open. The old envelope, sweep and wave-pattern settings are converted to step tables, so some sounds may differ slightly; automation recorded on the old envelope knobs may no longer behave the same.
 
