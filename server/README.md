@@ -52,6 +52,8 @@ system プロンプトとスキーマはプラグインが生成する。変え�
 サーバーと同じ `handleGenerate` に通して自動で判定する。判定は `eval/grade.ts`（`npm test` でも確かめている）。
 「今の音色」は `Tests/ai_eval/bases/*.json`（ファクトリープリセットから C++ のテストが書き出す）。
 
+リポジトリのフォルダから `bash server/eval.sh` で回せる（キーは `.dev.vars` から読む）。直接なら:
+
 ```bash
 ANTHROPIC_API_KEY=... npm run eval                       # キーがなければ飛ばす
 EVAL_FILTER=abuse EVAL_RUNS=3 npm run eval               # id かカテゴリで絞る・繰り返す
@@ -62,12 +64,11 @@ EVAL_MODEL=claude-opus-5-5 EVAL_EFFORT=medium npm run eval  # モデル・effort
 3 案が互いに 2 項目以上違う案件が 8 割。カテゴリ別の合格数・トークン数・応答時間を表示し、
 案ごとの判定を `eval/results/`（コミットしない）に保存する。system プロンプトや判定を変えたら回し直す。
 
-## 公開（先生の作業。リリース全体の順番は `docs/RELEASE_V3.md`）
+## 公開（リリース全体の順番は `docs/RELEASE_V3.md`）
 
-1. `npx wrangler login`
-2. `npx wrangler secret put ANTHROPIC_API_KEY`（キーはここだけに置く）
-3. `npx wrangler secret put SANA_APP_SECRET`（署名の合言葉。同じ値を GitHub の secret にも。作り方は `docs/RELEASE_V3.md`）
-4. `npm run deploy`
-5. 出た URL（`https://sana-8bit-ai.<サブドメイン>.workers.dev/v1/generate`）を `Source/AiClient.cpp` の `AiClient::ENDPOINT` に書く
-6. Anthropic Console でワークスペースの支出上限（$100/月）を設定する
-7. `usage` の `cache_read_input_tokens` がログに出ているか（キャッシュが効いているか）を確かめる
+1. 初回だけ: `npx wrangler login`、`gh auth login`
+2. `.dev.vars` に `ANTHROPIC_API_KEY=...` を書く（キーはここと Cloudflare だけに置く）
+3. `bash publish.sh`: テスト → キーと署名の合言葉を Cloudflare と GitHub に登録（合言葉がなければ作って `.dev.vars` に足す）→ `npm run deploy`
+4. 出た URL に `/v1/generate` を付けて `Source/AiClient.cpp` の `AiClient::ENDPOINT` に書く（今は `https://sana-8bit-ai.m-masaki7272.workers.dev/v1/generate`）
+5. Anthropic Console でワークスペースの支出上限（$100/月）を設定する
+6. `npx wrangler tail` で、`usage` の `cache_read_input_tokens` がログに出ているか（キャッシュが効いているか）を確かめる

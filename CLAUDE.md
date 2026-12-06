@@ -17,6 +17,8 @@ cmake --build build --config Release
 ```
 Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 
+Routine work is scripted (Git Bash; use these instead of retyping the steps; table in `docs/RELEASE_V3.md`): `scripts/build.sh [targets]` (local build, embeds the signing secret from `server/.dev.vars` if present), `scripts/check.sh [category]` (C++ tests + clang via WSL + server tests, run before committing), `scripts/ci.sh [ref] [--installer]` (dispatch CI and wait for the result), `server/publish.sh [--no-secrets]` (server tests → sync `ANTHROPIC_API_KEY` / `SANA_APP_SECRET` from `server/.dev.vars` to Cloudflare and GitHub → deploy), `server/eval.sh` (AI eval, costs money). Secrets live only in `server/.dev.vars` (gitignored); never print them.
+
 - Source files are listed explicitly in `PLUGIN_SOURCES` in `CMakeLists.txt` — add new files there (and to the `.jucer` if keeping Projucer builds working).
 - Unity build is disabled due to include-order issues; MSVC needs `/utf-8` because sources contain Japanese comments.
 - CI (`.github/workflows/build.yml`) is `workflow_dispatch` only: `gh workflow run build.yml` (inputs `build_windows`, `build_macos`, `validate` = unit tests + pluginval/auval, `build_installer`, `release_tag` = draft GitHub Release). `./release.sh vX.Y.Z` wraps the release dispatch; the draft body is `docs/release_notes/<tag>.md` if present (plus generated notes). V3 publish checklist (merge → deploy server → `AiClient::ENDPOINT` → release): `docs/RELEASE_V3.md`. V3 plan: `docs/V3_AI_PRESET_PLAN.md`.
@@ -40,38 +42,30 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 - Main audio processor inheriting from `BaseAudioProcessor`
 - Manages `Synthesiser` with `SimpleVoice` instances
 - Handles state save/load; factory presets are JSON data in `Source/DSP/FactoryPresets.cpp`: the 12 from v2 as `params` (knob values that differ from the defaults; choices by name), the V3 ones appended as `preset` (PresetFormat JSON, loaded with a full decode; program numbers are saved, so only append). Loading never changes voicing mode, portamento time, pitch standard or bend range
-- User presets and (later) AI diffs share one JSON format, `Source/DSP/PresetFormat.*`: `encode` / `decode` map a key table (`keys()`, sections osc/mixer/effects.*/layers.*) to host parameters plus the patch (palette + step rows). Decoding clamps, ignores unknown keys and lists rejected values; `PluginProcessor::applyPreset(json, full, undoName)` applies it as one undo transaction (`full` = missing items go to defaults). Files live in `PresetLibrary` (Documents/SANA_8bit_VST/Presets); the top-bar `GUI/PresetBar` steps factory → user presets. The preset name is saved in the state (`presetName`)
+- User presets and AI diffs share one JSON format, `Source/DSP/PresetFormat.*`: `encode` / `decode` map a key table (`keys()`, sections osc/mixer/effects.*/layers.*) to host parameters plus the patch (palette + step rows). Decoding clamps, ignores unknown keys and lists rejected values; `PluginProcessor::applyPreset(json, full, undoName)` applies it as one undo transaction (`full` = missing items go to defaults). Files live in `PresetLibrary` (Documents/SANA_8bit_VST/Presets); the top-bar `GUI/PresetBar` steps factory → user presets. The preset name is saved in the state (`presetName`)
 - AI diffs go through the same decoder with `PresetFormat::Options{scope, ai}` (scope chips drop sections; `ai` caps name/explanation/32 steps/+6 dB volume; rows may use `shape` = `StepEdit` templates). `schema/preset.schema.json` and `schema/response.schema.json` are generated from the key table; `AiPatchTests` fails when they drift — regenerate with `SANA_UPDATE_SCHEMA=1` and commit
 - The AI bar (`GUI/AiBar`, under the top bar) drives `AiSession`: paste JSON → up to 3 proposals auditioned with `Patch::State::preview` + `param->setValue` (no undo history, no host notification, the GUI polls), [Orig] restores the snapshot taken at paste; `apply` restores then re-applies via `applyDecoded` so Undo returns exactly to the original. Editor Undo while auditioning only discards. `AiPrompt::build` makes the copy-paste prompt (current sound + scope + response schema); scope chips persist as `EditorSettings::aiScope`
-- [Generate] sends the instruction through `AiClient` (`Source/AiClient.*`, background `juce::Thread`, POST of `{installId, instruction, scope, preset}`; `Transport` is swappable for tests). `AiClient::ENDPOINT` is the only place for the server URL (empty = not configured → the bar points to Prompt / Paste JSON). The anonymous install ID lives in `ai.settings` next to `editor.xml`. Requests are signed (`Source/AiSignature.*`: HMAC-SHA256 of `time.body`, headers `X-Sana-Time` / `X-Sana-Signature`, same as `server/src/signature.ts`) with a secret taken at configure time from the env var `SANA_APP_SECRET` (CI: GitHub secret; never in the source; unset = unsigned build, and the tests target never gets it); a 401 `clock` answer is resent once with the server time The system prompt is C++ (`AiPrompt::systemPrompt`) and is mirrored to `schema/system_prompt.txt` (regenerate with `SANA_UPDATE_SCHEMA=1`)
-- `server/` is the Cloudflare Worker that calls Claude (`npm ci && npm run typecheck && npm test`, mock API, no key; see `server/README.md`). It reads `schema/*` directly, enforces the daily limits in a Durable Object and validates both the request and the model output. Deploying and the API key are the owner's steps
-- AI eval: `Tests/ai_eval/cases.json` (48 instructions with automatic checks) + `bases/*.json` (factory presets as the current sound, rewritten by `AiPatchTests` with `SANA_UPDATE_SCHEMA=1`). `npm run eval` in `server/` (needs `ANTHROPIC_API_KEY`, costs money; `EVAL_FILTER` / `EVAL_RUNS` / `EVAL_MODEL` / `EVAL_EFFORT`) runs them through `handleGenerate` and grades with `server/eval/grade.ts`; rerun after changing the system prompt
+- [Generate] sends the instruction through `AiClient` (`Source/AiClient.*`, background `juce::Thread`, POST of `{installId, instruction, scope, preset}`; `Transport` is swappable for tests). `AiClient::ENDPOINT` is the only place for the server URL (now the deployed `https://sana-8bit-ai.m-masaki7272.workers.dev/v1/generate`; empty = not configured → the bar points to Prompt / Paste JSON). The anonymous install ID lives in `ai.settings` next to `editor.xml`. Requests are signed (`Source/AiSignature.*`: HMAC-SHA256 of `time.body`, headers `X-Sana-Time` / `X-Sana-Signature`, same as `server/src/signature.ts`) with a secret taken at configure time from the env var `SANA_APP_SECRET` (CI: GitHub secret; never in the source; unset = unsigned build, and the tests target never gets it); a 401 `clock` answer is resent once with the server time. The system prompt is C++ (`AiPrompt::systemPrompt`) and is mirrored to `schema/system_prompt.txt` (regenerate with `SANA_UPDATE_SCHEMA=1`)
+- `server/` is the Cloudflare Worker that calls Claude (`npm ci && npm run typecheck && npm test`, mock API, no key; see `server/README.md`). It reads `schema/*` directly, enforces the daily limits in a Durable Object and validates both the request and the model output. Deploy with `bash server/publish.sh` (Claude runs it); only browser logins and creating the API key are the owner's steps
+- AI eval: `Tests/ai_eval/cases.json` (48 instructions with automatic checks) + `bases/*.json` (factory presets as the current sound, rewritten by `AiPatchTests` with `SANA_UPDATE_SCHEMA=1`). `bash server/eval.sh` (= `npm run eval` in `server/` with the key from `.dev.vars`; costs money; `EVAL_FILTER` / `EVAL_RUNS` / `EVAL_MODEL` / `EVAL_EFFORT`) runs them through `handleGenerate` and grades with `server/eval/grade.ts`; rerun after changing the system prompt
 - Character (§3.2, `GUI/Character.*`): the audio thread only writes atomics in `DSP/PlayMonitor.h` (held keys, note count, peak; fed just before the clipper); `CharacterView` reads it on a 30 fps timer that runs only while visible and drives `CharacterBrain` (pure logic, time passed in: chords, fast playing, clipping, sleep, AI events from `AiBar::onAiEvent`; play reactions at least 10 s apart, 20 s while playing). Lines are `Resources/character/lines.json` (ja/en, embedded with `juce_add_binary_data` as `BinaryData::lines_json`); the sprite is placeholder 16x16 pixel art in `CharacterView::sprite`. Shown/hidden via `EditorSettings::showCharacter`. Voice: `DSP/CharacterVoice.h` beeps one short square blip per syllable (`say()` writes one atomic, `render()` adds it after the PlayMonitor and before the clipper) only when `PluginProcessor::voiceEnabled()` (Standalone; tests and DAWs never hear it); `CharacterView::onSpeak` fires for every new line, off with `EditorSettings::characterVoice`
-- Applies post-processing: anti-alias filter, clipper, hi-cut/low-cut filters
+- Signal chain after the voices (2x oversampled; stereo from the layers on): anti-alias + downsample → circuit → chorus → echo (after the mix) → reverb → master volume → hi-cut / low-cut → PlayMonitor → character voice → clipper
 
 **SimpleVoice** (`Source/DSP/SimpleVoice.cpp/h`)
-- Polyphonic voice implementation (`SynthesiserVoice`)
-- Generates audio samples using `Waveforms` class
-- Manages per-voice envelopes: amplitude (`AmpEnvelope`), vibrato, portamento
-- Supports pitch bend, sweep, and color envelope modulation
+- Polyphonic voice (`SynthesiserVoice`) that plays every enabled layer of `VoiceEngine` (`DSP/VoiceEngine.h`: the processor's per-block copy of the patch and layer knobs, read without locks on the audio thread)
+- Per layer: one `StepTable::Cursor` per row (`DSP/StepTable.h`: volume / arpeggio / pitch / wave / cutoff, loop and release points), a `StateVariableFilter` for the cutoff row, vibrato; portamento and vibrato delay still use `AmpEnvelope`
 
 **Waveforms** (`Source/DSP/Waveforms.cpp/h`)
-- Waveform generation: NES-style (square, triangle, noise), pure waveforms, rough/quantized variants
-- Custom waveform memory support (32-sample user-defined wavetable)
-- Noise generators with LFSR implementation
+- Generates the palette slots (`DSP/WavePalette.h`: built-in shapes named by shape, not by chip, or a custom 32-sample wave with values 0–15); noise with LFSR. Chip character comes from the circuit effect (`DSP/Circuit.h`)
 
 ### Parameter System
 
 **SynthParameters** (`Source/DSP/SynthParameters.h`)
 - Parameter classes inheriting from `SynthParametersBase`
 - Each class manages related AudioParameters and handles XML serialization
-- Key parameter groups:
-  - `ChipOscillatorParameters` - Waveform type, volume, ADSR, color envelope
-  - `SweepParameters` - Pitch sweep direction and time
-  - `VibratoParameters` - LFO modulation settings
-  - `VoicingParameters` - Poly/mono/portamento modes
-  - `WaveformMemoryParameters` - 32-sample custom wavetable
-  - `WavePatternParameters` - 16-step wave sequencer with 4 wave type slots
+- Host-visible groups: `LayerParameters` (level / pan / detune / knobs per layer), `VibratoParameters` (per layer), `VoicingParameters`, `FilterParameters`, `MidiEchoParameters`, `CircuitParameters`, `ChorusParameters`, `ReverbParameters`, plus the master volume in `ChipOscillatorParameters`
+- The v2 groups (`ChipOscillatorParameters` except the master volume, `SweepParameters`, `WavePatternParameters`, `WaveformMemoryParameters`) are hidden from the host; when they change (old states, v2 factory presets) `LegacyConversion` rebuilds layer 1 from them
+- Step tables and palettes are not host parameters: `Patch::State` (`DSP/PatchState.h`, `ValueTree` + `UndoManager`) hands them to the audio thread lock-free through `DSP/Handoff.h`
 
 ### GUI Components
 
@@ -81,13 +75,14 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 
 **ParametersComponent** (`Source/GUI/ParametersComponent.h`)
 - UI components for each parameter group (sliders, selectors, switches)
-- Custom widgets defined in `ComponentUtil.hpp`: `TextSlider`, `TextSelector`, `SwitchButton`, `WaveSampleSliders`
+- Custom widgets defined in `ComponentUtil.hpp`: `TextSlider`, `TextSliderIncDec`, `TextSelector`, `SwitchButton`, `PageButton`
+- `GUI/StepTableEditor` draws the step rows and handles the mouse; the edit operations live in `DSP/StepEdit`
 
 ### Constants
 
 Defined in `SynthParameters.h`:
-- `WAVESAMPLE_LENGTH = 32` - Waveform memory sample count
-- `WAVEPATTERN_LENGTH = 16` - Wave pattern sequencer steps
+- `WAVESAMPLE_LENGTH = 32` - Custom wave sample count (palette slot, v2 waveform memory)
+- `WAVEPATTERN_LENGTH = 16` - v2 wave pattern steps (legacy conversion only)
 - `VOICE_MAX = 8` - Maximum polyphony
 - `UP_SAMPLING_FACTOR = 2` - Oversampling for anti-aliasing
 

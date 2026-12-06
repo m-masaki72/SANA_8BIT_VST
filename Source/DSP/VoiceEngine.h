@@ -20,7 +20,7 @@
 struct LayerEngine {
   StepTable::Table table;
   Wave::Palette palette;
-  // v2 の NES_Square の DC カット（ボイスごと）。エフェクトの「回路」ができたらそちらへ移す
+  // v2 の NES_Square の DC カット（ボイスごと。v2 の音を保つため、エフェクトの「回路」とは別に持つ）
   bool dcBlock = false;
 
   bool enabled = true;

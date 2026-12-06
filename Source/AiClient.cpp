@@ -4,7 +4,7 @@
 #include "GUI/EditorSettings.h"
 
 // 公開後に workers.dev の URL を入れる（§8）。空のあいだは「生成」から JSON 貼付へ案内する
-const char* const AiClient::ENDPOINT = "";
+const char* const AiClient::ENDPOINT = "https://sana-8bit-ai.m-masaki7272.workers.dev/v1/generate";
 
 namespace {
 const char* const SCOPE_NAMES[] = {"layer1", "layer2", "effects", "layers"};

@@ -22,7 +22,7 @@ Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 - **Presets**: 20 factory presets (the 12 from v2 plus 8 new ones that show layers and effects) and user presets saved as JSON in `Documents/SANA_8bit_VST/Presets`.
 - **AI bar** (under the preset bar): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. Scope chips limit what the AI may change (layer 1 / layer 2 / effects / layers).
   - **Prompt** copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
-  - **Generate** sends the request to the SANA AI server (see Privacy). Until the server is published, use Prompt / Paste JSON.
+  - **Generate** sends the request to the SANA AI server (see Privacy). If the server cannot be reached or the daily limit is used up, Prompt / Paste JSON still work.
 
 Projects saved with v1 / v2 still open. The old envelope, sweep and wave-pattern settings are converted to step tables, so some sounds may differ slightly; automation recorded on the old envelope knobs may no longer behave the same.
 
@@ -90,11 +90,12 @@ Unit tests are built as the `SANA_8bit_Tests` console app (JUCE `UnitTest`):
 cmake --build build --config Release --target SANA_8bit_Tests
 ```
 
-Then run the produced executable.
+Then run the produced executable (an optional argument picks a category, e.g. `DSP` or `Golden`).
+`bash scripts/check.sh` (Git Bash) runs these tests, a clang warning check through WSL and the AI server tests in one go.
 
 ### CI / Release
 GitHub Actions (`.github/workflows/build.yml`) is manual-dispatch only. It builds on Windows and macOS, runs the unit tests and [pluginval](https://github.com/Tracktion/pluginval) / `auval`, and uploads packaged zips.
-`./release.sh v2.1.0` dispatches the workflow with a tag and creates a draft GitHub Release.
+`./release.sh v3.0.0` dispatches the workflow with a tag and creates a draft GitHub Release.
 
 The Windows job also builds an Inno Setup installer (`installer/windows/SANA_8bit_VST.iss`; VST3 → `Common Files\VST3`, Standalone → `Program Files\SANA_8bit_VST`) and, with `validate`, runs `installer/windows/test_installer.sh` (silent install → upgrade → uninstall → VST3-only install). The installer is not code-signed yet, so Windows SmartScreen may warn on first run ("More info" → "Run anyway").
 

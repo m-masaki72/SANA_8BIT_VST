@@ -1,6 +1,16 @@
-# V3 の公開手順（先生の作業）
+# V3 の公開手順
 
-上から順に進める。コマンドは PowerShell で、リポジトリのフォルダで打つ前提。
+上から順に進める。定型の作業はスクリプトになっていて、Claude に任せてよい（**先生** の印がある所だけ先生の作業）。
+スクリプトは Git Bash で、リポジトリのフォルダから実行する。秘密の値は `server/.dev.vars`（git に入らない）に置き、画面には出さない。
+
+| スクリプト | すること |
+|---|---|
+| `bash server/publish.sh` | サーバーのテスト → `.dev.vars` の API キーと署名の合言葉を Cloudflare と GitHub に登録（合言葉がなければ作る）→ 公開。何度実行してもよい。コードだけなら `--no-secrets` |
+| `bash server/eval.sh` | AI の評価（料金がかかる。およそ $0.5/回） |
+| `bash scripts/build.sh [ターゲット...]` | 手元でビルド（合言葉があれば署名を埋め込む）。既定はテストと Standalone |
+| `bash scripts/check.sh` | コミット前の確認（C++ のテスト・clang の警告・サーバーのテスト） |
+| `bash scripts/ci.sh [ブランチ] [--installer]` | CI を回して、終わるまで待って結果を出す |
+| `./release.sh vX.Y.Z` | リリースの下書きを作る |
 
 ## 1. PR をマージする
 
@@ -10,32 +20,23 @@
 
 ## 2. AI サーバーを公開する（Cloudflare Workers）
 
-1. 依存を入れる: `cd server; npm ci`
-2. Cloudflare にログインする（ブラウザが開く）: `npx wrangler login`
-3. 本番用の API キーを Anthropic Console で新しく作る。
-   - 評価に使った仮の鍵は使わない（無効にして、`server/.dev.vars` も消す）。
+1. **先生**（初回だけ。ブラウザが開く）: `cd server; npx wrangler login`、`gh auth login`
+2. **先生**: Anthropic Console で API キーを作り、`server/.dev.vars` に `ANTHROPIC_API_KEY=...` と書く。
    - ワークスペースの支出上限を $100/月にしておく（最後の砦）。
-4. キーをサーバーに登録する（貼り付けを求められる。画面には出ない）: `npx wrangler secret put ANTHROPIC_API_KEY`
-5. 署名の合言葉を作って、サーバーと GitHub の両方に登録する（SANA 以外からの要求を断るため。値は画面に出ない）:
-   `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $s = -join ($b | % { $_.ToString('x2') }); $s | npx wrangler secret put SANA_APP_SECRET; gh secret set SANA_APP_SECRET --body $s; Remove-Variable s, b`
-   - CI はこの GitHub の secret を使ってビルドに埋め込む。手元でビルドするときは環境変数 `SANA_APP_SECRET` に同じ値を入れてから `cmake -B build`。
-6. 公開する: `npm run deploy`
-   - 最後に `https://sana-8bit-ai.<サブドメイン>.workers.dev` の形の URL が出る。
-7. 動いているか確かめる（数えられず、料金もかからない。署名がないので `unauthorized` が返れば正常）:
-   `try { Invoke-RestMethod -Method Post -Uri "https://sana-8bit-ai.<サブドメイン>.workers.dev/v1/generate" -ContentType "application/json" -Body "{}" } catch { $_.ErrorDetails.Message }`
-8. `cd ..` でリポジトリに戻る。
+3. `bash server/publish.sh`
+   - 最後に出る URL が公開先（今は `https://sana-8bit-ai.m-masaki7272.workers.dev`）。
+   - 確かめ: 署名なしで `curl -s -X POST <URL>/v1/generate -H "Content-Type: application/json" -d "{}"` が `unauthorized` を返す（数えられず、料金もかからない）。
+4. キーや合言葉を替えるとき: `server/.dev.vars` の行を書き換え（合言葉は行を消せば作り直す）、もう一度 `bash server/publish.sh`。
+   - 合言葉を替えたら、古いビルドの [Generate] は使えなくなる。新しいビルドを出す。
 
 ## 3. プラグインにサーバーの URL を書く
 
-1. `Source/AiClient.cpp` の `AiClient::ENDPOINT` に、手順 2 で出た URL に `/v1/generate` を付けたものを書く。
-   - 例: `const char* const AiClient::ENDPOINT = "https://sana-8bit-ai.xxxx.workers.dev/v1/generate";`
-2. コミットして push する: `git commit -am "feat: AI サーバーの URL を設定"; git push`
-
-（わたくしに「URL はこれ」と渡していただければ、ここはこちらでやります）
+`Source/AiClient.cpp` の `AiClient::ENDPOINT` に、手順 2 の URL に `/v1/generate` を付けたものを書いてコミットする（済み）。
 
 ## 4. 実機で確かめる
 
-1. CI でビルドとテストを回す（20〜30 分）: `gh workflow run build.yml --ref master -f build_windows=true -f build_macos=true -f validate=true -f build_installer=true`
+1. CI でビルドとテストを回す（20〜30 分）: `bash scripts/ci.sh master --installer`
+   - 手元だけで試すなら `bash scripts/build.sh` で `build/SANA_8bit_VST_artefacts/Release/Standalone/SANA_8bit_VST.exe` ができる。
 2. Actions のページから成果物（インストーラー）を落として入れる。
 3. Standalone と DAW で確かめる:
    - [Generate] で 1 回頼んで、3 案が出て聴き比べ・適用・Undo ができる
@@ -57,6 +58,6 @@
 | [Generate] が「本日の上限」と言う | UTC の 0 時（日本時間 9 時）に戻る。上限は `server/src/limits.ts` の 2 行 |
 | [Generate] が失敗する | `npx wrangler tail` でログを見る。`upstream` ならキーか Anthropic 側、`bad_output` が続くならわたくしに |
 | 「This build of SANA can't use the AI server」と出る | ログが `unsigned_missing` なら合言葉なしのビルド（GitHub の secret を確かめる）、`unsigned_bad` ならサーバーとビルドの合言葉が違う |
-| 合言葉が抜かれたらしい | 手順 2-5 で作り直し、新しいビルドを出す（古いビルドの [Generate] は使えなくなる） |
+| 合言葉が抜かれたらしい | `server/.dev.vars` の `SANA_APP_SECRET` の行を消して `bash server/publish.sh`、新しいビルドを出す（古いビルドの [Generate] は使えなくなる） |
 | 費用が心配 | Console の Usage を見る。サーバーを止めるだけなら `npx wrangler delete`（プラグインは Prompt / Paste JSON で使い続けられる） |
-| キーを替えたい | 新しいキーで手順 2-4 をもう一度（`deploy` は不要）。古いキーを Console で無効にする |
+| キーを替えたい | `server/.dev.vars` を書き換えて `bash server/publish.sh`。古いキーを Console で無効にする |

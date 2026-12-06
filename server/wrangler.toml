@@ -4,6 +4,8 @@
 name = "sana-8bit-ai"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false   # 版ごとのプレビュー URL は使わない（署名と上限はどの URL でも同じだが、入口は 1 つに）
 compatibility_flags = ["nodejs_compat"]
 
 # 共通の system プロンプト（schema/system_prompt.txt）を文字列として読み込む

@@ -25,7 +25,7 @@ on:
         default: true
         type: boolean
       release_tag:
-        description: 'Create a draft GitHub Release with this tag (e.g. v2.1.0). Empty = no release'
+        description: 'Create a draft GitHub Release with this tag (e.g. v3.0.0). Empty = no release'
         required: false
         default: ''
         type: string

@@ -1,6 +1,9 @@
 SANA 8BIT VST
 ====
 
+NOTE: this folder keeps the old v1 binaries (VST2 / 32-bit, built with JUCE 5) for reference only.
+Current builds and installers are on the Releases page: https://github.com/m-masaki72/SANA_8BIT_VST/releases
+
 Overview  
 This is Simple VSTi Synthesizer for chiptune.
 

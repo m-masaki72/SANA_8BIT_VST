@@ -30,7 +30,7 @@ class Waveforms {
   static float custom(float angle, const Wave::CustomSamples& samples);
 
   // NES の矩形波の DC カット（コンデンサ 1 段、約 56 Hz）。
-  // v2 の NES_Square の変換に使う。エフェクトの「回路」ができたらそちらへ移す
+  // v2 の NES_Square の変換に使う（LayerEngine::dcBlock）
   float dcBlock(float in);
 
  private:

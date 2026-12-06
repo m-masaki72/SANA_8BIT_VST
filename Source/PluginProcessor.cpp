@@ -101,7 +101,7 @@ LegacyConversion::Knobs PluginProcessor::readKnobs() {
   return LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters);
 }
 
-// v2 のつまみが動いたら（ホストの自動化・v2 の画面）、レイヤー 1 を作り直す。
+// v2 のつまみが動いたら（古い状態・v2 のファクトリープリセットの読込）、レイヤー 1 を作り直す。
 // オーディオスレッドからの変更はメッセージスレッドへ回す
 void PluginProcessor::parameterValueChanged(int, float) {
   if (knobBridgeSuspended.load()) {

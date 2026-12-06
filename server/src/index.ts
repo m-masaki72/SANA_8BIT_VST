@@ -7,7 +7,7 @@ import { DailyLimits, type LimitVerdict } from "./limits";
 
 export interface Env {
   ANTHROPIC_API_KEY: string; // `wrangler secret put ANTHROPIC_API_KEY` だけに置く
-  SANA_APP_SECRET?: string; // 署名の合言葉（`wrangler secret put SANA_APP_SECRET`。プラグインのビルドと同じ値）
+  SANA_APP_SECRET?: string; // 署名の合言葉（`bash publish.sh` が登録する。プラグインのビルドと同じ値）
   LIMITS: DurableObjectNamespace<Limits>;
 }
 
