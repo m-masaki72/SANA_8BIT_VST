@@ -168,11 +168,13 @@ var PluginProcessor::presetJson(const String& name) {
   return PresetFormat::encode(name, patch.snapshot(), [this](const String& id) { return findParameter(id); });
 }
 
-PresetFormat::Result PluginProcessor::applyPreset(const var& json, bool full, const String& undoName) {
-  auto result = PresetFormat::decode(json, patch.snapshot(), full,
-                                     [this](const String& id) { return findParameter(id); });
+PresetFormat::Result PluginProcessor::decodePreset(const var& json, const PresetFormat::Options& options) {
+  return PresetFormat::decode(json, patch.snapshot(), options, [this](const String& id) { return findParameter(id); });
+}
+
+void PluginProcessor::applyDecoded(const PresetFormat::Result& result, const String& undoName) {
   if (!result.ok) {
-    return result;
+    return;
   }
   patch.beginTransaction(undoName);
   patch.setAll(result.patch);
@@ -181,7 +183,14 @@ PresetFormat::Result PluginProcessor::applyPreset(const var& json, bool full, co
       patch.setParameter(*param, value);
     }
   }
-  if (full && result.name.isNotEmpty()) {
+}
+
+PresetFormat::Result PluginProcessor::applyPreset(const var& json, bool full, const String& undoName) {
+  PresetFormat::Options options;
+  options.full = full;
+  auto result = decodePreset(json, options);
+  applyDecoded(result, undoName);
+  if (result.ok && full && result.name.isNotEmpty()) {
     presetName = result.name;
   }
   return result;
