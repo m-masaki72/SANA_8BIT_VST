@@ -163,17 +163,19 @@ DAW 初心者が、ほかのシンセや解説記事で見る言葉をそのま�
 2. （決定）キャラクターは AI パネルに置く。
 3. （決定）既定のテーマは「SANA Night」。
 
-## 9. 実装の段取り（1 段 1 PR、積み上げ）
+## 9. 実装の段取り（1 段 1 PR、積み上げ。案 4 と §5.4 の用語で）
 
 | 段 | 中身 | 確かめ |
 |---|---|---|
-| G1 | 枠組み: 通り道の帯（`GUI/SignalFlowBar`）・箱の選択・下の画面の差し替え。今の 3 ページの中身を箱の画面に配り直す。レイヤー画面をなくし、MIX の画面へ | `PagesTests` を箱単位に。全部の箱が開ける・どのパラメータも 1 か所から触れる |
-| G2 | レイヤーカード: ミニ波形・音量のドラッグ・オン／オフ・「＋ レイヤーを足す」 | GUI テスト（カードの操作 = パラメータの変化） |
-| G3 | AI パネルの常設化: 箱 → scope、おすすめの一言、提案の差分の重ね描き（黄色） | `AiSessionTests` に scope の対応 |
-| G4 | 16 ステップの表示: 16 マス基本・ページ送り・のばす所とループの印。§8-1 の答え次第でデータ側も | `StepEditTests`・Golden（音が変わらないこと） |
-| G5 | 型: 形のタイル・各行の「型 ▾」・エフェクトの型のタイル・「▸ もっと」の畳み | 型 1 回 = Undo 1 回、型の名前の一致判定 |
-| G6 | 見た目: SANA Night・新しい色 ID・ドット絵フォント・キャラクターの置き場所 | 全テーマで色 ID が埋まっている（`GuiLogicTests`） |
-| G7 | 仕上げ: README・CLAUDE.md・リリースノート、スクリーンショットの差し替え | `scripts/check.sh`・`scripts/ci.sh` |
+| G1 | 枠組み: 通り道の帯（`GUI/SignalFlowBar`）。箱 L1・L2・MIXER・CIRCUIT・CHORUS・ECHO・REVERB・OUT を押すと下の画面が替わる。今の 3 ページを箱ごとの画面に配り直し、ページボタンとレイヤー画面をなくす（L1/L2 → オシレーター、MIXER → 2 層のミキサーと Voicing、OUT → Master と Hi/Low Cut） | `PagesTests` を箱単位に。全部の箱が開ける・どのパラメータも 1 か所から触れる・はみ出さない |
+| G2 | レイヤーカード: 帯の L1・L2 にミニ波形・音量のドラッグ・オン／オフ | GUI テスト（カードの操作 = パラメータの変化） |
+| G3 | 右の AI パネル: AiBar を縦の常設パネルにし、キャラクターをその中へ。Target = 開いている箱（L1 → layer1、L2 → layer2、MIXER → layers、エフェクト → effects）。用語 Request / Generate / Proposals / Apply / Original | `AiSessionTests` に箱 → scope |
+| G4 | SEQUENCE の一覧: L1・L2 × 5 行（Volume / Pitch / Arp / Cutoff / Wave）の小さな線。点線 = 空の行。再生位置の黄色い縦線（`PlayMonitor` にレイヤーごとのステップ位置を足す） | 一覧のテスト・PlayMonitor のテスト |
+| G5 | 線エディタ: 点（キーフレーム）と点の間（Linear / Curve / Step）、▦ Steps、Attack / Sustain ↺ Loop / Release の帯、数値の並び（ドラッグで変わる）。点 ↔ ステップ行の変換は純粋な関数（`DSP/StepCurve`） | 変換の往復・操作 1 回 = Undo 1 回・Golden（音が変わらない） |
+| G6 | Preset（Lead / Pluck / Pad / Tremolo …）と Wave のタイル、エフェクトの型 | 型 1 回 = Undo 1 回、型の名前の一致判定 |
+| G7 | AI の提案を小さな線で: 変わる行だけ黄色、触ると試し弾き | `AiSessionTests` |
+| G8 | 見た目: SANA Night を既定に・新しい色 ID・フォント | 全テーマで色 ID が埋まっている（`GuiLogicTests`） |
+| G9 | 仕上げ: README・CLAUDE.md・リリースノート、スクリーンショットの差し替え | `scripts/check.sh`・`scripts/ci.sh` |
 
 - 状態 XML・ホストのパラメータ・プラグインの識別子は変えない（GUI だけの変更）。
-- G1〜G3 が済めば、今の使い勝手のまま「レイヤーがわかりやすい・AI が画面ごと」になる。型（G5）はその後。
+- G1〜G3 が済めば、今の使い勝手のまま「レイヤーがわかりやすい・AI が画面ごと」になる。G4・G5 で打ち込みが線に替わる。
