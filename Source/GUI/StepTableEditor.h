@@ -116,14 +116,17 @@ class StepTablePanel : public Component {
   // テンプレートを行に当てる（メニューのダイアログから。テストからも呼ぶ）
   void applyShape(StepTable::RowKind kind, StepEdit::Shape shape, int length, float strength);
 
+  // 行のメニュー（target を渡すとそのボタンから開く。線エディタの Row ボタン用）
+  void showRowMenu(StepTable::RowKind kind, Component* target = nullptr);
+
   void paint(Graphics& g) override;
   void resized() override;
 
  private:
-  void showRowMenu(StepTable::RowKind kind);
   void showShapeDialog(StepTable::RowKind kind);
 
   StepToolState _tools;
+  Component::SafePointer<Component> _menuTarget;
   StepTable::Table _table;
   std::array<std::unique_ptr<StepRowEditor>, StepTable::ROW_COUNT> _rows;
   std::array<std::unique_ptr<TextButton>, StepTable::ROW_COUNT> _rowButtons;

@@ -106,18 +106,26 @@ OscillatorPage::OscillatorPage(PluginProcessor& p)
     _patch.beginTransaction("Edit palette");
     _patch.setLayerPalette(_layer, palette);
   };
-  _sequence.onSelect = [this](int layer, StepTable::RowKind) {
-    if (layer == _layer) {
-      return;
+  _sequence.onSelect = [this](int layer, StepTable::RowKind kind) { selectRow(layer, kind); };
+
+  // 線エディタの変更もパッチへ。ドラッグの最初の変更で Undo の 1 操作を始める
+  _line.onChange = [this](const StepTable::Row& row, bool newGesture) {
+    if (newGesture) {
+      _patch.beginTransaction("Edit " + SequenceList::rowName(_line.kind()));
     }
-    if (onLayerSelected) {
-      onLayerSelected(layer);
-    } else {
-      showLayer(layer);
-    }
+    auto table = _patch.snapshot().layers[(size_t)_layer].table;
+    table.rows[(size_t)_line.kind()] = row;
+    _patch.setLayerTable(_layer, table);
   };
+  _line.onMenu = [this](Component& target) { _table.showRowMenu(_line.kind(), &target); };
+  _line.onShowTable = [this] { showTable(true); };
+  _backToLine.setTooltip("Back to the line editor");
+  _backToLine.onClick = [this] { showTable(false); };
+
   addAndMakeVisible(_sequence);
-  addAndMakeVisible(_table);
+  addAndMakeVisible(_line);
+  addChildComponent(_table);
+  addChildComponent(_backToLine);
   addAndMakeVisible(_palette);
 
   _tree.addListener(this);
@@ -139,6 +147,27 @@ void OscillatorPage::showLayer(int layer) {
   refreshFromPatch();
 }
 
+void OscillatorPage::showTable(bool table) {
+  _tableShown = table;
+  _table.setVisible(table);
+  _backToLine.setVisible(table);
+  _line.setVisible(!table);
+}
+
+void OscillatorPage::selectRow(int layer, StepTable::RowKind kind) {
+  _sequence.setSelected(layer, kind);
+  showTable(false);
+  if (layer != _layer) {
+    if (onLayerSelected) {
+      onLayerSelected(layer);  // エディタが箱を切り替え、showLayer が呼ばれる
+    } else {
+      showLayer(layer);
+    }
+    return;
+  }
+  refreshFromPatch();
+}
+
 void OscillatorPage::refreshFromPatch() {
   const auto data = _patch.snapshot();
   const auto& layer = data.layers[(size_t)_layer];
@@ -147,6 +176,8 @@ void OscillatorPage::refreshFromPatch() {
   }
   _table.setTable(layer.table);
   _palette.setPalette(layer.palette);
+  const auto kind = _sequence.selectedRow();
+  _line.setRow(_layer, kind, layer.table.row(kind));
 }
 
 void OscillatorPage::resized() {
@@ -162,8 +193,10 @@ void OscillatorPage::resized() {
   // 左の列: 上に SEQUENCE の一覧、下に波形パレット
   auto left = area.removeFromLeft(SEQUENCE_WIDTH);
   _palette.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE + PANEL_MARGIN * 2).reduced(PANEL_MARGIN));
+  _backToLine.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT).reduced(PANEL_MARGIN, 1));
   _sequence.setBounds(left.reduced(PANEL_MARGIN));
   _table.setBounds(area.reduced(PANEL_MARGIN));
+  _line.setBounds(area.reduced(PANEL_MARGIN));
 }
 
 

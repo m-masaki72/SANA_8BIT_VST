@@ -491,7 +491,8 @@ void StepTablePanel::resized() {
   }
 }
 
-void StepTablePanel::showRowMenu(RowKind kind) {
+void StepTablePanel::showRowMenu(RowKind kind, Component* target) {
+  _menuTarget = target != nullptr ? target : _rowButtons[(size_t)kind].get();
   const auto& row = _table.row(kind);
   auto safe = Component::SafePointer<StepTablePanel>(this);
   auto act = [safe, kind](std::function<void(Row&)> change) {
@@ -572,7 +573,7 @@ void StepTablePanel::showRowMenu(RowKind kind) {
   menu.addItem("Clear loop", row.hasLoop(), false, act([](Row& r) { StepEdit::clearLoop(r); }));
   menu.addItem("Clear release", row.releasePoint >= 0, false, act([](Row& r) { StepEdit::clearRelease(r); }));
 
-  menu.showMenuAsync(PopupMenu::Options().withTargetComponent(_rowButtons[(size_t)kind].get()));
+  menu.showMenuAsync(PopupMenu::Options().withTargetComponent(_menuTarget.getComponent()));
 }
 
 void StepTablePanel::showShapeDialog(RowKind kind) {
@@ -582,7 +583,7 @@ void StepTablePanel::showShapeDialog(RowKind kind) {
       safe->applyShape(kind, shape, length, strength);
     }
   });
-  auto* button = _rowButtons[(size_t)kind].get();
+  Component* button = _menuTarget != nullptr ? _menuTarget.getComponent() : _rowButtons[(size_t)kind].get();
   CallOutBox::launchAsynchronously(std::move(dialog), button->getScreenBounds(), nullptr);
 }
 

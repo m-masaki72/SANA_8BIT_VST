@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "../DSP/PatchState.h"
+#include "LineEditor.h"
 #include "ParametersComponent.h"
 #include "SequenceList.h"
 #include "SignalFlowBar.h"
@@ -50,7 +51,8 @@ class PaletteSelector : public Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PaletteSelector)
 };
 
-// オシレーター（箱 L1・L2）: 左に SEQUENCE の一覧と波形パレット、ステップ表 5 行、音源のつまみ（フィルタ・深さ・ビブラート）
+// オシレーター（箱 L1・L2）: 左に SEQUENCE の一覧と波形パレット、真ん中に選んだ行の線エディタ（Table で 5 行の表）、
+// 右に音源のつまみ（フィルタ・深さ・ビブラート）
 class OscillatorPage : public Component, private ValueTree::Listener, private AsyncUpdater {
  public:
   explicit OscillatorPage(PluginProcessor& p);
@@ -64,6 +66,12 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   StepTablePanel& stepTable() { return _table; }
   PaletteSelector& paletteSelector() { return _palette; }
   SequenceList& sequence() { return _sequence; }
+  LineEditor& lineEditor() { return _line; }
+  // 真ん中を 5 行の表にする（false で線エディタに戻す）
+  void showTable(bool table);
+  bool tableShown() const { return _tableShown; }
+  // SEQUENCE の行を選ぶ（別のレイヤーなら onLayerSelected で箱を切り替える）
+  void selectRow(int layer, StepTable::RowKind kind);
   // SEQUENCE で別のレイヤーの行を押したとき（エディタが箱を切り替える。なければ自分で showLayer）
   std::function<void(int layer)> onLayerSelected;
 
@@ -80,7 +88,11 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   ValueTree _tree;
   int _layer = 0;
 
+  bool _tableShown = false;
+
   SequenceList _sequence;
+  LineEditor _line;
+  TextButton _backToLine{"Back to line"};
   StepTablePanel _table;
   PaletteSelector _palette;
   std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _knobs;
