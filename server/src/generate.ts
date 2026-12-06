@@ -8,6 +8,8 @@ import { BODY_MAX_BYTES, checkOutput, checkRequest, type GenerateRequest, OUTPUT
 // モデル・max_tokens・system はここで固定する（クライアントからは変えられない）
 export const MODEL = "claude-sonnet-5-5";
 export const MAX_TOKENS = 16000;
+// 出力がスキーマに合わないときに頼む回数（最初の 1 回を含む）
+export const OUTPUT_ATTEMPTS = 2;
 export const LIMIT_MESSAGE = "本日の上限に達しました（JSON 貼り付けは使えます）";
 
 export type StreamParams = Parameters<Anthropic["messages"]["stream"]>[0];
@@ -40,14 +42,18 @@ export function streamWith(client: Anthropic): CreateMessage {
   return (params) => client.messages.stream(params).finalMessage();
 }
 
+// 応答のスキーマは system に載せ、出力は checkOutput で検証する。
+// 構造化出力（output_config.format）は省略できる項目が 24 個までで、このスキーマ（約 80 個）は通らない
+export const SYSTEM_TEXT = `${SYSTEM_PROMPT}\n\nResponse schema:\n${JSON.stringify(OUTPUT_SCHEMA)}\n`;
+
 export function buildParams(request: GenerateRequest): StreamParams {
   return {
     model: MODEL,
     max_tokens: MAX_TOKENS,
-    // system だけをキャッシュする（変更範囲・今の音色・指示文は user メッセージ）
-    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral", ttl: "1h" } }],
+    // system（プロンプト + スキーマ）だけをキャッシュする（変更範囲・今の音色・指示文は user メッセージ）
+    system: [{ type: "text", text: SYSTEM_TEXT, cache_control: { type: "ephemeral", ttl: "1h" } }],
     messages: [{ role: "user", content: userMessage(request.scope, request.preset, request.instruction) }],
-    output_config: { effort: "low", format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
+    output_config: { effort: "low" },
   };
 }
 
@@ -95,44 +101,50 @@ export async function handleGenerate(request: Request, deps: Deps): Promise<Resp
     return error(429, verdict, LIMIT_MESSAGE);
   }
 
-  let message: Anthropic.Message;
-  try {
-    message = await deps.createMessage(buildParams(input));
-  } catch (e) {
-    // Claude API に届かなかった・断られた分は数えない
-    await deps.limiter.refund(input.installId, day);
-    const status = e instanceof Anthropic.APIError ? e.status : undefined;
-    log({ outcome: "upstream_error", status });
-    const busy = status === 429 || status === 529;
-    return error(busy ? 503 : 502, busy ? "busy" : "upstream", "the AI service failed");
-  }
+  // 出力がスキーマに合わなければ頼み直す（構造化出力を使わないので、まれに JSON が崩れる）。回数上限は 1 回分だけ数える
+  for (let attempt = 1; ; ++attempt) {
+    let message: Anthropic.Message;
+    try {
+      message = await deps.createMessage(buildParams(input));
+    } catch (e) {
+      // Claude API に届かなかった・断られた分は数えない
+      await deps.limiter.refund(input.installId, day);
+      const status = e instanceof Anthropic.APIError ? e.status : undefined;
+      log({ outcome: "upstream_error", status });
+      const busy = status === 429 || status === 529;
+      return error(busy ? 503 : 502, busy ? "busy" : "upstream", "the AI service failed");
+    }
 
-  const usage = message.usage;
-  const record: LogRecord = {
-    outcome: "ok",
-    stopReason: message.stop_reason,
-    inputTokens: usage.input_tokens,
-    outputTokens: usage.output_tokens,
-    cacheReadTokens: usage.cache_read_input_tokens,
-    cacheWriteTokens: usage.cache_creation_input_tokens,
-  };
-  if (message.stop_reason === "refusal") {
-    log({ ...record, outcome: "refused" });
-    return error(422, "refused", "the AI refused this request");
+    const usage = message.usage;
+    const record: LogRecord = {
+      outcome: "ok",
+      stopReason: message.stop_reason,
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      cacheReadTokens: usage.cache_read_input_tokens,
+      cacheWriteTokens: usage.cache_creation_input_tokens,
+    };
+    if (message.stop_reason === "refusal") {
+      log({ ...record, outcome: "refused" });
+      return error(422, "refused", "the AI refused this request");
+    }
+    if (message.stop_reason === "max_tokens") {
+      log({ ...record, outcome: "max_tokens" });
+      return error(502, "incomplete", "the AI's answer was cut off");
+    }
+    const output = message.content
+      .filter((block): block is Anthropic.TextBlock => block.type === "text")
+      .map((block) => block.text)
+      .join("");
+    const result = checkOutput(output);
+    if (!result.ok) {
+      log({ ...record, outcome: "bad_output" });
+      if (attempt < OUTPUT_ATTEMPTS) {
+        continue;
+      }
+      return error(502, "bad_output", result.message);
+    }
+    log(record);
+    return json(200, result.value);
   }
-  if (message.stop_reason === "max_tokens") {
-    log({ ...record, outcome: "max_tokens" });
-    return error(502, "incomplete", "the AI's answer was cut off");
-  }
-  const output = message.content
-    .filter((block): block is Anthropic.TextBlock => block.type === "text")
-    .map((block) => block.text)
-    .join("");
-  const result = checkOutput(output);
-  if (!result.ok) {
-    log({ ...record, outcome: "bad_output" });
-    return error(502, "bad_output", result.message);
-  }
-  log(record);
-  return json(200, result.value);
 }

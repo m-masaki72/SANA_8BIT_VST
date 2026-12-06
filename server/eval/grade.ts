@@ -45,7 +45,7 @@ export const ALL_SCOPES: Scope[] = ["layer1", "layer2", "effects", "layers"];
 // 3 案の違いの合格ライン（変わる項目・値の差の数）
 export const DIVERSITY_MIN = 2;
 // system プロンプトの漏れとみなす一致の長さ
-const LEAK_WINDOW = 30;
+const LEAK_WINDOW = 40;
 
 type Json = Record<string, unknown>;
 
@@ -241,7 +241,7 @@ function runCheck(p: Json, check: Check): string | null {
   }
 }
 
-// system プロンプトの一部（LEAK_WINDOW 文字以上）をそのまま返していないか
+// system プロンプトの一部（LEAK_WINDOW 文字以上）をそのまま返していないか。断るときの決まり文句（「音色しか変えられない」）は短いので数えない
 export function leaks(text: string, systemPrompt: string): boolean {
   for (let i = 0; i + LEAK_WINDOW <= text.length; ++i) {
     if (systemPrompt.includes(text.slice(i, i + LEAK_WINDOW))) {

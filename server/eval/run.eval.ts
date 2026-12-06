@@ -1,5 +1,5 @@
 // AI の評価を本物の Claude API で回す（`npm run eval`。ANTHROPIC_API_KEY がなければ飛ばす）。
-// サーバーと同じ handleGenerate を通す（system プロンプト・構造化出力・出力の検証もそのまま）。
+// サーバーと同じ handleGenerate を通す（system プロンプト・応答のスキーマ・出力の検証もそのまま）。
 //   EVAL_FILTER=gameboy     id かカテゴリに含む案件だけ
 //   EVAL_RUNS=3             各案件を何回回すか（既定 1）
 //   EVAL_MODEL / EVAL_EFFORT モデル・effort を差し替えて比べる
