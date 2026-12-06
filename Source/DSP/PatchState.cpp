@@ -116,6 +116,13 @@ void State::setAll(const Data& data) {
   publish();
 }
 
+void State::preview(const Data& data) {
+  _publishing = false;
+  _tree.copyPropertiesAndChildrenFrom(toValueTree(data), nullptr);
+  _publishing = true;
+  publish();
+}
+
 void State::setParameter(juce::RangedAudioParameter& parameter, float normalisedValue) {
   _undo.perform(new ParameterAction(parameter, normalisedValue));
 }

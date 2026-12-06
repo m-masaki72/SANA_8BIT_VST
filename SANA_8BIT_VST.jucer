@@ -23,6 +23,8 @@
               file="Source/GUI/Pages.h"/>
         <FILE id="PRBR01" name="PresetBar.cpp" compile="1" resource="0" file="Source/GUI/PresetBar.cpp"/>
         <FILE id="PRBR02" name="PresetBar.h" compile="0" resource="0" file="Source/GUI/PresetBar.h"/>
+        <FILE id="AIBR01" name="AiBar.cpp" compile="1" resource="0" file="Source/GUI/AiBar.cpp"/>
+        <FILE id="AIBR02" name="AiBar.h" compile="0" resource="0" file="Source/GUI/AiBar.h"/>
         <FILE id="ZfoH4a" name="ParametersComponent.cpp" compile="1" resource="0"
               file="Source/GUI/ParametersComponent.cpp"/>
         <FILE id="MJVnVM" name="ParametersComponent.h" compile="0" resource="0"
@@ -85,6 +87,10 @@
       <FILE id="XC2zXk" name="EditorGUI.cpp" compile="1" resource="0" file="Source/EditorGUI.cpp"/>
       <FILE id="PRLB01" name="PresetLibrary.cpp" compile="1" resource="0" file="Source/PresetLibrary.cpp"/>
       <FILE id="PRLB02" name="PresetLibrary.h" compile="0" resource="0" file="Source/PresetLibrary.h"/>
+      <FILE id="AIPR01" name="AiPrompt.cpp" compile="1" resource="0" file="Source/AiPrompt.cpp"/>
+      <FILE id="AIPR02" name="AiPrompt.h" compile="0" resource="0" file="Source/AiPrompt.h"/>
+      <FILE id="AISS01" name="AiSession.cpp" compile="1" resource="0" file="Source/AiSession.cpp"/>
+      <FILE id="AISS02" name="AiSession.h" compile="0" resource="0" file="Source/AiSession.h"/>
       <FILE id="M6WJ2N" name="EditorGUI.h" compile="0" resource="0" file="Source/EditorGUI.h"/>
       <FILE id="D20u63" name="PluginProcessor.cpp" compile="1" resource="0"
             file="Source/PluginProcessor.cpp"/>

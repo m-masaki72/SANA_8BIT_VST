@@ -2,7 +2,7 @@
   ==============================================================================
 
     EditorSettings.h
-    画面の設定（拡大率・テーマ・スコープと鍵盤の表示）。音色やホストの状態には入れず、
+    画面の設定（拡大率・テーマ・スコープと鍵盤の表示・AI の変更範囲）。音色やホストの状態には入れず、
     ユーザーごとのファイル（userApplicationData/SANA_8bit_VST/editor.xml）に置く。
 
   ==============================================================================
@@ -24,6 +24,7 @@ struct EditorSettings {
   ThemeId theme = ThemeId::Default;
   bool showScope = true;
   bool showKeyboard = true;
+  int aiScope = 15;  // AI の変更範囲（PresetFormat::Scope の組み合わせ。1〜15）
 
   bool operator==(const EditorSettings& other) const;
   bool operator!=(const EditorSettings& other) const { return !(*this == other); }

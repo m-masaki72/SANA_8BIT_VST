@@ -10,6 +10,7 @@ const std::int32_t PAGE_BUTTON_HEIGHT = 40;
 const std::int32_t PAGE_BUTTON_WIDTH = 100;
 const std::int32_t TOOL_BUTTON_WIDTH = 64;
 const std::int32_t SCOPE_HEIGHT = 110;
+const std::int32_t AI_BAR_HEIGHT = 34;
 
 // 表示メニューの項目 ID
 const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
@@ -28,6 +29,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
       _effectsButton("Effects", this),
       _layerButton("Layer", this),
       _presetBar(p),
+      _aiBar(p),
       _scope(p.getAudioBufferQueue()),
       _oscillatorPage(p),
       _effectsPage(p),
@@ -38,11 +40,26 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   _keyboard.setScrollButtonWidth((int)KEY_SCROLL_WIDTH);
   _viewButton.onClick = [this] { showViewMenu(); };
   // ステップ表・パレットの編集と、パッチ経由のつまみの変更を取り消す
-  _undoButton.onClick = [&p] { p.getPatch().undo(); };
-  _redoButton.onClick = [&p] { p.getPatch().redo(); };
+  // AI の案を聴き比べている間の Undo は、聴き比べをやめて元の音色に戻すだけにする
+  _undoButton.onClick = [this, &p] {
+    if (_aiBar.session().active()) {
+      _aiBar.discardAll();
+    } else {
+      p.getPatch().undo();
+    }
+  };
+  _redoButton.onClick = [this, &p] {
+    _aiBar.discardAll();
+    p.getPatch().redo();
+  };
+  _aiBar.onScopeChanged = [this](int scope) {
+    auto settings = _settings;
+    settings.aiScope = scope;
+    applySettings(settings);
+  };
 
   for (auto* c : std::initializer_list<Component*>{&_keyboard, &_oscillatorButton, &_effectsButton, &_layerButton,
-                                                   &_viewButton, &_undoButton, &_redoButton, &_presetBar, &_scope,
+                                                   &_viewButton, &_undoButton, &_redoButton, &_presetBar, &_aiBar, &_scope,
                                                    &_oscillatorPage, &_effectsPage, &_layerPage}) {
     _content.addAndMakeVisible(c);
   }
@@ -71,6 +88,7 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
     sendLookAndFeelChange();
   }
   _scope.setVisible(_settings.showScope);
+  _aiBar.setScope(_settings.aiScope);
   _keyboard.setVisible(_settings.showKeyboard);
 
   const auto base = baseBounds(_settings);
@@ -123,6 +141,7 @@ void EditorGUI::layoutContent() {
     _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _presetBar.setBounds(area.reduced(4, 4));
   }
+  _aiBar.setBounds(bounds.removeFromTop(AI_BAR_HEIGHT).reduced(PANEL_MARGIN, 0));
   if (_settings.showScope) {
     _scope.setBounds(bounds.removeFromBottom(SCOPE_HEIGHT).reduced(PANEL_MARGIN));
   }
