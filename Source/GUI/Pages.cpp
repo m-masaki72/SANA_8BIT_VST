@@ -6,43 +6,241 @@ namespace sana_gui {
 
 namespace {
 constexpr int PANEL_MARGIN = 3;
+constexpr int LAYER_BAR_HEIGHT = 28;
+constexpr int PALETTE_WIDTH = 132;
+constexpr int PALETTE_LABEL_WIDTH = 20;
+constexpr int PALETTE_ROW_HEIGHT = 24;
+constexpr int KNOBS_WIDTH = 270;
+constexpr int KNOB_ROWS = 7;
+
+const char* const SLOT_NAMES[Wave::PALETTE_SIZE] = {"A", "B", "C", "D"};
 }  // namespace
 
-WavePage::WavePage(PluginProcessor& p)
-    : _waveformMemory(&p.waveformMemoryParameters), _wavePatterns(&p.wavePatternParameters) {
-  addAndMakeVisible(_waveformMemory);
-  addAndMakeVisible(_wavePatterns);
+//==============================================================================
+PaletteSelector::PaletteSelector() {
+  for (int slot = 0; slot < Wave::PALETTE_SIZE; ++slot) {
+    auto box = std::make_unique<ComboBox>(String("Wave ") + SLOT_NAMES[slot]);
+    for (int s = 0; s < Wave::SHAPE_COUNT; ++s) {
+      box->addItem(Wave::shapeName((Wave::Shape)s), s + 1);
+    }
+    box->onChange = [this, slot, b = box.get()] {
+      const int index = b->getSelectedItemIndex();
+      if (index >= 0) {
+        selectShape(slot, (Wave::Shape)index);
+      }
+    };
+    addAndMakeVisible(*box);
+    _selectors[(size_t)slot] = std::move(box);
+  }
+  setPalette(_palette);
 }
 
-void WavePage::resized() {
+void PaletteSelector::setPalette(const Wave::Palette& palette) {
+  _palette = palette;
+  for (int slot = 0; slot < Wave::PALETTE_SIZE; ++slot) {
+    _selectors[(size_t)slot]->setSelectedItemIndex((int)_palette.slots[(size_t)slot].shape, dontSendNotification);
+  }
+}
+
+void PaletteSelector::selectShape(int slot, Wave::Shape shape) {
+  if (slot < 0 || slot >= Wave::PALETTE_SIZE) {
+    return;
+  }
+  auto& current = _palette.slots[(size_t)slot];
+  if (current.shape == shape) {
+    return;
+  }
+  current = shape == Wave::Shape::Custom ? Wave::Slot::customOf(Wave::roughSineTemplate()) : Wave::Slot::builtin(shape);
+  _selectors[(size_t)slot]->setSelectedItemIndex((int)shape, dontSendNotification);
+  if (onChange) {
+    onChange(_palette);
+  }
+}
+
+void PaletteSelector::paint(Graphics& g) {
+  g.setColour(findColour(Label::textColourId));
+  g.setFont(Font(FontOptions(14.0f, Font::bold)));
+  for (int slot = 0; slot < Wave::PALETTE_SIZE; ++slot) {
+    const auto box = _selectors[(size_t)slot]->getBounds();
+    g.drawText(SLOT_NAMES[slot], 0, box.getY(), PALETTE_LABEL_WIDTH, box.getHeight(), Justification::centred);
+  }
+}
+
+void PaletteSelector::resized() {
   auto area = getLocalBounds();
-  const auto height = area.getHeight();
-  _waveformMemory.setBounds(area.removeFromTop((int)((float)height * 0.6f)).reduced(PANEL_MARGIN));
-  _wavePatterns.setBounds(area);
+  const int rowHeight = std::min(PALETTE_ROW_HEIGHT, area.getHeight() / Wave::PALETTE_SIZE);
+  area = area.withSizeKeepingCentre(area.getWidth(), rowHeight * Wave::PALETTE_SIZE);
+  for (auto& box : _selectors) {
+    box->setBounds(area.removeFromTop(rowHeight).withTrimmedLeft(PALETTE_LABEL_WIDTH).reduced(1));
+  }
 }
 
+//==============================================================================
+OscillatorPage::OscillatorPage(PluginProcessor& p) : _patch(p.getPatch()), _tree(p.getPatch().tree()) {
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    auto& button = _layerButtons[(size_t)layer];
+    button.setButtonText("L" + String(layer + 1));
+    button.setClickingTogglesState(false);
+    button.onClick = [this, layer] { showLayer(layer); };
+    addAndMakeVisible(button);
+
+    auto& params = *p.layerParameters()[(size_t)layer];
+    _knobs[(size_t)layer] = std::make_unique<ParameterListPanel>(
+        "OSC L" + String(layer + 1),
+        std::vector<ParameterListPanel::Item>{{params.FilterType, "Filter", ""},
+                                              {params.Resonance, "Reso", "%"},
+                                              {params.CutoffKeytrack, "Key", "%"},
+                                              {params.CutoffDepth, "Cut Dep", "%"},
+                                              {params.ArpeggioDepth, "Arp Dep", "%"},
+                                              {params.PitchDepth, "Pit Dep", "%"},
+                                              {params.VelocitySense, "Velocity", "%"}},
+        KNOB_ROWS);
+    _vibrato[(size_t)layer] =
+        std::make_unique<VibratoParametersComponent>(layer == 0 ? &p.vibratoParameters : &p.vibrato2Parameters);
+    addChildComponent(*_knobs[(size_t)layer]);
+    addChildComponent(*_vibrato[(size_t)layer]);
+  }
+
+  // 表の編集はパッチへ書く。マウスを押した最初の変更で Undo の 1 操作を始める
+  _table.onChange = [this](const StepTable::Table& table, bool newGesture) {
+    if (newGesture) {
+      _patch.beginTransaction("Edit steps");
+    }
+    _patch.setLayerTable(_layer, table);
+  };
+  _palette.onChange = [this](const Wave::Palette& palette) {
+    _patch.beginTransaction("Edit palette");
+    _patch.setLayerPalette(_layer, palette);
+  };
+  addAndMakeVisible(_table);
+  addAndMakeVisible(_palette);
+
+  _tree.addListener(this);
+  showLayer(0);
+}
+
+OscillatorPage::~OscillatorPage() {
+  _tree.removeListener(this);
+  cancelPendingUpdate();
+}
+
+void OscillatorPage::showLayer(int layer) {
+  _layer = jlimit(0, Patch::LAYER_COUNT - 1, layer);
+  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
+    _layerButtons[(size_t)i].setToggleState(i == _layer, dontSendNotification);
+    _knobs[(size_t)i]->setVisible(i == _layer);
+    _vibrato[(size_t)i]->setVisible(i == _layer);
+  }
+  refreshFromPatch();
+}
+
+void OscillatorPage::refreshFromPatch() {
+  const auto data = _patch.snapshot();
+  const auto& layer = data.layers[(size_t)_layer];
+  _table.setTable(layer.table);
+  _palette.setPalette(layer.palette);
+}
+
+void OscillatorPage::resized() {
+  auto area = getLocalBounds();
+  {
+    auto bar = area.removeFromTop(LAYER_BAR_HEIGHT).reduced(PANEL_MARGIN, 2);
+    for (auto& button : _layerButtons) {
+      button.setBounds(bar.removeFromLeft(48));
+      bar.removeFromLeft(4);
+    }
+  }
+  {
+    auto right = area.removeFromRight(KNOBS_WIDTH);
+    const auto knobsHeight = (int)((float)right.getHeight() * 0.6f);
+    for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
+      _knobs[(size_t)i]->setBounds(right.withHeight(knobsHeight).reduced(PANEL_MARGIN));
+      _vibrato[(size_t)i]->setBounds(right.withTrimmedTop(knobsHeight).reduced(PANEL_MARGIN));
+    }
+  }
+  auto paletteColumn = area.removeFromLeft(PALETTE_WIDTH);
+  _table.setBounds(area.reduced(PANEL_MARGIN));
+
+  // パレットは Wave 行の横に置く（行が低いときは上下にはみ出してよい）
+  const auto waveRow = _table.rowEditor(StepTable::RowKind::Wave).getBounds().translated(_table.getX(), _table.getY());
+  const int height = std::max(waveRow.getHeight(), PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE);
+  auto paletteArea = paletteColumn.withHeight(height).withCentre({paletteColumn.getCentreX(), waveRow.getCentreY()});
+  paletteArea = paletteArea.constrainedWithin(paletteColumn);
+  _palette.setBounds(paletteArea.reduced(PANEL_MARGIN, 0));
+}
+
+//==============================================================================
 EffectsPage::EffectsPage(PluginProcessor& p)
-    : _vibrato(&p.vibratoParameters),
-      _sweep(&p.sweepParameters),
+    : _circuit("CIRCUIT", {{p.circuitParameters.Model, "Model", ""},
+                           {p.circuitParameters.LowCut, "LowCut", "Hz"},
+                           {p.circuitParameters.HiCut, "HiCut", "Hz"},
+                           {p.circuitParameters.Drive, "Drive", "%"},
+                           {p.circuitParameters.Bits, "Bits", "bit"},
+                           {p.circuitParameters.Rate, "Rate", "Hz"},
+                           {p.circuitParameters.Mix, "Mix", "%"}}),
+      _chorus("CHORUS",
+              {{p.chorusParameters.Rate, "Rate", "Hz"},
+               {p.chorusParameters.Depth, "Depth", "%"},
+               {p.chorusParameters.Detune, "Detune", "ct"},
+               {p.chorusParameters.Width, "Width", "%"},
+               {p.chorusParameters.Mix, "Mix", "%"}},
+              7),
       _echo(&p.midiEchoParameters),
-      _filter(&p.filterParameters),
-      _voicing(&p.voicingParameters),
-      _options(&p.optionsParameters) {
-  for (auto* c : std::initializer_list<Component*>{&_vibrato, &_sweep, &_echo, &_filter, &_voicing, &_options}) {
+      _reverb("REVERB",
+              {{p.reverbParameters.Size, "Size", "%"},
+               {p.reverbParameters.Damping, "Damping", "%"},
+               {p.reverbParameters.Mix, "Mix", "%"}},
+              7),
+      _filter(&p.filterParameters) {
+  for (auto* c : std::initializer_list<Component*>{&_circuit, &_chorus, &_echo, &_reverb, &_filter}) {
     addAndMakeVisible(c);
   }
 }
 
 void EffectsPage::resized() {
   auto area = getLocalBounds();
-  const auto rowHeight = (float)area.getHeight() / 3.f;
-  const auto columnWidth = (float)area.getWidth() / 2.f;
-  const std::pair<Component*, Component*> rows[] = {{&_vibrato, &_sweep}, {&_echo, &_filter}, {&_voicing, &_options}};
-  for (const auto& [left, right] : rows) {
-    auto row = area.removeFromTop((int)rowHeight);
-    left->setBounds(row.removeFromLeft((int)columnWidth));
-    right->setBounds(row);
+  Component* const columns[] = {&_circuit, &_chorus, &_echo, &_reverb, &_filter};
+  const auto width = (float)area.getWidth() / (float)std::size(columns);
+  for (auto* c : columns) {
+    c->setBounds(area.removeFromLeft((int)width).reduced(PANEL_MARGIN));
   }
+}
+
+//==============================================================================
+LayerPage::LayerPage(PluginProcessor& p)
+    : _voicing("VOICING",
+               {{p.voicingParameters.VoicingSwitch, "Type", ""},
+                {p.voicingParameters.StepTime, "Porta", "sec"},
+                {p.voicingParameters.StepSpeed, "Speed", "%"}},
+               5),
+      _master("MASTER",
+              {{p.chipOscParameters.VolumeLevel, "Volume", "dB"},
+               {p.optionsParameters.PitchStandard, "Tunes", "Hz"},
+               {p.optionsParameters.PitchBendRange, "PB Range", ""}},
+              5) {
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    auto& params = *p.layerParameters()[(size_t)layer];
+    _mixers[(size_t)layer] =
+        std::make_unique<ParameterListPanel>("LAYER " + String(layer + 1),
+                                             std::vector<ParameterListPanel::Item>{{params.Enable, "On", ""},
+                                                                                   {params.Level, "Level", "%"},
+                                                                                   {params.DetuneSemi, "Semi", ""},
+                                                                                   {params.DetuneCent, "Cent", "ct"},
+                                                                                   {params.Pan, "Pan", ""}});
+    addAndMakeVisible(*_mixers[(size_t)layer]);
+  }
+  addAndMakeVisible(_voicing);
+  addAndMakeVisible(_master);
+}
+
+void LayerPage::resized() {
+  auto area = getLocalBounds();
+  const auto width = (float)area.getWidth() / 4.0f;
+  for (auto& mixer : _mixers) {
+    mixer->setBounds(area.removeFromLeft((int)width).reduced(PANEL_MARGIN));
+  }
+  _voicing.setBounds(area.removeFromLeft((int)width).reduced(PANEL_MARGIN));
+  _master.setBounds(area.reduced(PANEL_MARGIN));
 }
 
 }  // namespace sana_gui

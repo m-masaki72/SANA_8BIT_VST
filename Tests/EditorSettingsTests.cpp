@@ -150,16 +150,19 @@ class EditorSettingsTests : public UnitTest {
       TempSettingsFile tmp;
       PluginProcessor p;
       EditorGUI editor(p, tmp.file());
-      expect(editor.currentPage() == EditorGUI::Page::Wave);
-      editor.showPage(EditorGUI::Page::Effects);
-      expect(editor.currentPage() == EditorGUI::Page::Effects);
+      expect(editor.currentPage() == EditorGUI::Page::Oscillator);
+      for (auto page : {EditorGUI::Page::Effects, EditorGUI::Page::Layer}) {
+        editor.showPage(page);
+        expect(editor.currentPage() == page);
+        render(editor);
+      }
       for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
         auto s = editor.settings();
         s.theme = (ThemeId)i;
         editor.applySettings(s);
         render(editor);
       }
-      editor.showPage(EditorGUI::Page::Wave);
+      editor.showPage(EditorGUI::Page::Oscillator);
       render(editor);
     }
   }

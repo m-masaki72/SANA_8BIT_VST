@@ -219,3 +219,24 @@ class WavePatternsComponent : public BaseComponent {
   TextSelector _waveTypeSelectors[4];
   PatternSliders _rangeSliders;
 };
+
+// パラメータを上から 1 行ずつ並べるパネル（V3 のページ用）。型に合わせてスライダー・選択欄・スイッチを作る
+class ParameterListPanel : public BaseComponent {
+ public:
+  struct Item {
+    RangedAudioParameter* param;
+    std::string label;
+    std::string unit;
+  };
+
+  // rows: 行の高さを決める行数（0 なら項目の数）。パネルの高さが違っても行の高さをそろえるため
+  ParameterListPanel(String title, const std::vector<Item>& items, int rows = 0);
+  void resized() override;
+
+  int itemCount() const { return (int)_items.size(); }
+  ParameterWidget& item(int index) { return *_items[(size_t)index]; }
+
+ private:
+  std::vector<std::unique_ptr<ParameterWidget>> _items;
+  int _rows;
+};
