@@ -38,6 +38,8 @@ set(PLUGIN_SOURCES
     Source/EditorGUI.cpp
     Source/PresetLibrary.cpp
     Source/PresetLibrary.h
+    Source/AiClient.cpp
+    Source/AiClient.h
     Source/AiPrompt.cpp
     Source/AiPrompt.h
     Source/AiSession.cpp
@@ -213,6 +215,7 @@ if(SANA_BUILD_TESTS)
         Tests/PresetFormatTests.cpp
         Tests/AiPatchTests.cpp
         Tests/AiSessionTests.cpp
+        Tests/AiClientTests.cpp
         Tests/StepEditTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp

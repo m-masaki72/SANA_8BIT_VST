@@ -14,6 +14,7 @@ const int CHIP_WIDTH = 44;
 const int CARD_WIDTH = 34;
 const int ACTION_WIDTH = 60;
 const int PREVIEW_LINES_MAX = 40;
+const int POLL_MS = 100;
 
 const char* const CHIP_NAMES[] = {"L1", "L2", "FX", "Mix"};
 const char* const CHIP_TIPS[] = {"Layer 1 oscillator", "Layer 2 oscillator", "Effects",
@@ -43,6 +44,13 @@ String cutLines(const String& text, int maxLines) {
 }  // namespace
 
 AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(processor) {
+  _instruction.setTextToShowWhenEmpty("Describe the sound you want (e.g. a fat bass with a short decay)",
+                                      colourOf(*this, panelOutlineColourId));
+  _instruction.setInputRestrictions(AiClient::INSTRUCTION_MAX);
+  _instruction.onReturnKey = [this] { generate(_instruction.getText()); };
+  _generate.setTooltip("Ask the SANA AI server for 3 proposals. It receives this request and the current sound's "
+                       "values (no audio). The request is not stored.");
+  _generate.onClick = [this] { generate(_instruction.getText()); };
   _paste.setTooltip("Read the AI's answer (JSON) from the clipboard");
   _paste.onClick = [this] {
     const auto problem = pasteText(SystemClipboard::getTextFromClipboard());
@@ -93,7 +101,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   _discard.onClick = [this] { discardAll(); };
 
   _status.setMinimumHorizontalScale(0.6f);
-  for (auto* c : std::initializer_list<Component*>{&_paste, &_prompt, &_original, &_cards[0], &_cards[1], &_cards[2],
+  for (auto* c : std::initializer_list<Component*>{&_instruction, &_generate, &_paste, &_prompt, &_original, &_cards[0], &_cards[1], &_cards[2],
                                                    &_status, &_diff, &_apply, &_discard}) {
     addAndMakeVisible(c);
   }
@@ -101,7 +109,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   refresh();
 }
 
-AiBar::~AiBar() = default;
+AiBar::~AiBar() { stopTimer(); }
 
 void AiBar::setScope(int scope) {
   _scope = jlimit(1, (int)PresetFormat::SCOPE_ALL, scope);
@@ -141,6 +149,43 @@ void AiBar::discardAll() {
 
 String AiBar::promptText() { return AiPrompt::build(_processor, _scope); }
 
+bool AiBar::generate(const String& instruction) {
+  if (instruction.trim().isEmpty()) {
+    _status.setText("Write the sound you want first.", dontSendNotification);
+    return false;
+  }
+  if (!_client->configured()) {
+    _status.setText("The AI server isn't set up yet. Use Prompt and Paste JSON.", dontSendNotification);
+    return false;
+  }
+  const auto body = AiClient::requestBody(AiClient::installId(_installIdFile), instruction, _scope,
+                                          _processor.presetJson(_processor.getPresetName()));
+  if (!_client->start(body)) {
+    return false;
+  }
+  _generate.setEnabled(false);
+  _status.setText("Generating...", dontSendNotification);
+  startTimer(POLL_MS);
+  return true;
+}
+
+void AiBar::pollClient() {
+  auto result = _client->take();
+  if (!result.has_value()) {
+    return;
+  }
+  stopTimer();
+  _generate.setEnabled(true);
+  if (!result->ok) {
+    _status.setText(result->error, dontSendNotification);
+    return;
+  }
+  const auto problem = pasteText(result->json);
+  if (problem.isNotEmpty()) {
+    _status.setText(problem, dontSendNotification);
+  }
+}
+
 void AiBar::refresh() {
   const bool active = _session.active();
   const int current = _session.auditioning();
@@ -176,7 +221,8 @@ void AiBar::refresh() {
   } else if (active) {
     _status.setText("Original sound. Choose 1-" + String(_session.size()) + " to listen.", dontSendNotification);
   } else if (_status.getText().isEmpty()) {
-    _status.setText("AI: copy the prompt, ask an AI chat, then paste its JSON.", dontSendNotification);
+    _status.setText("AI: write a request and Generate, or copy the Prompt to an AI chat and paste its JSON.",
+                    dontSendNotification);
   }
   repaint();
 }
@@ -197,15 +243,21 @@ void AiBar::paint(Graphics& g) {
 }
 
 void AiBar::resized() {
-  auto area = getLocalBounds().reduced(4, 3);
-  _paste.setBounds(area.removeFromLeft(TOOL_WIDTH));
-  area.removeFromLeft(2);
-  _prompt.setBounds(area.removeFromLeft(TOOL_WIDTH));
-  area.removeFromLeft(GAP);
-  for (auto& chip : _chips) {
-    chip.setBounds(area.removeFromLeft(CHIP_WIDTH));
+  // 上の段: 指示文 [Generate] [Paste JSON] [Prompt] | 変更範囲。下の段: [Orig][1][2][3] 状態 [Diff][Apply][Discard]
+  auto bounds = getLocalBounds().reduced(4, 3);
+  auto top = bounds.removeFromTop(bounds.getHeight() / 2).withTrimmedBottom(1);
+  auto area = bounds.withTrimmedTop(1);
+  for (auto it = _chips.rbegin(); it != _chips.rend(); ++it) {
+    it->setBounds(top.removeFromRight(CHIP_WIDTH));
   }
-  area.removeFromLeft(GAP);
+  top.removeFromRight(GAP);
+  _prompt.setBounds(top.removeFromRight(TOOL_WIDTH));
+  top.removeFromRight(2);
+  _paste.setBounds(top.removeFromRight(TOOL_WIDTH));
+  top.removeFromRight(GAP);
+  _generate.setBounds(top.removeFromRight(TOOL_WIDTH));
+  top.removeFromRight(2);
+  _instruction.setBounds(top);
   _original.setBounds(area.removeFromLeft(CARD_WIDTH + 10));
   for (auto& card : _cards) {
     card.setBounds(area.removeFromLeft(CARD_WIDTH));

@@ -1,0 +1,25 @@
+# SANA AI サーバー（docs/V3_AI_PRESET_PLAN.md §4.2・§8）
+# 公開: `npx wrangler secret put ANTHROPIC_API_KEY` の後に `npm run deploy`。
+# 公開した URL はプラグインの AiClient::ENDPOINT（Source/AiClient.cpp）の 1 か所に書く。
+name = "sana-8bit-ai"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# 共通の system プロンプト（schema/system_prompt.txt）を文字列として読み込む
+[[rules]]
+type = "Text"
+globs = ["**/*.txt"]
+fallthrough = true
+
+# 1 日の回数（インストール ID ごと・全体）を数える。KV は結果整合なので使わない
+[[durable_objects.bindings]]
+name = "LIMITS"
+class_name = "Limits"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limits"]
+
+[observability]
+enabled = true

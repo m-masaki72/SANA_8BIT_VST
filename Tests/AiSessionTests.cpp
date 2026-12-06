@@ -220,10 +220,11 @@ class AiSessionTests : public UnitTest {
       expect(prompt.contains(p.getPresetName()));
       expect(prompt.contains("\"proposals\""));
       expect(prompt.endsWith("Request:\n"));
+      expect(prompt.startsWith(AiPrompt::systemPrompt()));
       expect(!prompt.contains("\r"));
       // 今の音色の部分はそのまま JSON として読める
       const auto start = prompt.indexOf("Current sound:\n") + 15;
-      const auto end = prompt.indexOf("\nResponse schema:");
+      const auto end = prompt.indexOf("\n\nRequest:");
       expect(JSON::parse(prompt.substring(start, end)).isObject());
       expectEquals(AiPrompt::scopeText(PresetFormat::SCOPE_LAYER2 | PresetFormat::SCOPE_LAYERS),
                    String("the layer 2 oscillator (oscillators[layer 2]), the layer mixer, voicing and master "
