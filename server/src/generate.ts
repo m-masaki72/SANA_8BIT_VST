@@ -40,14 +40,18 @@ export function streamWith(client: Anthropic): CreateMessage {
   return (params) => client.messages.stream(params).finalMessage();
 }
 
+// 応答のスキーマは system に載せ、出力は checkOutput で検証する。
+// 構造化出力（output_config.format）は省略できる項目が 24 個までで、このスキーマ（約 80 個）は通らない
+export const SYSTEM_TEXT = `${SYSTEM_PROMPT}\n\nResponse schema:\n${JSON.stringify(OUTPUT_SCHEMA)}\n`;
+
 export function buildParams(request: GenerateRequest): StreamParams {
   return {
     model: MODEL,
     max_tokens: MAX_TOKENS,
-    // system だけをキャッシュする（変更範囲・今の音色・指示文は user メッセージ）
-    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral", ttl: "1h" } }],
+    // system（プロンプト + スキーマ）だけをキャッシュする（変更範囲・今の音色・指示文は user メッセージ）
+    system: [{ type: "text", text: SYSTEM_TEXT, cache_control: { type: "ephemeral", ttl: "1h" } }],
     messages: [{ role: "user", content: userMessage(request.scope, request.preset, request.instruction) }],
-    output_config: { effort: "low", format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
+    output_config: { effort: "low" },
   };
 }
 
