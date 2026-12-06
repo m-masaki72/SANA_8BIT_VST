@@ -130,6 +130,9 @@ String AiBar::pasteText(const String& text) {
 void AiBar::select(int index) {
   _session.audition(index);
   refresh();
+  if (onAiEvent && index >= 0 && index < _session.size() && _session.auditioning() == index) {
+    onAiEvent(Event::Selected, _session.proposal(index).result.explanation);
+  }
 }
 
 void AiBar::applySelected() {
@@ -166,6 +169,9 @@ bool AiBar::generate(const String& instruction) {
   _generate.setEnabled(false);
   _status.setText("Generating...", dontSendNotification);
   startTimer(POLL_MS);
+  if (onAiEvent) {
+    onAiEvent(Event::Started, {});
+  }
   return true;
 }
 
@@ -178,11 +184,17 @@ void AiBar::pollClient() {
   _generate.setEnabled(true);
   if (!result->ok) {
     _status.setText(result->error, dontSendNotification);
+    if (onAiEvent) {
+      onAiEvent(Event::Failed, result->code);
+    }
     return;
   }
   const auto problem = pasteText(result->json);
   if (problem.isNotEmpty()) {
     _status.setText(problem, dontSendNotification);
+    if (onAiEvent) {
+      onAiEvent(Event::Failed, "failed");
+    }
   }
 }
 

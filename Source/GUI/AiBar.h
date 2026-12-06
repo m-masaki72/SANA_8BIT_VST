@@ -28,6 +28,10 @@ class AiBar : public Component, private Timer {
   int scope() const { return _scope; }
   std::function<void(int)> onScopeChanged;
 
+  // キャラクター用の出来事: 生成を始めた・案を選んだ（text = 説明）・生成に失敗した（text = AiClient の code）
+  enum class Event { Started, Selected, Failed };
+  std::function<void(Event, const String&)> onAiEvent;
+
   // 貼り付けた文字を読む（JSON 貼付と同じ。テスト用）。戻り値は問題（空なら成功）
   String pasteText(const String& text);
   void select(int index);  // AiSession::ORIGINAL か 0..

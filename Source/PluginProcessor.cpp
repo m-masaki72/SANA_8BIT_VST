@@ -323,6 +323,9 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   // フィルタ処理
   processFilters(context);
 
+  // キャラクター用: 鍵盤の画面から足した音も含む MIDI と、クリップ前のピーク
+  playMonitor.process(midiMessages, internalBuffer, numSamples);
+
   // クリッピング処理
   clipper.process(context);
 

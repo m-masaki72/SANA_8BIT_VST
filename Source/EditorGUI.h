@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "GUI/AiBar.h"
+#include "GUI/Character.h"
 #include "GUI/EditorSettings.h"
 #include "GUI/Pages.h"
 #include "GUI/PresetBar.h"
@@ -36,6 +37,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
   sana_gui::OscillatorPage& oscillatorPage() { return _oscillatorPage; }
   sana_gui::PresetBar& presetBar() { return _presetBar; }
   sana_gui::AiBar& aiBar() { return _aiBar; }
+  sana_gui::CharacterView& character() { return _character; }
 
   // 鍵盤の有無を含めた等倍の大きさ
   static Rectangle<int> baseBounds(const sana_gui::EditorSettings& settings);
@@ -69,6 +71,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
 
   // 下の帯（どのページでも共通）
   ScopeComponent<float> _scope;
+  sana_gui::CharacterView _character;
   // ページ
   sana_gui::OscillatorPage _oscillatorPage;
   sana_gui::EffectsPage _effectsPage;

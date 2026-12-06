@@ -35,6 +35,8 @@ class AiClient {
     bool ok = false;
     juce::String json;
     juce::String error;
+    // 失敗の種類（キャラクターの反応用）: "network" / "limit" / "refused" / "bad_request" / "failed"
+    juce::String code;
   };
 
   explicit AiClient(juce::String endpoint = ENDPOINT, Transport transport = {});

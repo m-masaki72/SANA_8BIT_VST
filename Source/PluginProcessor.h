@@ -10,6 +10,7 @@
 #include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
 #include "DSP/PatchState.h"
+#include "DSP/PlayMonitor.h"
 #include "DSP/PresetFormat.h"
 #include "DSP/SynthParameters.h"
 #include "GUI/ScopeComponent.hpp"
@@ -44,6 +45,8 @@ class PluginProcessor : public BaseAudioProcessor,
   RangedAudioParameter* findParameter(const String& id);
   MidiKeyboardState& getKeyboardState() { return keyboardState; }
   AudioBufferQueue<float>& getAudioBufferQueue() { return scopeDataQueue; }
+  // キャラクターが見る演奏の様子（押している鍵・音の数・ピーク）
+  PlayMonitor& getPlayMonitor() { return playMonitor; }
 
   // ステップ表と波形パレット（Undo・保存の対象）。音はいつもパッチから鳴らす。
   // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern・波形メモリ）を動かすと、レイヤー 1 をつまみから作り直す
@@ -147,6 +150,7 @@ class PluginProcessor : public BaseAudioProcessor,
   // GUI上のキーボードコンポーネントで生成されたMIDI情報を保持しておくオブジェクト.
   // MIDIキーボードの状態を同期するためのステートオブジェクト
   MidiKeyboardState keyboardState;
+  PlayMonitor playMonitor;
 
   // スコープパネルに波形を表示するためのデータバッファ
   AudioBufferQueue<float> scopeDataQueue;

@@ -25,6 +25,8 @@
         <FILE id="PRBR02" name="PresetBar.h" compile="0" resource="0" file="Source/GUI/PresetBar.h"/>
         <FILE id="AIBR01" name="AiBar.cpp" compile="1" resource="0" file="Source/GUI/AiBar.cpp"/>
         <FILE id="AIBR02" name="AiBar.h" compile="0" resource="0" file="Source/GUI/AiBar.h"/>
+        <FILE id="CHAR01" name="Character.cpp" compile="1" resource="0" file="Source/GUI/Character.cpp"/>
+        <FILE id="CHAR02" name="Character.h" compile="0" resource="0" file="Source/GUI/Character.h"/>
         <FILE id="ZfoH4a" name="ParametersComponent.cpp" compile="1" resource="0"
               file="Source/GUI/ParametersComponent.cpp"/>
         <FILE id="MJVnVM" name="ParametersComponent.h" compile="0" resource="0"
@@ -54,6 +56,7 @@
         <FILE id="STPS01" name="StepTableState.cpp" compile="1" resource="0" file="Source/DSP/StepTableState.cpp"/>
         <FILE id="STPS02" name="StepTableState.h" compile="0" resource="0" file="Source/DSP/StepTableState.h"/>
         <FILE id="HNDF01" name="Handoff.h" compile="0" resource="0" file="Source/DSP/Handoff.h"/>
+        <FILE id="PLMN01" name="PlayMonitor.h" compile="0" resource="0" file="Source/DSP/PlayMonitor.h"/>
         <FILE id="PTCH01" name="PatchState.cpp" compile="1" resource="0" file="Source/DSP/PatchState.cpp"/>
         <FILE id="PTCH02" name="PatchState.h" compile="0" resource="0" file="Source/DSP/PatchState.h"/>
         <FILE id="PRFM01" name="PresetFormat.cpp" compile="1" resource="0" file="Source/DSP/PresetFormat.cpp"/>
@@ -98,6 +101,9 @@
             file="Source/PluginProcessor.cpp"/>
       <FILE id="IsKzne" name="PluginProcessor.h" compile="0" resource="0"
             file="Source/PluginProcessor.h"/>
+    </GROUP>
+    <GROUP id="{5A4E0C11-0000-4000-8000-00000000C0DE}" name="Resources">
+      <FILE id="LNJS01" name="lines.json" compile="0" resource="1" file="Resources/character/lines.json"/>
     </GROUP>
   </MAINGROUP>
   <LIVE_SETTINGS>

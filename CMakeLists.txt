@@ -74,6 +74,7 @@ set(PLUGIN_SOURCES
     Source/DSP/Handoff.h
     Source/DSP/PatchState.cpp
     Source/DSP/PatchState.h
+    Source/DSP/PlayMonitor.h
     Source/DSP/PresetFormat.cpp
     Source/DSP/PresetFormat.h
     Source/DSP/SynthParameters.cpp
@@ -92,6 +93,8 @@ set(PLUGIN_SOURCES
     Source/GUI/PresetBar.h
     Source/GUI/AiBar.cpp
     Source/GUI/AiBar.h
+    Source/GUI/Character.cpp
+    Source/GUI/Character.h
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
@@ -144,6 +147,9 @@ juce_add_plugin(SANA_8bit_VST
 # Generate JuceHeader.h for legacy compatibility
 juce_generate_juce_header(SANA_8bit_VST)
 
+# 埋め込みのデータ（キャラクターのセリフ）。BinaryData.h / namespace BinaryData
+juce_add_binary_data(SANA_8bit_BinaryData SOURCES Resources/character/lines.json)
+
 # Disable Unity Build to avoid include order issues
 set_target_properties(SANA_8bit_VST PROPERTIES UNITY_BUILD OFF)
 
@@ -171,6 +177,7 @@ sana_target_warnings(SANA_8bit_VST)
 target_link_libraries(SANA_8bit_VST
     PRIVATE
         juce::juce_audio_plugin_client
+        SANA_8bit_BinaryData
         ${SANA_JUCE_MODULES}
     PUBLIC
         juce::juce_recommended_config_flags
@@ -216,6 +223,7 @@ if(SANA_BUILD_TESTS)
         Tests/AiPatchTests.cpp
         Tests/AiSessionTests.cpp
         Tests/AiClientTests.cpp
+        Tests/CharacterTests.cpp
         Tests/StepEditTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp
@@ -245,6 +253,7 @@ if(SANA_BUILD_TESTS)
 
     target_link_libraries(SANA_8bit_Tests
         PRIVATE
+            SANA_8bit_BinaryData
             ${SANA_JUCE_MODULES}
         PUBLIC
             juce::juce_recommended_config_flags
