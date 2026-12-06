@@ -134,6 +134,7 @@ class PluginProcessor : public BaseAudioProcessor {
   std::array<EchoBuffer, 2> echo{EchoBuffer{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX},
                                  EchoBuffer{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX}};
   bool wasEchoEnabled = false;
+  bool wasPingPong = false;
 
   // エフェクト「回路」（混ぜた後、エコーの前）
   Circuit::Processor circuit;

@@ -191,11 +191,13 @@ class MidiEchoParameters : public SynthParametersBase {
   AudioParameterFloat* EchoDuration;
   AudioParameterInt* EchoRepeat;
   AudioParameterFloat* VolumeOffset;
+  AudioParameterBool* PingPong;  // V3: 繰り返しを左右交互に返す
 
   MidiEchoParameters(AudioParameterBool* isEchoEnable,
                      AudioParameterFloat* echoDuration,
                      AudioParameterInt* echoRepeat,
-                     AudioParameterFloat* volumeOffset);
+                     AudioParameterFloat* volumeOffset,
+                     AudioParameterBool* pingPong);
 
   ParameterList getParameters() override;
 

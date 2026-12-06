@@ -214,14 +214,16 @@ ParameterList WaveformMemoryParameters::getParameters() {
 MidiEchoParameters::MidiEchoParameters(AudioParameterBool* isEchoEnable,
                                        AudioParameterFloat* echoDuration,
                                        AudioParameterInt* echoRepeat,
-                                       AudioParameterFloat* volumeOffset)
+                                       AudioParameterFloat* volumeOffset,
+                                       AudioParameterBool* pingPong)
     : IsEchoEnable(isEchoEnable),
       EchoDuration(echoDuration),
       EchoRepeat(echoRepeat),
-      VolumeOffset(volumeOffset) {}
+      VolumeOffset(volumeOffset),
+      PingPong(pingPong) {}
 
 ParameterList MidiEchoParameters::getParameters() {
-  return {IsEchoEnable, EchoDuration, EchoRepeat, VolumeOffset};
+  return {IsEchoEnable, EchoDuration, EchoRepeat, VolumeOffset, PingPong};
 }
 
 //-----------------------------------------------------------------------------------------
