@@ -8,10 +8,12 @@ namespace {
 const juce::Identifier PATCH_TYPE("PATCH");
 const juce::Identifier LAYER_TYPE("LAYER");
 const juce::Identifier INDEX("index");
+const juce::Identifier DC_BLOCK("dcBlock");
 
 juce::ValueTree layerToValueTree(const Layer& layer, int index) {
   juce::ValueTree tree(LAYER_TYPE);
   tree.setProperty(INDEX, index, nullptr);
+  tree.setProperty(DC_BLOCK, layer.dcBlock, nullptr);
   tree.appendChild(StepTable::toValueTree(layer.table), nullptr);
   tree.appendChild(Wave::toValueTree(layer.palette), nullptr);
   return tree;
@@ -44,6 +46,7 @@ Data fromValueTree(const juce::ValueTree& tree) {
     auto& layer = data.layers[(size_t)index];
     layer.table = StepTable::fromValueTree(child.getChildWithName(StepTable::tableType()));
     layer.palette = Wave::fromValueTree(child.getChildWithName(Wave::paletteType()));
+    layer.dcBlock = (bool)child.getProperty(DC_BLOCK, false);
   }
   return data;
 }
@@ -83,12 +86,6 @@ void State::load(const juce::ValueTree& tree) {
   _publishing = true;
   _undo.clearUndoHistory();
   publish();
-  _active.store(true);
-}
-
-void State::deactivate() {
-  _active.store(false);
-  _undo.clearUndoHistory();
 }
 
 void State::beginTransaction(const juce::String& name) { _undo.beginNewTransaction(name); }

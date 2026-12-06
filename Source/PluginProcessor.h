@@ -13,7 +13,9 @@
 #include "DSP/SynthParameters.h"
 #include "GUI/ScopeComponent.hpp"
 
-class PluginProcessor : public BaseAudioProcessor {
+class PluginProcessor : public BaseAudioProcessor,
+                        private AudioProcessorParameter::Listener,
+                        private AsyncUpdater {
  public:
   PluginProcessor ();
   ~PluginProcessor () override;
@@ -42,12 +44,12 @@ class PluginProcessor : public BaseAudioProcessor {
   MidiKeyboardState& getKeyboardState() { return keyboardState; }
   AudioBufferQueue<float>& getAudioBufferQueue() { return scopeDataQueue; }
 
-  // ステップ表と波形パレット（Undo・保存の対象）。V3 ステップ 4 で画面が置き換わるまでは、
-  // つまみから鳴らすのが既定で、usePatch() を呼ぶとパッチで鳴らす（メッセージスレッドから）
+  // ステップ表と波形パレット（Undo・保存の対象）。音はいつもパッチから鳴らす。
+  // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern・波形メモリ）を動かすと、レイヤー 1 をつまみから作り直す
   Patch::State& getPatch() { return patch; }
   // 今のつまみを変換したパッチ（レイヤー 1。レイヤー 2 は今のパッチのまま）
   Patch::Data patchFromKnobs();
-  // 今のつまみの音でパッチを始める
+  // 今のつまみからレイヤー 1 を作り直す（Undo の履歴は消す。メッセージスレッドから）
   void usePatch();
 
   ChipOscillatorParameters chipOscParameters;
@@ -146,16 +148,23 @@ class PluginProcessor : public BaseAudioProcessor {
   // エフェクト「リバーブ」（エコーの後、クリッパーの前）
   ReverbFx reverb;
 
-  // ボイスが読むステップ表と波形パレット。画面がステップ表になるまで（V3 ステップ 4）は、
-  // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern）から変換して作る
+  // ボイスが読むステップ表と波形パレット（パッチを写したもの）
   VoiceEngine voiceEngine;
+  // v2 のつまみ: パッチに写した時の値。読込・プリセット切替の間は写さない（まとめて 1 回だけ写す）
   LegacyConversion::Knobs convertedKnobs;
-  bool hasConvertedKnobs = false;
+  std::atomic<bool> knobBridgeSuspended{false};
+  std::vector<AudioProcessorParameter*> legacyKnobs();
+  LegacyConversion::Knobs readKnobs();
+  // v2 のつまみをレイヤー 1 に写す（base のレイヤー 2 はそのまま）
+  Patch::Data knobsPatch(Patch::Data base);
+  void syncPatchWithKnobs();
+  void parameterValueChanged(int parameterIndex, float newValue) override;
+  void parameterGestureChanged(int, bool) override {}
+  void handleAsyncUpdate() override { syncPatchWithKnobs(); }
 
   Patch::State patch;
-  // voiceEngine に写したパッチと、その時パッチで鳴らしていたか（オーディオスレッドだけが触る）
+  // voiceEngine に写したパッチ（オーディオスレッドだけが触る）
   const Patch::Data* appliedPatch = nullptr;
-  bool appliedPatchActive = false;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor )
 };
