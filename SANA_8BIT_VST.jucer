@@ -27,6 +27,10 @@
               file="Source/GUI/ParametersComponent.h"/>
         <FILE id="MxSTgq" name="ScopeComponent.hpp" compile="1" resource="0"
               file="Source/GUI/ScopeComponent.hpp" xcodeResource="0"/>
+        <FILE id="STEDGC" name="StepTableEditor.cpp" compile="1" resource="0"
+              file="Source/GUI/StepTableEditor.cpp"/>
+        <FILE id="STEDGH" name="StepTableEditor.h" compile="0" resource="0"
+              file="Source/GUI/StepTableEditor.h"/>
         <FILE id="THEMEC" name="Theme.cpp" compile="1" resource="0"
               file="Source/GUI/Theme.cpp"/>
         <FILE id="THEMEH" name="Theme.h" compile="0" resource="0"
@@ -39,6 +43,8 @@
         <FILE id="LQAmtS" name="AmpEnvelope.cpp" compile="1" resource="0" file="Source/DSP/AmpEnvelope.cpp"/>
         <FILE id="kOw8q1" name="AmpEnvelope.h" compile="0" resource="0" file="Source/DSP/AmpEnvelope.h"/>
         <FILE id="MYHPO6" name="DspUtils.h" compile="0" resource="0" file="Source/DSP/DspUtils.h"/>
+        <FILE id="STPE01" name="StepEdit.cpp" compile="1" resource="0" file="Source/DSP/StepEdit.cpp"/>
+        <FILE id="STPE02" name="StepEdit.h" compile="0" resource="0" file="Source/DSP/StepEdit.h"/>
         <FILE id="STPT01" name="StepTable.h" compile="0" resource="0" file="Source/DSP/StepTable.h"/>
         <FILE id="SVFL01" name="StateVariableFilter.h" compile="0" resource="0" file="Source/DSP/StateVariableFilter.h"/>
         <FILE id="STPS01" name="StepTableState.cpp" compile="1" resource="0" file="Source/DSP/StepTableState.cpp"/>
