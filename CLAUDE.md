@@ -69,8 +69,8 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 ### GUI Components
 
 **EditorGUI** (`Source/EditorGUI.cpp/h`)
-- Main editor window with page-switching (OSC/Effects pages)
-- Contains `MidiKeyboardComponent` and `ScopeComponent` for visualization
+- Main editor window: shared left column (oscillator + scope) and page Components on the right (`GUI/Pages.h`); everything sits in a base-size `content` child scaled with `AffineTransform`
+- Colours come from `sana_gui` colour IDs on `SanaLookAndFeel` (`GUI/Theme.h`): look them up with `sana_gui::colourOf(component, id)`, never hardcode. Themes / scale / scope & keyboard visibility are per-user `EditorSettings` (`userApplicationData/SANA_8bit_VST/editor.xml`), not plugin state
 
 **ParametersComponent** (`Source/GUI/ParametersComponent.h`)
 - UI components for each parameter group (sliders, selectors, switches)

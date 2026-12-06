@@ -1,20 +1,22 @@
 #pragma once
 #include "JuceHeader.h"
 #include "../DSP/SynthParameters.h"
+#include "Theme.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
 // 各パネル共通の見た目（パラメータパネルとスコープで共有する）
 namespace sana_gui {
-inline Colour backgroundColour() { return Colour(60, 14, 60); }
 constexpr float HEADER_HEIGHT = 24.0f;
 
-inline void paintPanelHeader(Graphics& g, Rectangle<int> bounds, const String& text) {
+// 色は panel の LookAndFeel（テーマ）から引く
+inline void paintPanelHeader(Graphics& g, const Component& panel, const String& text) {
+  const auto bounds = panel.getLocalBounds();
   {  // 枠の描画
     auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
     auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;
-    g.setColour(Colours::orange);
+    g.setColour(colourOf(panel, panelOutlineColourId));
     g.drawRoundedRectangle(x, y, width, height, 8.0f, 2.0f);
   }
   {  // ヘッダー描画
@@ -22,9 +24,9 @@ inline void paintPanelHeader(Graphics& g, Rectangle<int> bounds, const String& t
     auto x = 20.f, y = 0.0f;
     // 旧 Font::getStringWidth と同じく整数に丸めた幅を使う（見た目を変えない）
     auto width = (float)roundToInt(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)), height = HEADER_HEIGHT;
-    g.setColour(backgroundColour());
+    g.setColour(colourOf(panel, backgroundColourId));
     g.fillRect(x, y, width, height);
-    g.setColour(Colours::orange);
+    g.setColour(colourOf(panel, panelTitleColourId));
     g.drawText(text, Rectangle<float>(x, y, width, height), Justification::centred, false);
   }
 }
@@ -273,12 +275,7 @@ class PageButton : public Component {
   PageButton(std::string labelName, Button::Listener *listener)
       : button(labelName) {
     button.addListener(listener);
-    button.setColour(TextButton::ColourIds::buttonColourId,
-                     Colours::rebeccapurple);
-    button.setColour(TextButton::ColourIds::buttonOnColourId,
-                     Colours::rebeccapurple.darker().darker());
-    button.setColour(TextButton::ColourIds::textColourOffId, Colours::white);
-    button.setColour(TextButton::ColourIds::textColourOnId, Colours::white);
+    updateColours();
     button.setToggleState(true, NotificationType::dontSendNotification);
 
     addAndMakeVisible(button);
@@ -292,8 +289,18 @@ class PageButton : public Component {
     button.setToggleState(flag, NotificationType::dontSendNotification);
   }
 
+  void lookAndFeelChanged() override { updateColours(); }
+  void parentHierarchyChanged() override { updateColours(); }
+
  private:
   PageButton();
+
+  // ページボタンだけはテーマのページ色で塗る（文字色は LookAndFeel のまま）
+  void updateColours() {
+    button.setColour(TextButton::ColourIds::buttonColourId, sana_gui::colourOf(*this, sana_gui::pageButtonColourId));
+    button.setColour(TextButton::ColourIds::buttonOnColourId,
+                     sana_gui::colourOf(*this, sana_gui::pageButtonOnColourId));
+  }
 };
 
 // 縦棒をマウスでなぞって値を入力するステップ入力UIの共通実装。
@@ -315,7 +322,7 @@ class StepSliders : public Component, private juce::Timer {
     const auto height = (float)getHeight();
 
     // Draw Scale Line
-    g.setColour(Colours::white);
+    g.setColour(sana_gui::colourOf(*this, sana_gui::gridColourId));
     for (auto i = 0; i <= _gridRows; ++i) {
       const float p_y = height / (float)_gridRows * (float)i;
       g.drawLine(Line<float>(0.0f, p_y, width, p_y), 1.0f);
@@ -327,11 +334,12 @@ class StepSliders : public Component, private juce::Timer {
 
     // Draw Slider
     const auto barWidth = width / (float)_numSteps;
+    const auto accent = sana_gui::colourOf(*this, sana_gui::accentColourId);
     for (auto i = 0; i < _numSteps; ++i) {
       const auto barHeight = height * ((float)_values[(size_t)i] + 1.0f) / (float)_numLevels;
       Rectangle<float> area((float)i * barWidth, height - barHeight, barWidth, barHeight);
       const float saturateRate = ((float)i + (float)_numSteps / 2.f) / ((float)_numSteps + (float)_numSteps / 2.f);
-      g.setColour(Colours::lime.withSaturation(saturateRate));
+      g.setColour(accent.withSaturation(accent.getSaturation() * saturateRate));
       g.fillRect(area.reduced(0.5f));
     }
   }

@@ -1,228 +1,168 @@
 #include "EditorGUI.h"
 
 #include "PluginProcessor.h"
-#include "GUI/ScopeComponent.hpp"
 
 namespace {
-const std::int32_t KEY_HEIGHT = 80;
 const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
 const std::int32_t PANEL_MARGIN = 3;
+const std::int32_t PAGE_BUTTON_HEIGHT = 40;
+const std::int32_t PAGE_BUTTON_WIDTH = 80;
 
+// 表示メニューの項目 ID
+const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
+const int MENU_SCALE_BASE = 1;
+const int MENU_THEME_BASE = 100;
+const int MENU_SHOW_SCOPE = 200;
+const int MENU_SHOW_KEYBOARD = 201;
 }  // namespace
 
-EditorGUI::EditorGUI(PluginProcessor &p)
+EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     : AudioProcessorEditor(&p),
-      keyboardComponent(p.getKeyboardState(),
-                        MidiKeyboardComponent::Orientation::horizontalKeyboard),
-      OscButton("Wave", this),
-      EffectButton("Effects", this),
-      scopeComponent(p.getAudioBufferQueue()),
-      chipOscComponent(&p.chipOscParameters),
-      sweepParamsComponent(&p.sweepParameters),
-      vibratoParamsComponent(&p.vibratoParameters),
-      voicingParamsComponent(&p.voicingParameters),
-      optionsParamsComponent(&p.optionsParameters),
-      waveformMemoryParamsComponent(&p.waveformMemoryParameters),
-      midiEchoParamsComponent(&p.midiEchoParameters),
-      filterParamsComponent(&p.filterParameters),
-      wavePatternsComponent(&p.wavePatternParameters) {
-  /*
-          TabComponentを使いたかったが，Tabだとメモリリークが収まらないので現在の形に．
-          デストラクタ時にメモリリーク，CustomLookAndFeelまわりでエラーが取れない．
-          安定化のためにアルファ切り替えによるGUI管理方式に変更
-  */
+      _settingsFile(std::move(settingsFile)),
+      _settings(sana_gui::EditorSettings::load(_settingsFile)),
+      _keyboard(p.getKeyboardState(), MidiKeyboardComponent::Orientation::horizontalKeyboard),
+      _waveButton("Wave", this),
+      _effectsButton("Effects", this),
+      _scope(p.getAudioBufferQueue()),
+      _chipOsc(&p.chipOscParameters),
+      _wavePage(p),
+      _effectsPage(p) {
+  addAndMakeVisible(_content);
 
-  {
-    addAndMakeVisible(keyboardComponent);
-    keyboardComponent.setKeyWidth(KEY_WIDTH);
-    keyboardComponent.setScrollButtonWidth((int)KEY_SCROLL_WIDTH);
+  _keyboard.setKeyWidth(KEY_WIDTH);
+  _keyboard.setScrollButtonWidth((int)KEY_SCROLL_WIDTH);
+  _viewButton.onClick = [this] { showViewMenu(); };
 
-    addAndMakeVisible(OscButton);
-    addAndMakeVisible(EffectButton);
-    OscButton.setToggleState(true);
-    EffectButton.setToggleState(false);
-  }
-  {
-    addAndMakeVisible(chipOscComponent);
-    addAndMakeVisible(sweepParamsComponent);
-    addAndMakeVisible(vibratoParamsComponent);
-    addAndMakeVisible(voicingParamsComponent);
-    addAndMakeVisible(optionsParamsComponent);
-    addAndMakeVisible(waveformMemoryParamsComponent);
-    addAndMakeVisible(scopeComponent);
-    addAndMakeVisible(wavePatternsComponent);
-  }
-  {
-    addAndMakeVisible(midiEchoParamsComponent);
-    addAndMakeVisible(filterParamsComponent);
+  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_waveButton, &_effectsButton, &_viewButton, &_chipOsc,
+                                                   &_scope, &_wavePage, &_effectsPage}) {
+    _content.addAndMakeVisible(c);
   }
 
-  setSize(960, 540 + KEY_HEIGHT);
+  _lookAndFeel.applyTheme(_settings.theme);
+  setLookAndFeel(&_lookAndFeel);
 
-  {
-    customLookAndFeel = std::make_unique<LookAndFeel_V4>(LookAndFeel_V4::getLightColourScheme());
+  showPage(Page::Wave);
+  applySettings(_settings);
+}
 
-    customLookAndFeel->setColour(TextButton::ColourIds::buttonColourId, Colours::black);
-    customLookAndFeel->setColour(TextButton::ColourIds::buttonOnColourId, Colours::black);
-    customLookAndFeel->setColour(TextButton::ColourIds::textColourOffId, Colours::white);
-    customLookAndFeel->setColour(TextButton::ColourIds::textColourOnId, Colours::white);
+EditorGUI::~EditorGUI() { setLookAndFeel(nullptr); }
 
-    customLookAndFeel->setColour(Slider::ColourIds::trackColourId, Colours::lightgreen);
-    customLookAndFeel->setColour(Slider::ColourIds::thumbColourId, Colours::greenyellow);
-    customLookAndFeel->setColour(Slider::ColourIds::backgroundColourId, Colours::white);
-    customLookAndFeel->setColour(Slider::ColourIds::textBoxBackgroundColourId,Colours::black);
-    customLookAndFeel->setColour(Slider::ColourIds::textBoxTextColourId, Colours::white);
+Rectangle<int> EditorGUI::baseBounds(const sana_gui::EditorSettings& settings) {
+  return {BASE_WIDTH, BASE_HEIGHT + (settings.showKeyboard ? KEY_HEIGHT : 0)};
+}
 
-    customLookAndFeel->setColour(ToggleButton::ColourIds::textColourId, Colours::white);
-    customLookAndFeel->setColour(ToggleButton::ColourIds::tickColourId, Colours::white);
-    customLookAndFeel->setColour(ToggleButton::ColourIds::tickDisabledColourId, Colours::grey);
+void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
+  // 範囲外の値はファイルから読んだときと同じ扱いにする
+  const auto checked = sana_gui::EditorSettings::fromXml(settings.toXml().get());
+  const bool changed = checked != _settings;
+  _settings = checked;
 
-    customLookAndFeel->setColour(ComboBox::ColourIds::arrowColourId, Colours::white);
-    customLookAndFeel->setColour(ComboBox::ColourIds::backgroundColourId, Colours::black);
-    customLookAndFeel->setColour(ComboBox::ColourIds::buttonColourId, Colours::white);
-    customLookAndFeel->setColour(ComboBox::ColourIds::focusedOutlineColourId, Colours::white);
-    customLookAndFeel->setColour(ComboBox::ColourIds::outlineColourId, Colours::lightgrey);
-    customLookAndFeel->setColour(ComboBox::ColourIds::textColourId, Colours::white);
-    
-    customLookAndFeel->setColour(Label::textColourId, Colours::white);
-
-    for (Component* child : AudioProcessorEditor::getChildren()) {
-      child->setLookAndFeel(customLookAndFeel.get());
-    }
-
+  if (_lookAndFeel.currentTheme() != _settings.theme) {
+    _lookAndFeel.applyTheme(_settings.theme);
+    sendLookAndFeelChange();
   }
+  _scope.setVisible(_settings.showScope);
+  _keyboard.setVisible(_settings.showKeyboard);
 
-  // init each GUI Alpha
-  {
-    scopeComponent.setVisible(true);
+  const auto base = baseBounds(_settings);
+  setSize(roundToInt((float)base.getWidth() * _settings.scale), roundToInt((float)base.getHeight() * _settings.scale));
+  resized();  // 大きさが同じでも並べ直す（表示の切り替えだけのとき）
+  repaint();
 
-    chipOscComponent.setVisible(true);
-    sweepParamsComponent.setVisible(true);
-    vibratoParamsComponent.setVisible(true);
-    voicingParamsComponent.setVisible(true);
-    optionsParamsComponent.setVisible(true);
-    waveformMemoryParamsComponent.setVisible(true);
-    midiEchoParamsComponent.setVisible(false);
-    filterParamsComponent.setVisible(false);
+  if (changed) {
+    _settings.save(_settingsFile);
   }
 }
 
-EditorGUI::~EditorGUI() {
-  for (Component* child : getChildren()) {
-    child->setLookAndFeel(nullptr);
-  }
-
+void EditorGUI::showPage(Page page) {
+  _page = page;
+  _waveButton.setToggleState(page == Page::Wave);
+  _effectsButton.setToggleState(page == Page::Effects);
+  _wavePage.setVisible(page == Page::Wave);
+  _effectsPage.setVisible(page == Page::Effects);
 }
 
-void EditorGUI::paint(Graphics& g) {
-  g.fillAll(sana_gui::backgroundColour());
-  g.setColour(Colours::white);
+void EditorGUI::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
+
+void EditorGUI::Content::paint(Graphics& g) {
+  g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId));
+  g.setColour(sana_gui::colourOf(*this, sana_gui::versionTextColourId));
   g.setFont(Font(FontOptions(32.0f, Font::bold)));
-  std::string VersionName = "Version ";
-  VersionName += JucePlugin_VersionString;
-  g.drawFittedText(VersionName, AudioProcessorEditor::getLocalBounds(),
-                   Justification::topRight, 1);
+  g.drawFittedText(String("Version ") + JucePlugin_VersionString, getLocalBounds(), Justification::topRight, 1);
 }
 
 void EditorGUI::resized() {
-  Rectangle<int> bounds = getLocalBounds();
+  _content.setBounds(baseBounds(_settings));
+  _content.setTransform(AffineTransform::scale(_settings.scale));
+  layoutContent();
+}
 
-  keyboardComponent.setBounds(bounds.removeFromBottom(KEY_HEIGHT));
-
+void EditorGUI::layoutContent() {
+  auto bounds = _content.getLocalBounds();
+  if (_settings.showKeyboard) {
+    _keyboard.setBounds(bounds.removeFromBottom(KEY_HEIGHT));
+  }
   {
-    Rectangle<int> area = bounds.removeFromTop(40);
-    OscButton.setBounds(area.removeFromLeft(80));
-    EffectButton.setBounds(area.removeFromLeft(80));
+    auto area = bounds.removeFromTop(PAGE_BUTTON_HEIGHT);
+    _waveButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
+    _effectsButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
+    _viewButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH).reduced(2));
   }
-
-  // Oscillator Page
-  if (OscButton.button.getToggleState() == true) {
-    Rectangle<int> mainbounds = bounds;
-    {
-      Rectangle<int> leftArea =
-          mainbounds.removeFromLeft((int)((float)bounds.getWidth() * 0.45f));
-      chipOscComponent.setBounds(
-          leftArea.removeFromTop((int)((float)leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
-      scopeComponent.setBounds(leftArea.reduced(PANEL_MARGIN));
-    }
-    {
-      Rectangle<int> rightArea = mainbounds;
-      auto HEIGHT = rightArea.getHeight();
-      waveformMemoryParamsComponent.setBounds(
-        rightArea.removeFromTop((int)((float)HEIGHT * 0.6f)).reduced(PANEL_MARGIN)
-      );
-      
-      wavePatternsComponent.setBounds(rightArea);
+  {
+    auto left = bounds.removeFromLeft((int)((float)bounds.getWidth() * 0.45f));
+    if (_settings.showScope) {
+      _chipOsc.setBounds(left.removeFromTop((int)((float)left.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
+      _scope.setBounds(left.reduced(PANEL_MARGIN));
+    } else {
+      _chipOsc.setBounds(left.reduced(PANEL_MARGIN));
     }
   }
-
-  if (EffectButton.button.getToggleState() == true) {
-    Rectangle<int> mainbounds = bounds;
-    {
-      Rectangle<int> leftArea = mainbounds.removeFromLeft((int)((float)bounds.getWidth() * 0.45f));
-      chipOscComponent.setBounds(leftArea.removeFromTop((int)((float)leftArea.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
-      scopeComponent.setBounds(leftArea.reduced(PANEL_MARGIN));
-    }
-    {
-      Rectangle<int> rightArea = mainbounds;
-      auto boundsHeight = (float)rightArea.getHeight() / 3.f;
-      auto boundsWidth = (float)rightArea.getWidth() / 2.f;
-      {
-        auto row = rightArea.removeFromTop((int)boundsHeight);
-        vibratoParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));
-        sweepParamsComponent.setBounds(row);
-      }
-      {
-        auto row = rightArea.removeFromTop((int)boundsHeight);
-        midiEchoParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));
-        filterParamsComponent.setBounds(row);
-      }
-      {
-        auto row = rightArea.removeFromTop((int)boundsHeight);
-        voicingParamsComponent.setBounds(row.removeFromLeft((int)boundsWidth));
-        optionsParamsComponent.setBounds(row);
-      }
-    }
-  }
+  _wavePage.setBounds(bounds);
+  _effectsPage.setBounds(bounds);
 }
 
 void EditorGUI::buttonClicked(Button* button) {
-  {
-    chipOscComponent.setVisible(false);
-    sweepParamsComponent.setVisible(false);
-    vibratoParamsComponent.setVisible(false);
-    voicingParamsComponent.setVisible(false);
-    optionsParamsComponent.setVisible(false);
-    waveformMemoryParamsComponent.setVisible(false);
-    midiEchoParamsComponent.setVisible(false);
-    filterParamsComponent.setVisible(false);
-    scopeComponent.setVisible(false);
-    wavePatternsComponent.setVisible(false);
-
-    OscButton.setToggleState(false);
-    EffectButton.setToggleState(false);
+  if (button == &_waveButton.button) {
+    showPage(Page::Wave);
+  } else if (button == &_effectsButton.button) {
+    showPage(Page::Effects);
   }
+}
 
-  if (button == &OscButton.button) {
-    chipOscComponent.setVisible(true);
-    waveformMemoryParamsComponent.setVisible(true);
-    scopeComponent.setVisible(true);
-    wavePatternsComponent.setVisible(true);
-
-    OscButton.setToggleState(true);
-  } else if (button == &EffectButton.button) {
-    chipOscComponent.setVisible(true);
-    scopeComponent.setVisible(true);
-
-    sweepParamsComponent.setVisible(true);
-    vibratoParamsComponent.setVisible(true);
-    midiEchoParamsComponent.setVisible(true);
-    filterParamsComponent.setVisible(true);
-    voicingParamsComponent.setVisible(true);
-    optionsParamsComponent.setVisible(true);
-
-    EffectButton.setToggleState(true);
+void EditorGUI::showViewMenu() {
+  PopupMenu scaleMenu;
+  for (int i = 0; i < (int)std::size(SCALE_PERCENTS); ++i) {
+    const int percent = SCALE_PERCENTS[i];
+    scaleMenu.addItem(MENU_SCALE_BASE + i, String(percent) + " %", true,
+                      roundToInt(_settings.scale * 100.0f) == percent);
   }
-  resized();
+  PopupMenu themeMenu;
+  for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
+    const auto id = (sana_gui::ThemeId)i;
+    themeMenu.addItem(MENU_THEME_BASE + i, sana_gui::themeName(id), true, _settings.theme == id);
+  }
+  PopupMenu menu;
+  menu.addSubMenu("Size", scaleMenu);
+  menu.addSubMenu("Theme", themeMenu);
+  menu.addItem(MENU_SHOW_SCOPE, "Show scope", true, _settings.showScope);
+  menu.addItem(MENU_SHOW_KEYBOARD, "Show keyboard", true, _settings.showKeyboard);
+
+  menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_viewButton),
+                     [safe = Component::SafePointer<EditorGUI>(this)](int result) {
+                       if (safe == nullptr || result == 0) {
+                         return;
+                       }
+                       auto s = safe->settings();
+                       if (result >= MENU_SCALE_BASE && result < MENU_SCALE_BASE + (int)std::size(SCALE_PERCENTS)) {
+                         s.scale = (float)SCALE_PERCENTS[result - MENU_SCALE_BASE] / 100.0f;
+                       } else if (result >= MENU_THEME_BASE && result < MENU_THEME_BASE + sana_gui::THEME_COUNT) {
+                         s.theme = (sana_gui::ThemeId)(result - MENU_THEME_BASE);
+                       } else if (result == MENU_SHOW_SCOPE) {
+                         s.showScope = !s.showScope;
+                       } else if (result == MENU_SHOW_KEYBOARD) {
+                         s.showKeyboard = !s.showKeyboard;
+                       }
+                       safe->applySettings(s);
+                     });
 }

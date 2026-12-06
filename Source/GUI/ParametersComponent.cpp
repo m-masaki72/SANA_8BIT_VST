@@ -289,7 +289,7 @@ WaveformMemoryParametersComponent::~WaveformMemoryParametersComponent() {
 }
 
 void WaveformMemoryParametersComponent::paint(Graphics& g) {
-  sana_gui::paintPanelHeader(g, getLocalBounds(), "WAVEFORM MEMORY");
+  sana_gui::paintPanelHeader(g, *this, "WAVEFORM MEMORY");
 }
 
 void WaveformMemoryParametersComponent::resized() {

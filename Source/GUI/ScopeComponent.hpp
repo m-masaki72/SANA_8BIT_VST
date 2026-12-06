@@ -204,15 +204,15 @@ class ScopeComponent : public juce::Component, private juce::Timer {
 
   // ④SCOPEパネルの状態を描画する関数。パネルの領域を塗りつぶす処理と波形をプロットする処理を実行する。
   void paint(Graphics& g) override {
-    g.fillAll(sana_gui::backgroundColour());
-    sana_gui::paintPanelHeader(g, getLocalBounds(), "Scope");
+    g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId));
+    sana_gui::paintPanelHeader(g, *this, "Scope");
 
     // 波形を描画する矩形領域を特定する
     Rectangle<int> drawArea = getLocalBounds();
     drawArea.removeFromTop((int)sana_gui::HEADER_HEIGHT);
 
     { // 経線描画
-      g.setColour( Colour(240,100,240));
+      g.setColour(sana_gui::colourOf(*this, sana_gui::scopeAxisColourId));
       auto center = (float)(drawArea.getHeight() / 2) + sana_gui::HEADER_HEIGHT;
       g.drawLine(0, center, (float)drawArea.getWidth(), center, 1.0f);
     }
@@ -226,7 +226,7 @@ class ScopeComponent : public juce::Component, private juce::Timer {
         Rectangle<SampleType>{drawX, drawY, drawW, drawH};
 
     // 波形をプロットする
-    g.setColour(juce::Colours::cyan);
+    g.setColour(sana_gui::colourOf(*this, sana_gui::scopeLineColourId));
     plot(sampleData.data(), sampleData.size(), g, scopeRect, SampleType(1.0));
   }
 

@@ -72,9 +72,15 @@ set(PLUGIN_SOURCES
     Source/DSP/WavePalette.h
     Source/DSP/Waveforms.h
     Source/GUI/ComponentUtil.hpp
+    Source/GUI/EditorSettings.cpp
+    Source/GUI/EditorSettings.h
+    Source/GUI/Pages.cpp
+    Source/GUI/Pages.h
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
+    Source/GUI/Theme.cpp
+    Source/GUI/Theme.h
 )
 
 # プラグインとテストで共通に使う JUCE モジュール（依存モジュールは JUCE が自動で追加する）
@@ -186,6 +192,7 @@ if(SANA_BUILD_TESTS)
         Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
+        Tests/EditorSettingsTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp
     )
