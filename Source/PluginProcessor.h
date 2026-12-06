@@ -42,7 +42,7 @@ class PluginProcessor : public BaseAudioProcessor {
   // ステップ表と波形パレット（Undo・保存の対象）。V3 ステップ 4 で画面が置き換わるまでは、
   // つまみから鳴らすのが既定で、usePatch() を呼ぶとパッチで鳴らす（メッセージスレッドから）
   Patch::State& getPatch() { return patch; }
-  // 今のつまみを変換したパッチ（レイヤー 1。レイヤー 2 は既定値）
+  // 今のつまみを変換したパッチ（レイヤー 1。レイヤー 2 は今のパッチのまま）
   Patch::Data patchFromKnobs();
   // 今のつまみの音でパッチを始める
   void usePatch();
@@ -57,6 +57,9 @@ class PluginProcessor : public BaseAudioProcessor {
   FilterParameters filterParameters;
   PresetsParameters presetsParameters;
   WavePatternParameters wavePatternParameters;
+  LayerParameters layer1Parameters{0};
+  LayerParameters layer2Parameters{1};
+  std::array<LayerParameters*, LAYER_COUNT> layerParameters() { return {&layer1Parameters, &layer2Parameters}; }
 
  private:
   void resetSoundToDefaults();
@@ -100,7 +103,7 @@ class PluginProcessor : public BaseAudioProcessor {
   };
 
   // 登録・保存・読込で共通の並び順（ステートXMLの属性順にもなる）
-  std::array<SynthParametersBase*, 10> allParameterGroups();
+  std::array<SynthParametersBase*, 12> allParameterGroups();
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;
@@ -131,7 +134,9 @@ class PluginProcessor : public BaseAudioProcessor {
   bool hasConvertedKnobs = false;
 
   Patch::State patch;
-  const Patch::Data* appliedPatch = nullptr;  // voiceEngine に写したパッチ（オーディオスレッドだけが触る）
+  // voiceEngine に写したパッチと、その時パッチで鳴らしていたか（オーディオスレッドだけが触る）
+  const Patch::Data* appliedPatch = nullptr;
+  bool appliedPatchActive = false;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor )
 };
