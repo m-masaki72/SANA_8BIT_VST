@@ -104,11 +104,11 @@ String validate(const var& value, const var& schema, const String& path) {
   return {};
 }
 
-void checkCommitted(UnitTest& test, const String& fileName, const var& schema) {
+void checkCommitted(UnitTest& test, const String& fileName, const var& schema, const File& dir = schemaDir()) {
   const auto text = JSON::toString(schema).replace("\r\n", "\n") + "\n";  // Windows では CRLF で出る
-  const auto file = schemaDir().getChildFile(fileName);
+  const auto file = dir.getChildFile(fileName);
   if (SystemStats::getEnvironmentVariable("SANA_UPDATE_SCHEMA", {}) == "1") {
-    schemaDir().createDirectory();
+    dir.createDirectory();
     test.expect(file.replaceWithText(text, false, false, "\n"));
     return;
   }
@@ -297,6 +297,27 @@ class AiPatchTests : public UnitTest {
       PluginProcessor p;
       checkCommitted(*this, "preset.schema.json", PresetFormat::presetSchema(lookupOf(p)));
       checkCommitted(*this, "response.schema.json", PresetFormat::responseSchema(lookupOf(p)));
+    }
+
+    beginTest("The AI eval base sounds are up to date");
+    {
+      // 評価（Tests/ai_eval、server/eval）で「今の音色」として送るファクトリープリセット
+      PluginProcessor p;
+      const auto dir = File(SANA_TESTS_DIR).getChildFile("ai_eval").getChildFile("bases");
+      for (const auto& [slug, program] : std::initializer_list<std::pair<const char*, const char*>>{
+               {"init", "Initial Program"}, {"twin_lead", "Twin Lead"}, {"gb_bass", "GB Bass"}, {"c64_pad", "C64 Pad"}}) {
+        int index = -1;
+        for (int i = 0; i < p.getNumPrograms(); ++i) {
+          if (p.getProgramName(i) == program) {
+            index = i;
+          }
+        }
+        expect(index >= 0, program);
+        p.setCurrentProgram(index);
+        const auto json = p.presetJson(program);
+        expect(validate(json, PresetFormat::presetSchema(lookupOf(p)), "preset").isEmpty());
+        checkCommitted(*this, String(slug) + ".json", json, dir);
+      }
     }
   }
 };
