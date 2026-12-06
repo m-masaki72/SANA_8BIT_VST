@@ -191,6 +191,60 @@ class PagesTests : public UnitTest {
                                &bar, &bar, Time::getCurrentTime(), centre, Time::getCurrentTime(), 1, false));
       expect(bar.selected() == Box::Circuit && fired == Box::Circuit);
     }
+
+    beginTest("Layer cards: the dot switches the layer, the bar drags the level, one gesture each");
+    {
+      using sana_gui::Box;
+      PluginProcessor p;
+      sana_gui::SignalFlowBar bar(p);
+      bar.setBounds(0, 0, 960, 64);
+      auto& params = *p.layerParameters()[1];
+      auto press = [&](Point<int> at, bool drag) {
+        const auto pos = at.toFloat();
+        MouseEvent e(Desktop::getInstance().getMainMouseSource(), pos, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bar, &bar,
+                     Time::getCurrentTime(), pos, Time::getCurrentTime(), 1, false);
+        if (drag) {
+          bar.mouseDrag(e);
+        } else {
+          bar.mouseDown(e);
+        }
+      };
+      for (int layer = 0; layer < 2; ++layer) {
+        const auto card = bar.boxBounds(layer == 0 ? Box::Layer1 : Box::Layer2);
+        for (auto r : {bar.powerBounds(layer), bar.waveBounds(layer), bar.levelBounds(layer)}) {
+          expect(!r.isEmpty() && card.contains(r));
+        }
+        expect(!bar.powerBounds(layer).intersects(bar.levelBounds(layer)));
+      }
+
+      const bool wasOn = params.Enable->get();
+      bar.setSelected(Box::Echo);
+      press(bar.powerBounds(1).getCentre(), false);
+      expect(params.Enable->get() != wasOn);
+      expect(bar.selected() == Box::Echo);  // オン／オフでは選ばない
+      press(bar.powerBounds(1).getCentre(), false);
+      expect(params.Enable->get() == wasOn);
+
+      const auto level = bar.levelBounds(1);
+      press({level.getX() + level.getWidth() / 4, level.getCentreY()}, false);
+      expectWithinAbsoluteError(params.Level->get(), 25.0f, 2.0f);
+      press({level.getRight() + 30, level.getCentreY()}, true);  // 帯の外まで引いても 100 % で止まる
+      expectWithinAbsoluteError(params.Level->get(), 100.0f, 0.01f);
+      press({level.getX() - 30, level.getCentreY()}, true);
+      expectWithinAbsoluteError(params.Level->get(), 0.0f, 0.01f);
+      bar.mouseUp(MouseEvent(Desktop::getInstance().getMainMouseSource(), {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bar,
+                             &bar, Time::getCurrentTime(), {}, Time::getCurrentTime(), 1, false));
+      expect(bar.selected() == Box::Echo);
+      expect(!bar.status(Box::Layer2).active);  // 音量 0 は効いていない
+      expectWithinAbsoluteError(bar.levelAt(1, level.getCentreX()), 50.0f, 2.0f);
+
+      // パレット A の形が変わると波形を作り直す（描けること）
+      auto data = p.getPatch().snapshot().layers[0].palette;
+      data.slots[0] = Wave::Slot::builtin(Wave::Shape::NoiseWhite);
+      p.getPatch().setLayerPalette(0, data);
+      bar.refresh();
+      render(bar);
+    }
   }
 };
 

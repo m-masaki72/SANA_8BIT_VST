@@ -1,5 +1,6 @@
 #include "SignalFlowBar.h"
 
+#include "../DSP/Waveforms.h"
 #include "../PluginProcessor.h"
 #include "Theme.h"
 
@@ -14,6 +15,21 @@ constexpr int OUT_WIDTH = 70;
 constexpr int ARROW_WIDTH = 16;
 constexpr int LAYER_GAP = 4;
 constexpr float CORNER = 5.0f;
+constexpr int POWER_WIDTH = 18;
+constexpr int CARD_TITLE_WIDTH = 22;
+constexpr int CARD_WAVE_WIDTH = 34;
+constexpr int WAVE_POINTS = 48;
+
+std::vector<float> wavePoints(const Wave::Slot& slot) {
+  Waveforms waves;
+  waves.setSampleRate(48000.0);
+  std::vector<float> points((size_t)WAVE_POINTS);
+  const float delta = MathConstants<float>::twoPi / (float)WAVE_POINTS;
+  for (int i = 0; i < WAVE_POINTS; ++i) {
+    points[(size_t)i] = jlimit(-1.0f, 1.0f, waves.render(slot, delta * (float)i, delta));
+  }
+  return points;
+}
 
 String percent(float value) { return String(roundToInt(value)) + "%"; }
 
@@ -92,6 +108,20 @@ void SignalFlowBar::setSelected(Box box) {
 
 void SignalFlowBar::refresh() {
   bool changed = false;
+  const auto patch = _processor.getPatch().snapshot();
+  for (int layer = 0; layer < 2; ++layer) {
+    const auto& slot = patch.layers[(size_t)layer].palette.slots[0];
+    if (_wavePoints[(size_t)layer].empty() || !(slot == _slots[(size_t)layer])) {
+      _slots[(size_t)layer] = slot;
+      _wavePoints[(size_t)layer] = wavePoints(slot);
+      changed = true;
+    }
+    const float level = _processor.layerParameters()[(size_t)layer]->Level->get();
+    if (!exactlyEqual(level, _levels[(size_t)layer])) {
+      _levels[(size_t)layer] = level;
+      changed = true;
+    }
+  }
   for (int i = 0; i < BOX_COUNT; ++i) {
     auto next = boxStatus(_processor, (Box)i);
     if (next != _status[(size_t)i]) {
@@ -120,6 +150,13 @@ void SignalFlowBar::resized() {
     const int height = (column.getHeight() - LAYER_GAP) / 2;
     _bounds[(size_t)Box::Layer1] = column.removeFromTop(height);
     _bounds[(size_t)Box::Layer2] = column.removeFromBottom(height);
+    for (int layer = 0; layer < 2; ++layer) {
+      auto card = _bounds[(size_t)layer];
+      _power[(size_t)layer] = card.removeFromLeft(POWER_WIDTH);
+      card.removeFromLeft(CARD_TITLE_WIDTH);
+      _wave[(size_t)layer] = card.removeFromLeft(CARD_WAVE_WIDTH).reduced(2, 4);
+      _level[(size_t)layer] = card.reduced(4, 5);
+    }
   }
   area.removeFromLeft(MERGE_WIDTH);
   _bounds[(size_t)Box::Mixer] = area.removeFromLeft(MIXER_WIDTH);
@@ -135,7 +172,39 @@ void SignalFlowBar::resized() {
   }
 }
 
+float SignalFlowBar::levelAt(int layer, int x) const {
+  const auto bar = _level[(size_t)layer];
+  if (bar.getWidth() <= 0) {
+    return 0.0f;
+  }
+  return jlimit(0.0f, 100.0f, 100.0f * (float)(x - bar.getX()) / (float)bar.getWidth());
+}
+
+void SignalFlowBar::setLevel(int layer, float percent) {
+  auto& level = *_processor.layerParameters()[(size_t)layer]->Level;
+  level.setValueNotifyingHost(level.convertTo0to1(percent));
+  refresh();
+}
+
 void SignalFlowBar::mouseDown(const MouseEvent& e) {
+  const auto pos = e.getPosition();
+  for (int layer = 0; layer < 2; ++layer) {
+    auto& params = *_processor.layerParameters()[(size_t)layer];
+    if (_power[(size_t)layer].contains(pos)) {
+      // オン／オフは選択を変えない
+      params.Enable->beginChangeGesture();
+      *params.Enable = !params.Enable->get();
+      params.Enable->endChangeGesture();
+      refresh();
+      return;
+    }
+    if (_level[(size_t)layer].expanded(0, 4).contains(pos)) {
+      _dragLayer = layer;
+      params.Level->beginChangeGesture();
+      setLevel(layer, levelAt(layer, pos.x));
+      return;
+    }
+  }
   for (int i = 0; i < BOX_COUNT; ++i) {
     if (_bounds[(size_t)i].contains(e.getPosition())) {
       setSelected((Box)i);
@@ -145,6 +214,71 @@ void SignalFlowBar::mouseDown(const MouseEvent& e) {
       return;
     }
   }
+}
+
+void SignalFlowBar::mouseDrag(const MouseEvent& e) {
+  if (_dragLayer >= 0) {
+    setLevel(_dragLayer, levelAt(_dragLayer, e.getPosition().x));
+  }
+}
+
+void SignalFlowBar::mouseUp(const MouseEvent&) {
+  if (_dragLayer >= 0) {
+    _processor.layerParameters()[(size_t)_dragLayer]->Level->endChangeGesture();
+    _dragLayer = -1;
+  }
+}
+
+void SignalFlowBar::paintLayerCard(Graphics& g, int layer) {
+  const auto box = layer == 0 ? Box::Layer1 : Box::Layer2;
+  const bool on = _processor.layerParameters()[(size_t)layer]->Enable->get();
+  const auto text = findColour(Label::textColourId);
+  const auto accent = colourOf(*this, accentColourId);
+  const auto line = colourOf(*this, panelOutlineColourId);
+  const float alpha = _status[(size_t)box].active ? 1.0f : 0.55f;
+
+  // オン／オフの丸（電源の印）
+  {
+    const auto r = _power[(size_t)layer].toFloat().withSizeKeepingCentre(11.0f, 11.0f).translated(3.0f, 0.0f);
+    g.setColour(on ? accent : line);
+    if (on) {
+      g.fillEllipse(r);
+    } else {
+      g.drawEllipse(r, 1.5f);
+    }
+  }
+  g.setColour(text.withMultipliedAlpha(alpha));
+  g.setFont(Font(FontOptions(14.0f, Font::bold)));
+  g.drawText(boxTitle(box), _power[(size_t)layer].getRight(), _bounds[(size_t)box].getY(), CARD_TITLE_WIDTH,
+             _bounds[(size_t)box].getHeight(), Justification::centredLeft, false);
+
+  // 小さな波形
+  const auto& points = _wavePoints[(size_t)layer];
+  const auto w = _wave[(size_t)layer].toFloat();
+  if (points.size() > 1 && !w.isEmpty()) {
+    Path p;
+    for (size_t i = 0; i < points.size(); ++i) {
+      const float x = w.getX() + w.getWidth() * (float)i / (float)(points.size() - 1);
+      const float y = w.getCentreY() - points[i] * w.getHeight() * 0.5f;
+      if (i == 0) {
+        p.startNewSubPath(x, y);
+      } else {
+        p.lineTo(x, y);
+      }
+    }
+    g.setColour(colourOf(*this, scopeLineColourId).withMultipliedAlpha(alpha));
+    g.strokePath(p, PathStrokeType(1.2f));
+  }
+
+  // 音量の帯
+  const auto bar = _level[(size_t)layer].toFloat();
+  g.setColour(line.withMultipliedAlpha(0.6f));
+  g.fillRoundedRectangle(bar, 2.0f);
+  g.setColour(accent.withMultipliedAlpha(on ? 0.85f : 0.35f));
+  g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * _levels[(size_t)layer] / 100.0f), 2.0f);
+  g.setColour(text.withMultipliedAlpha(alpha));
+  g.setFont(Font(FontOptions(11.0f, Font::bold)));
+  g.drawText(on ? String(roundToInt(_levels[(size_t)layer])) + "%" : String("OFF"), bar, Justification::centred, false);
 }
 
 void SignalFlowBar::paint(Graphics& g) {
@@ -198,12 +332,7 @@ void SignalFlowBar::paint(Graphics& g) {
     g.setColour(text.withMultipliedAlpha(status.active ? 1.0f : 0.55f));
     const bool layer = box == Box::Layer1 || box == Box::Layer2;
     if (layer) {
-      // レイヤーは横長: 左に名前、右に一言
-      auto inner = r.reduced(8.0f, 0.0f);
-      g.setFont(Font(FontOptions(15.0f, Font::bold)));
-      g.drawText(boxTitle(box), inner.removeFromLeft(26.0f), Justification::centredLeft, false);
-      g.setFont(Font(FontOptions(12.0f)));
-      g.drawFittedText(status.summary, inner.toNearestInt(), Justification::centredLeft, 1);
+      paintLayerCard(g, box == Box::Layer1 ? 0 : 1);
     } else {
       auto inner = r.reduced(4.0f, 6.0f);
       g.setFont(Font(FontOptions(14.0f, Font::bold)));
