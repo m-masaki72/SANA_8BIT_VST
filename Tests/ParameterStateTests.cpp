@@ -40,8 +40,8 @@ class ParameterStateTests : public UnitTest {
       const int count = ids.size();
       ids.removeDuplicates(false);
       expectEquals(ids.size(), count);
-      // 8 + 2 + 5 + 2 + 2 + 4 + 32 + 4 + 1 + (16 + 4 + 3)
-      expectEquals(count, 83);
+      // 8 + 2 + 5 + 2 + 2 + 4 + 32 + 4 + 1 + (16 + 4 + 3) + レイヤー 5 × 2
+      expectEquals(count, 93);
     }
 
     beginTest("Parameter IDs used by saved projects still exist");

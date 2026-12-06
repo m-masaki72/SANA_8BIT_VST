@@ -239,3 +239,21 @@ class WavePatternParameters : public SynthParametersBase {
 
  private:
 };
+
+// レイヤーの重ね方（V3）。レイヤー 1 は接頭辞なし、レイヤー 2 は "L2_" の ID
+constexpr int LAYER_COUNT = 2;
+
+class LayerParameters : public SynthParametersBase {
+ public:
+  AudioParameterBool* Enable;
+  AudioParameterFloat* Level;       // %（0〜100）
+  AudioParameterInt* DetuneSemi;    // 半音
+  AudioParameterFloat* DetuneCent;  // セント
+  AudioParameterFloat* Pan;         // -100（左）〜 100（右）
+
+  explicit LayerParameters(int layerIndex);
+
+  ParameterList getParameters() override;
+
+  static String idPrefix(int layerIndex) { return layerIndex == 0 ? String() : "L" + String(layerIndex + 1) + "_"; }
+};

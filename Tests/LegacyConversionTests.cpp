@@ -307,7 +307,7 @@ class StepVoiceTests : public UnitTest {
     SimpleVoice* voice = nullptr;
 
     Rig() {
-      engine.palette.slots.fill(Wave::Slot::builtin(Wave::Shape::Square50));
+      engine.layers[0].palette.slots.fill(Wave::Slot::builtin(Wave::Shape::Square50));
       voice = new SimpleVoice(&engine, &params.vibratoParameters, &params.voicingParameters,
                               &params.optionsParameters);
       synth.addVoice(voice);
@@ -337,7 +337,7 @@ class StepVoiceTests : public UnitTest {
     beginTest("Note-off stops a Volume row that loops with no release point");
     {
       Rig rig;
-      auto& vol = rig.engine.table.row(RowKind::Volume);
+      auto& vol = rig.engine.layers[0].table.row(RowKind::Volume);
       vol.steps = {15, 10};
       vol.loopStart = 0;
       vol.loopEnd = 1;
@@ -350,7 +350,7 @@ class StepVoiceTests : public UnitTest {
     beginTest("Note-off before the release point jumps there without a step");
     {
       Rig rig;
-      auto& vol = rig.engine.table.row(RowKind::Volume);
+      auto& vol = rig.engine.layers[0].table.row(RowKind::Volume);
       vol.steps = {15, 15, 15, 15, 2, 2, 0};
       vol.releasePoint = 4;
       vol.length.ms = 100.0f;
@@ -378,7 +378,7 @@ class StepVoiceTests : public UnitTest {
       Rig open;
       const float openRms = sana_test::rms(open.render(100 * ms, -1), 0, 10 * ms, 100 * ms);
       Rig closed;
-      closed.engine.table.row(RowKind::Cutoff).steps = {20};
+      closed.engine.layers[0].table.row(RowKind::Cutoff).steps = {20};
       const auto out = closed.render(100 * ms, -1);
       const float closedRms = sana_test::rms(out, 0, 10 * ms, 100 * ms);
       expect(sana_test::allFinite(out));
@@ -389,7 +389,7 @@ class StepVoiceTests : public UnitTest {
     {
       auto crossings = [&](int note) {
         Rig rig;
-        auto& arp = rig.engine.table.row(RowKind::Arpeggio);
+        auto& arp = rig.engine.layers[0].table.row(RowKind::Arpeggio);
         arp.steps = {9};  // C4 + 9 = A4 (440 Hz)
         arp.mode = (int)ArpeggioMode::Fixed;
         AudioBuffer<float> out(1, 48000);
@@ -412,7 +412,7 @@ class StepVoiceTests : public UnitTest {
     beginTest("A row shortened while a note plays is clamped (no out-of-range read)");
     {
       Rig rig;
-      auto& wave = rig.engine.table.row(RowKind::Wave);
+      auto& wave = rig.engine.layers[0].table.row(RowKind::Wave);
       wave.steps = {0, 1, 2, 3, 0, 1, 2, 3};
       wave.length.ms = 1.0f;
       AudioBuffer<float> out(1, 512);

@@ -277,3 +277,17 @@ ParameterList WavePatternParameters::getParameters() {
 }
 
 //-----------------------------------------------------------------------------------------
+
+LayerParameters::LayerParameters(int layerIndex) {
+  const auto prefix = idPrefix(layerIndex);
+  const auto name = "Layer" + String(layerIndex + 1) + "-";
+  Enable = new AudioParameterBool(prefix + "LAYER_ENABLE", name + "Enable", layerIndex == 0);
+  Level = new AudioParameterFloat(prefix + "LAYER_LEVEL", name + "Level", {0.0f, 100.0f, 0.1f}, 100.0f);
+  DetuneSemi = new AudioParameterInt(prefix + "LAYER_DETUNE_SEMI", name + "Detune-Semi", -24, 24, 0);
+  DetuneCent = new AudioParameterFloat(prefix + "LAYER_DETUNE_CENT", name + "Detune-Cent", {-100.0f, 100.0f, 0.1f}, 0.0f);
+  Pan = new AudioParameterFloat(prefix + "LAYER_PAN", name + "Pan", {-100.0f, 100.0f, 0.1f}, 0.0f);
+}
+
+ParameterList LayerParameters::getParameters() {
+  return {Enable, Level, DetuneSemi, DetuneCent, Pan};
+}

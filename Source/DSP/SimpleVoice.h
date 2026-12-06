@@ -12,7 +12,8 @@
 #include "VoiceEngine.h"
 #include "Waveforms.h"
 
-// ステップ表（音量・アルペジオ・ピッチ・波形・カットオフ）で鳴らすボイス
+// ステップ表（音量・アルペジオ・ピッチ・波形・カットオフ）で鳴らすボイス。
+// 1 ノートで有効なレイヤー（最大 2 枚）をそれぞれの表で鳴らし、パンを付けて L/R に足す
 class SimpleVoice : public SynthesiserVoice {
  public:
   SimpleVoice(const VoiceEngine* engine, VibratoParameters* vibratoParams, VoicingParameters* voicingParams,
@@ -35,36 +36,63 @@ class SimpleVoice : public SynthesiserVoice {
  private:
   using RowKind = StepTable::RowKind;
 
+  // レイヤー 1 枚ぶんの再生の状態
+  struct Layer {
+    const LayerEngine* engine = nullptr;
+    bool active = false;
+
+    // ステップ表の再生位置（行ごと）
+    std::array<StepTable::Cursor, StepTable::ROW_COUNT> cursors;
+
+    // Cutoff 行のフィルタ（行が空なら通さない）
+    StateVariableFilter filter;
+    ValueSmoother cutoffSmoother;
+    float filterHz = -1.0f;
+
+    Waveforms waveForms;
+    float currentAngle = 0.0f;
+
+    // リリース点へ飛んだ時の音量の段差を、短い時間で 0 へ戻す
+    float jumpOffset = 0.0f;
+    int jumpRemaining = 0;
+    // 止める前の短いフェードアウト（-1 はなし）
+    int fadeRemaining = -1;
+
+    // ブロックの頭で決めるもの
+    std::array<double, StepTable::ROW_COUNT> stepsPerSample{};
+    bool useFilter = false;
+    bool fixedArpeggio = false;
+    // 2^(セント / 1200) はセントが変わった時だけ計算し直す
+    float tableCents = 0.0f;
+    float tableFactor = 1.0f;
+
+    const StepTable::Row& row(RowKind kind) const { return engine->table.row(kind); }
+    StepTable::Cursor& cursor(RowKind kind) { return cursors[(size_t)kind]; }
+    const StepTable::Cursor& cursor(RowKind kind) const { return cursors[(size_t)kind]; }
+    float rowValue(RowKind kind) const { return cursor(kind).value(row(kind), kind); }
+    float volumeGain(int smooth) const;
+    void clear();
+    void start();
+    void release(int smooth);
+    void startFadeOut(int smooth);
+  };
+
   void clear();
   void endVoice();
   void release();
-  void startFadeOut();
-  float volumeGain() const;
-  float rowValue(RowKind kind) const;
-  StepTable::Cursor& cursor(RowKind kind) { return cursors[(size_t)kind]; }
-  const StepTable::Cursor& cursor(RowKind kind) const { return cursors[(size_t)kind]; }
-  const StepTable::Row& row(RowKind kind) const { return _engine->table.row(kind); }
   void updateEnvParams();
+  bool anyLayerActive() const;
 
   const VoiceEngine* _engine;
   VibratoParameters* _vibratoParamsPtr;
   VoicingParameters* _voicingParamsPtr;
   OptionsParameters* _optionsParamsPtr;
 
-  // ビブラート・ポルタメント用のエンベロープ
+  std::array<Layer, ENGINE_LAYERS> layers;
+
+  // ビブラート・ポルタメント用のエンベロープ（ビブラートはレイヤー 1 だけ）
   AmpEnvelope vibratoEnv, portaEnv;
 
-  // ステップ表の再生位置（行ごと）
-  std::array<StepTable::Cursor, StepTable::ROW_COUNT> cursors;
-
-  // Cutoff 行のフィルタ（行が空なら通さない）
-  StateVariableFilter filter;
-  ValueSmoother cutoffSmoother;
-  float filterHz = -1.0f;
-
-  Waveforms waveForms;
-
-  float currentAngle = 0.0f;
   float vibratoAngle = 0.0f;
   float angleDelta = 0.0f;
   float portaAngleDelta = 0.0f;
@@ -75,11 +103,6 @@ class SimpleVoice : public SynthesiserVoice {
   // ノートオンからノートオフまで（リリース前）
   bool isHeld = false;
 
-  // リリース点へ飛んだ時の音量の段差を、短い時間で 0 へ戻す
-  float jumpOffset = 0.0f;
-  int jumpRemaining = 0;
-  // 止める前の短いフェードアウト（-1 はなし）
-  int fadeRemaining = -1;
   // 段差をつなぐ・フェードアウトのサンプル数
   int smoothSamples = 1;
 };

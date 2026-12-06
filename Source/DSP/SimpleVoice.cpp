@@ -38,13 +38,18 @@ SimpleVoice::SimpleVoice(const VoiceEngine* engine, VibratoParameters* vibratoPa
       _optionsParamsPtr(optionsParams),
       vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f),
       portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f) {
+  for (size_t i = 0; i < layers.size(); ++i) {
+    layers[i].engine = &engine->layers[i];
+  }
   clear();
 }
 
 void SimpleVoice::setCurrentPlaybackSampleRate(double newRate) {
   SynthesiserVoice::setCurrentPlaybackSampleRate(newRate);
-  waveForms.setSampleRate(newRate);
-  cutoffSmoother.prepare((float)newRate, CUTOFF_SMOOTH_SECONDS);
+  for (auto& l : layers) {
+    l.waveForms.setSampleRate(newRate);
+    l.cutoffSmoother.prepare((float)newRate, CUTOFF_SMOOTH_SECONDS);
+  }
   smoothSamples = std::max(1, (int)std::lround(newRate * SMOOTH_SECONDS));
 }
 
@@ -79,14 +84,23 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
 
   vibratoEnv.attackStart();
   portaEnv.attackStart();
+  // 無効なレイヤーは処理しない（すべて無効なら次のブロックの頭で止める）
+  for (auto& l : layers) {
+    if (l.engine->enabled) {
+      l.start();
+    }
+  }
+  isHeld = true;
+}
+
+void SimpleVoice::Layer::start() {
+  active = true;
   for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
     cursors[(size_t)i].start(row((RowKind)i));
   }
-
   filter.reset();
   filterHz = -1.0f;
   cutoffSmoother.reset(StateVariableFilter::cutoffToHz(rowValue(RowKind::Cutoff)));
-  isHeld = true;
 }
 
 /// キーリリースだとallowTailOff == true
@@ -109,41 +123,45 @@ void SimpleVoice::stopNote(float /*velocity*/, bool allowTailOff) {
   endVoice();
 }
 
-// ノートオフ: 各行をリリース点から先へ進める
+// ノートオフ: 各レイヤーの各行をリリース点から先へ進める
 void SimpleVoice::release() {
-  const float before = volumeGain();
   isHeld = false;
+  for (auto& l : layers) {
+    if (l.active) {
+      l.release(smoothSamples);
+    }
+  }
+}
+
+void SimpleVoice::Layer::release(int smooth) {
+  const float before = volumeGain(smooth);
   for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
     cursors[(size_t)i].release(row((RowKind)i));
   }
   // リリース点へ飛んで音量が変わっても、段差にせず短くつなぐ
   jumpOffset = before - rowValue(RowKind::Volume) / VOLUME_STEPS;
-  jumpRemaining = exactlyEqual(jumpOffset, 0.0f) ? 0 : smoothSamples;
+  jumpRemaining = exactlyEqual(jumpOffset, 0.0f) ? 0 : smooth;
 
   // ノートオフ後に終わらない音量の行（空、またはリリース後もループする）は、ここで止める
   const auto& volume = row(RowKind::Volume);
   if (volume.isEmpty() || volume.isLoopActive(true)) {
-    startFadeOut();
+    startFadeOut(smooth);
   }
 }
 
-void SimpleVoice::startFadeOut() {
+void SimpleVoice::Layer::startFadeOut(int smooth) {
   if (fadeRemaining < 0) {
-    fadeRemaining = smoothSamples;
+    fadeRemaining = smooth;
   }
 }
 
-float SimpleVoice::rowValue(RowKind kind) const {
-  return cursor(kind).value(row(kind), kind);
-}
-
-float SimpleVoice::volumeGain() const {
+float SimpleVoice::Layer::volumeGain(int smooth) const {
   float gain = rowValue(RowKind::Volume) / VOLUME_STEPS;
   if (jumpRemaining > 0) {
-    gain += jumpOffset * (float)jumpRemaining / (float)smoothSamples;
+    gain += jumpOffset * (float)jumpRemaining / (float)smooth;
   }
   if (fadeRemaining >= 0) {
-    gain *= (float)fadeRemaining / (float)smoothSamples;
+    gain *= (float)fadeRemaining / (float)smooth;
   }
   return std::max(0.0f, gain);
 }
@@ -155,9 +173,22 @@ void SimpleVoice::pitchWheelMoved(int newPitchWheelValue) {
 void SimpleVoice::controllerMoved(int /*controllerNumber*/,
                                   int /*newControllerValue*/) {}
 
+bool SimpleVoice::anyLayerActive() const {
+  for (const auto& l : layers) {
+    if (l.active) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
                                   int startSample, int numSamples) {
   if (getCurrentlyPlayingSound() == nullptr) {
+    return;
+  }
+  if (!anyLayerActive()) {
+    endVoice();
     return;
   }
 
@@ -180,118 +211,145 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   updateEnvParams();
 
   // 表が差し替わって行が短くなっていたら位置を直し、1 サンプルで進むステップ数を求める
-  std::array<double, StepTable::ROW_COUNT> stepsPerSample{};
-  for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
-    const auto& r = row((RowKind)i);
-    cursors[(size_t)i].fit(r);
-    stepsPerSample[(size_t)i] = 1.0 / (r.length.seconds(_engine->bpm) * (double)sampleRate);
+  for (auto& l : layers) {
+    if (!l.active) {
+      continue;
+    }
+    for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
+      const auto& r = l.row((RowKind)i);
+      l.cursors[(size_t)i].fit(r);
+      l.stepsPerSample[(size_t)i] = 1.0 / (r.length.seconds(_engine->bpm) * (double)sampleRate);
+    }
+    l.useFilter = !l.row(RowKind::Cutoff).isEmpty();
+    l.fixedArpeggio = l.row(RowKind::Arpeggio).mode == (int)StepTable::ArpeggioMode::Fixed;
   }
-  const auto& palette = _engine->palette.slots;
-  const bool dcBlock = _engine->dcBlock;
-  const bool useFilter = !row(RowKind::Cutoff).isEmpty();
-  const bool fixedArpeggio = row(RowKind::Arpeggio).mode == (int)StepTable::ArpeggioMode::Fixed;
-
-  // 2^(セント / 1200) はセントが変わった時だけ計算し直す
-  float tableCents = 0.0f;
-  float tableFactor = 1.0f;
+  const bool stereo = outputBuffer.getNumChannels() >= 2;
 
   while (--numSamples >= 0) {
-    // リリース後に音量の行が終わったら止める（音が残っていれば短くフェードアウトしてから）
-    if (!isHeld && fadeRemaining < 0 && cursor(RowKind::Volume).isFinished(row(RowKind::Volume))) {
-      if (rowValue(RowKind::Volume) <= 0.0f && jumpRemaining == 0) {
-        endVoice();
-        break;
-      }
-      startFadeOut();
+    // Vibratoのモジュレーション影響度計算（レイヤー 1 だけ）
+    float modulationFactor = 0.0f;
+    if (isVibratoEnabled && !isInVibratoDelay) {
+      modulationFactor = layers[0].waveForms.sine(vibratoAngle) * vibratoAmount * vibratoEnv.getValue();
     }
-    if (fadeRemaining == 0) {
+    // pow(2, 0) == 1 なので、ビブラートが掛かっていない時は pow を省く
+    const auto pitchModulationFactor =
+        (modulationFactor != 0.0f) ? fastExp2(modulationFactor * (1.0f / 12.0f)) : 1.0f;
+    const float portaAmount = (isPortaMode && portaAngleDelta > 0.0f) ? 1.0f - portaEnv.getValue() : 0.0f;
+
+    float outL = 0.0f;
+    float outR = 0.0f;
+    for (size_t li = 0; li < layers.size(); ++li) {
+      auto& l = layers[li];
+      if (!l.active) {
+        continue;
+      }
+      // リリース後に音量の行が終わったら止める（音が残っていれば短くフェードアウトしてから）
+      if (!isHeld && l.fadeRemaining < 0 && l.cursor(RowKind::Volume).isFinished(l.row(RowKind::Volume))) {
+        if (l.rowValue(RowKind::Volume) <= 0.0f && l.jumpRemaining == 0) {
+          l.active = false;
+          continue;
+        }
+        l.startFadeOut(smoothSamples);
+      }
+      if (l.fadeRemaining == 0) {
+        l.active = false;
+        continue;
+      }
+
+      // Arpeggio（半音）と Pitch（セント）
+      float semitones = l.rowValue(RowKind::Arpeggio);
+      if (l.fixedArpeggio) {
+        semitones += (float)(FIXED_ARPEGGIO_BASE_NOTE - noteNumber);
+      }
+      const float cents = semitones * 100.0f + l.rowValue(RowKind::Pitch);
+      if (!exactlyEqual(cents, l.tableCents)) {
+        l.tableCents = cents;
+        l.tableFactor = fastExp2(cents * (1.0f / 1200.0f));
+      }
+
+      // このサンプルで進める角度（ノイズのクロックにも使う）
+      const float detune = l.engine->detuneFactor;
+      auto delta = angleDelta * pitchBendFactor * (li == 0 ? pitchModulationFactor : 1.0f) * l.tableFactor * detune;
+      // ポルタメントを反映
+      if (portaAmount > 0.0f) {
+        delta -= (angleDelta - portaAngleDelta) * portaAmount * detune;
+      }
+
+      // 現在のサンプル値を計算する（Wave 行でパレットの枠を選ぶ）
+      const int slot = jlimit(0, Wave::PALETTE_SIZE - 1, (int)l.rowValue(RowKind::Wave));
+      auto currentSample = l.waveForms.render(l.engine->palette.slots[(size_t)slot], l.currentAngle, delta);
+      if (l.engine->dcBlock) {
+        currentSample = l.waveForms.dcBlock(currentSample);
+      }
+
+      if (l.useFilter) {
+        const float hz = l.cutoffSmoother.next(StateVariableFilter::cutoffToHz(l.rowValue(RowKind::Cutoff)));
+        if (!exactlyEqual(hz, l.filterHz)) {
+          l.filterHz = hz;
+          l.filter.setCoefficients(hz, 0.0f, sampleRate);
+        }
+        currentSample = l.filter.process(currentSample);
+      }
+
+      currentSample *= l.volumeGain(smoothSamples) * level;
+      currentSample *= l.engine->level;
+      outL += currentSample * l.engine->gainL;
+      outR += currentSample * l.engine->gainR;
+
+      //NOTE: 以降はサイクル更新処理を行う
+      l.currentAngle = wrapAngle(l.currentAngle + delta);
+      for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
+        l.cursors[(size_t)i].advance(l.row((RowKind)i), l.stepsPerSample[(size_t)i]);
+      }
+      if (l.jumpRemaining > 0) {
+        --l.jumpRemaining;
+      }
+      if (l.fadeRemaining > 0) {
+        --l.fadeRemaining;
+      }
+    }
+
+    if (!anyLayerActive()) {
       endVoice();
       break;
     }
 
-    // Vibratoのモジュレーション影響度計算
-    float modulationFactor = 0.0f;
-    if (isVibratoEnabled && !isInVibratoDelay) {
-      modulationFactor = waveForms.sine(vibratoAngle) * vibratoAmount * vibratoEnv.getValue();
-    }
-
-    // このサンプルで進める角度（ノイズのクロックにも使う）
-    // pow(2, 0) == 1 なので、ビブラートが掛かっていない時は pow を省く
-    const auto pitchModulationFactor =
-        (modulationFactor != 0.0f) ? fastExp2(modulationFactor * (1.0f / 12.0f)) : 1.0f;
-
-    // Arpeggio（半音）と Pitch（セント）
-    float semitones = rowValue(RowKind::Arpeggio);
-    if (fixedArpeggio) {
-      semitones += (float)(FIXED_ARPEGGIO_BASE_NOTE - noteNumber);
-    }
-    const float cents = semitones * 100.0f + rowValue(RowKind::Pitch);
-    if (!exactlyEqual(cents, tableCents)) {
-      tableCents = cents;
-      tableFactor = fastExp2(cents * (1.0f / 1200.0f));
-    }
-
-    auto delta = angleDelta * pitchBendFactor * pitchModulationFactor * tableFactor;
-    // ポルタメントを反映
-    if (isPortaMode && portaAngleDelta > 0.0f) {
-      delta -= (angleDelta - portaAngleDelta) * (1.0f - portaEnv.getValue());
-    }
-
-    // 現在のサンプル値を計算する（Wave 行でパレットの枠を選ぶ）
-    const int slot = jlimit(0, Wave::PALETTE_SIZE - 1, (int)rowValue(RowKind::Wave));
-    auto currentSample = waveForms.render(palette[(size_t)slot], currentAngle, delta);
-    if (dcBlock) {
-      currentSample = waveForms.dcBlock(currentSample);
-    }
-
-    if (useFilter) {
-      const float hz = cutoffSmoother.next(StateVariableFilter::cutoffToHz(rowValue(RowKind::Cutoff)));
-      if (!exactlyEqual(hz, filterHz)) {
-        filterHz = hz;
-        filter.setCoefficients(hz, 0.0f, sampleRate);
-      }
-      currentSample = filter.process(currentSample);
-    }
-
-    currentSample *= volumeGain() * level;
-
-    // バッファ書き込み
-    for (auto channelNum = outputBuffer.getNumChannels(); --channelNum >= 0;) {
-      outputBuffer.addSample(channelNum, startSample, currentSample);
+    // バッファ書き込み（1ch なら L と R の平均）
+    if (stereo) {
+      outputBuffer.addSample(0, startSample, outL);
+      outputBuffer.addSample(1, startSample, outR);
+    } else {
+      outputBuffer.addSample(0, startSample, 0.5f * (outL + outR));
     }
     ++startSample;
 
-    //NOTE: 以降はサイクル更新処理を行う
-    currentAngle = wrapAngle(currentAngle + delta);
     vibratoAngle = wrapAngle(vibratoAngle + vibratoStep);
-
-    for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
-      cursors[(size_t)i].advance(row((RowKind)i), stepsPerSample[(size_t)i]);
-    }
-    if (jumpRemaining > 0) {
-      --jumpRemaining;
-    }
-    if (fadeRemaining > 0) {
-      --fadeRemaining;
-    }
-
     vibratoEnv.cycle(sampleRate);
     portaEnv.cycle(sampleRate);
   }
 }
 
-void SimpleVoice::clear() {
+void SimpleVoice::Layer::clear() {
+  active = false;
   currentAngle = 0.0f;
+  jumpOffset = 0.0f;
+  jumpRemaining = 0;
+  fadeRemaining = -1;
+  tableCents = 0.0f;
+  tableFactor = 1.0f;
+  waveForms.init();
+}
+
+void SimpleVoice::clear() {
   vibratoAngle = 0.0f;
   angleDelta = 0.0f;
   // portaAngleDelta = 0.0f; // portaはリセットしない
   level = 0.0f;
   pitchBend = 0.0f;
   isHeld = false;
-  jumpOffset = 0.0f;
-  jumpRemaining = 0;
-  fadeRemaining = -1;
-  waveForms.init();
+  for (auto& l : layers) {
+    l.clear();
+  }
 }
 
 // ボイスを完全に停止する

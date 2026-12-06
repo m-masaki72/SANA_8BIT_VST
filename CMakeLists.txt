@@ -172,6 +172,7 @@ if(SANA_BUILD_TESTS)
         Tests/StateVariableFilterTests.cpp
         Tests/StepTableStateTests.cpp
         Tests/PatchStateTests.cpp
+        Tests/LayerTests.cpp
         Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp

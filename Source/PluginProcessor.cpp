@@ -55,15 +55,17 @@ PluginProcessor ::PluginProcessor ()
   for (auto* group : allParameterGroups()) {
     group->addAllParameters(*this);
   }
-  LegacyConversion::reserve(voiceEngine.table);
+  for (auto& layer : voiceEngine.layers) {
+    LegacyConversion::reserve(layer.table);
+  }
 }
 
 PluginProcessor ::~PluginProcessor () {}
 
-std::array<SynthParametersBase*, 10> PluginProcessor::allParameterGroups() {
+std::array<SynthParametersBase*, 12> PluginProcessor::allParameterGroups() {
   return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
           &voicingParameters,  &optionsParameters,  &midiEchoParameters,       &waveformMemoryParameters,
-          &filterParameters,   &wavePatternParameters};
+          &filterParameters,   &wavePatternParameters, &layer1Parameters,      &layer2Parameters};
 }
 
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
@@ -259,7 +261,8 @@ void PluginProcessor::setStateInformation(const void* data,
 // ボイシング・オプション・波形メモリ・パターンの中身・エコーやフィルタの数値はユーザーの設定として残す（v2 と同じ範囲）
 void PluginProcessor::resetSoundToDefaults() {
   auto reset = [](RangedAudioParameter* p) { p->setValueNotifyingHost(p->getDefaultValue()); };
-  for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters}) {
+  for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters,
+                                                                  &layer1Parameters, &layer2Parameters}) {
     for (auto* p : group->getParameters()) {
       reset(p);
     }
@@ -294,7 +297,7 @@ void PluginProcessor::addVoice(Synthesiser& target) {
 }
 
 Patch::Data PluginProcessor::patchFromKnobs() {
-  Patch::Data data;
+  auto data = patch.snapshot();  // レイヤー 2 は今のパッチのまま
   bool dcBlock = false;  // パッチでは使わない（V3 ステップ 3 のエフェクトの「回路」へ移す）
   LegacyConversion::convert(
       LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters),
@@ -313,22 +316,42 @@ void PluginProcessor::updateVoiceEngine() {
       }
     }
   }
-  if (patch.isActive()) {
-    // 表の行は reserve 済みなので、コピーで確保は起きない
-    if (const auto* data = patch.acquire(); data != appliedPatch) {
-      voiceEngine.table = data->layers[0].table;
-      voiceEngine.palette = data->layers[0].palette;
-      voiceEngine.dcBlock = false;
-      appliedPatch = data;
-      hasConvertedKnobs = false;
+
+  // レイヤーの重ね方（つまみ）
+  const auto layerParams = layerParameters();
+  for (size_t i = 0; i < voiceEngine.layers.size(); ++i) {
+    auto& layer = voiceEngine.layers[i];
+    const auto* params = layerParams[i];
+    layer.enabled = params->Enable->get();
+    layer.level = params->Level->get() / 100.0f;
+    const float cents = (float)params->DetuneSemi->get() * 100.0f + params->DetuneCent->get();
+    layer.detuneFactor = exactlyEqual(cents, 0.0f) ? 1.0f : std::exp2(cents / 1200.0f);
+    layer.setPan(params->Pan->get() / 100.0f);
+  }
+
+  // 表とパレット: パッチで鳴らす時は両レイヤーともパッチから。
+  // つまみから鳴らす時は、レイヤー 1 をつまみから変換し、レイヤー 2 はパッチの値を使う
+  // （表の行は reserve 済みなので、コピーで確保は起きない）
+  const bool active = patch.isActive();
+  const auto* data = patch.acquire();
+  if (data != appliedPatch || active != appliedPatchActive) {
+    for (size_t i = active ? 0 : 1; i < voiceEngine.layers.size(); ++i) {
+      voiceEngine.layers[i].table = data->layers[i].table;
+      voiceEngine.layers[i].palette = data->layers[i].palette;
+      voiceEngine.layers[i].dcBlock = false;
     }
+    appliedPatch = data;
+    appliedPatchActive = active;
+    hasConvertedKnobs = false;
+  }
+  if (active) {
     return;
   }
-  appliedPatch = nullptr;
+  auto& first = voiceEngine.layers[0];
   const auto knobs =
       LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters);
   if (!hasConvertedKnobs || knobs != convertedKnobs) {
-    LegacyConversion::convert(knobs, voiceEngine.table, voiceEngine.palette, voiceEngine.dcBlock);
+    LegacyConversion::convert(knobs, first.table, first.palette, first.dcBlock);
     convertedKnobs = knobs;
     hasConvertedKnobs = true;
   }
