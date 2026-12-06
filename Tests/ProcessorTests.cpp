@@ -258,6 +258,45 @@ class ProcessorTests : public UnitTest {
       expect(allFinite(out));
       expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
     }
+
+    beginTest("Stereo output: centred content is identical on L and R, echo included");
+    {
+      Fixture f;
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      const auto out = f.render(f.seconds(0.4), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.05), 69)});
+      expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
+      float maxDiff = 0.0f;
+      for (int i = 0; i < out.getNumSamples(); ++i) {
+        maxDiff = std::max(maxDiff, std::abs(out.getSample(0, i) - out.getSample(1, i)));
+      }
+      expectEquals(maxDiff, 0.0f);
+    }
+
+    beginTest("Mono output layout gets the L/R mix and matches the stereo render");
+    {
+      Fixture stereo;
+      const auto ref = stereo.render(stereo.seconds(0.1), {Fixture::noteOn(0, 69)});
+
+      PluginProcessor mono;
+      mono.setPlayConfigDetails(0, 1, 48000.0, 512);
+      mono.prepareToPlay(48000.0, 512);
+      AudioBuffer<float> buffer(1, 512);
+      MidiBuffer midi;
+      float maxDiff = 0.0f;
+      for (int pos = 0; pos + 512 <= ref.getNumSamples(); pos += 512) {
+        buffer.clear();
+        midi.clear();
+        if (pos == 0) {
+          midi.addEvent(MidiMessage::noteOn(1, 69, 1.0f), 0);
+        }
+        mono.processBlock(buffer, midi);
+        for (int i = 0; i < 512; ++i) {
+          maxDiff = std::max(maxDiff, std::abs(buffer.getSample(0, i) - ref.getSample(0, pos + i)));
+        }
+      }
+      mono.releaseResources();
+      expectLessThan(maxDiff, 1e-6f);
+    }
   }
 };
 

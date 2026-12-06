@@ -112,17 +112,20 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
 
   dsp::ProcessSpec spec = dsp::ProcessSpec();
   spec.sampleRate = sampleRate;
-  spec.numChannels = (uint32)getTotalNumOutputChannels();
+  spec.numChannels = (uint32)INTERNAL_CHANNELS;
   spec.maximumBlockSize = (uint32)samplesPerBlock;
   initEffecters(spec);
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
 
-  echo.setSampleRate((int)sampleRate);
-  echo.clear();
+  for (auto& e : echo) {
+    e.setSampleRate((int)sampleRate);
+    e.clear();
+  }
 
-  // 全ボイスは全チャンネルに同じ値を書くので、内部処理はモノラル1chで行い最後に複製する
-  upSampleBuffer.setSize(1, samplesPerBlock * UP_SAMPLING_FACTOR);
+  // 内部はステレオ 2ch で処理し、出力が 1ch なら最後に混ぜる
+  upSampleBuffer.setSize(INTERNAL_CHANNELS, samplesPerBlock * UP_SAMPLING_FACTOR);
+  internalBuffer.setSize(INTERNAL_CHANNELS, samplesPerBlock);
   upMidi.ensureSize(4096);
 }
 
@@ -134,7 +137,7 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // 高サンプルのバッファを用意しておく（容量内ならメモリ確保は発生しない）
   buffer.clear();
-  upSampleBuffer.setSize(1, upNumSamples, false, false, true);
+  upSampleBuffer.setSize(INTERNAL_CHANNELS, upNumSamples, false, false, true);
   upSampleBuffer.clear();
 
   // MIDIキーボードUI情報の更新
@@ -161,19 +164,16 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   // 非アクティブ側はリリース中のボイスだけを鳴らす（アクティブなボイスが無ければ何もしない）
   inactiveSynth.renderNextBlock(upSampleBuffer, emptyMidi, 0, upNumSamples);
 
-  // アンチエイリアス + ダウンサンプリング
-  antiAliasFilter.process(buffer, upSampleBuffer);
+  // アンチエイリアス + ダウンサンプリング（内部のステレオ 2ch）
+  internalBuffer.setSize(INTERNAL_CHANNELS, numSamples, false, false, true);
+  antiAliasFilter.process(internalBuffer, upSampleBuffer);
 
-  // エフェクトセクション
-  if (buffer.getNumChannels() == 0) {
-    return;
-  }
-  // ch0 だけ処理して他チャンネルへ複製（各段はチャンネル独立なので結果は全ch処理と同一）
-  dsp::AudioBlock<float> audioBlock = dsp::AudioBlock<float>(buffer).getSingleChannelBlock(0);
+  // エフェクトセクション（ステレオ）
+  dsp::AudioBlock<float> audioBlock(internalBuffer);
   dsp::ProcessContextReplacing<float> context(audioBlock);
 
   // エコー（ボイスを混ぜた後。遅延した写しの足し算なので、ボイスごとにかけた v2 とほぼ同じ音）
-  processEcho(buffer.getWritePointer(0), numSamples);
+  processEcho(internalBuffer, numSamples);
 
   // ゲインを上げる
   drive.setGainDecibels(chipOscParameters.VolumeLevel->get());
@@ -184,12 +184,23 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // クリッピング処理
   clipper.process(context);
-  for (auto ch = 1; ch < buffer.getNumChannels(); ++ch) {
-    buffer.copyFrom(ch, 0, buffer, 0, 0, numSamples);
+
+  // 出力へ: 2ch 以上なら L/R をそのまま（3ch 目以降は無音）、1ch なら L と R の平均
+  const auto outChannels = buffer.getNumChannels();
+  if (outChannels == 0) {
+    return;
+  }
+  if (outChannels == 1) {
+    buffer.copyFrom(0, 0, internalBuffer.getReadPointer(0), numSamples, 0.5f);
+    buffer.addFrom(0, 0, internalBuffer, 1, 0, numSamples, 0.5f);
+  } else {
+    for (int ch = 0; ch < INTERNAL_CHANNELS; ++ch) {
+      buffer.copyFrom(ch, 0, internalBuffer, ch, 0, numSamples);
+    }
   }
 
   // ⑧現時点でオーディオバッファで保持しているサンプルデータをScopeDataCollectorクラスのオブジェクトに渡す。
-  scopeDataCollector.process(buffer.getReadPointer(0),
+  scopeDataCollector.process(internalBuffer.getReadPointer(0),
                              (size_t)buffer.getNumSamples());
 }
 
@@ -289,29 +300,35 @@ void PluginProcessor::updateVoiceEngine() {
   }
 }
 
-void PluginProcessor::processEcho(float* samples, int numSamples) {
+void PluginProcessor::processEcho(AudioBuffer<float>& stereo, int numSamples) {
   const bool enabled = midiEchoParameters.IsEchoEnable->get();
   if (!enabled) {
     // 無効にしたら残りを捨てる（次に有効にした時に古い音が鳴らないように）
     if (wasEchoEnabled) {
-      echo.clear();
+      for (auto& e : echo) {
+        e.clear();
+      }
     }
     wasEchoEnabled = false;
     return;
   }
   wasEchoEnabled = true;
-  echo.updateParam(midiEchoParameters.EchoDuration->get(), midiEchoParameters.EchoRepeat->get());
-  const auto repeats = echo.getEchoCount();
   const auto amp = midiEchoParameters.VolumeOffset->get() / 100.0f;
-  for (int i = 0; i < numSamples; ++i) {
-    // 書き込む前に読む: getSample(r) は (r+1)×エコー時間 前のサンプル × 音量^(r+1)
-    float sum = 0.0f;
-    for (int r = 0; r < repeats; ++r) {
-      sum += echo.getSample(r);
+  for (int ch = 0; ch < INTERNAL_CHANNELS; ++ch) {
+    auto& e = echo[(size_t)ch];
+    e.updateParam(midiEchoParameters.EchoDuration->get(), midiEchoParameters.EchoRepeat->get());
+    const auto repeats = e.getEchoCount();
+    auto* samples = stereo.getWritePointer(ch);
+    for (int i = 0; i < numSamples; ++i) {
+      // 書き込む前に読む: getSample(r) は (r+1)×エコー時間 前のサンプル × 音量^(r+1)
+      float sum = 0.0f;
+      for (int r = 0; r < repeats; ++r) {
+        sum += e.getSample(r);
+      }
+      e.addSample(samples[i], amp);
+      e.cycle();
+      samples[i] += sum;
     }
-    echo.addSample(samples[i], amp);
-    echo.cycle();
-    samples[i] += sum;
   }
 }
 
