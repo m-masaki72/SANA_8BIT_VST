@@ -112,15 +112,24 @@ void convertColor(const Knobs& k, Row& row) {
 
 // Wave Pattern → Wave 行 + パレット。v2 はパターンの値 v で WaveTypes[3 - v] を鳴らしたので、
 // パレットの枠 s = WaveTypes[s]、ステップの値 = 3 - v にする
-void convertWave(const Knobs& k, Row& row, StepTable::WavePalette& palette) {
+void convertWave(const Knobs& k, Row& row, Wave::Palette& palette, bool& dcBlock) {
   clearRow(row);
+  dcBlock = false;
   if (!k.patternEnabled) {
-    palette.waves.fill(k.oscWave);
+    palette.slots.fill(slotFromLegacyWave(k.oscWave, k.memory, dcBlock));
     return;
   }
-  static_assert(WAVEPATTERN_TYPES == StepTable::PALETTE_SIZE, "パレットの枠数は v2 の Wave Pattern と同じ");
-  for (int s = 0; s < StepTable::PALETTE_SIZE; ++s) {
-    palette.waves[(size_t)s] = k.patternWaves[(size_t)s];
+  static_assert(WAVEPATTERN_TYPES == Wave::PALETTE_SIZE, "パレットの枠数は v2 の Wave Pattern と同じ");
+  for (int s = 0; s < Wave::PALETTE_SIZE; ++s) {
+    bool nes = false;
+    palette.slots[(size_t)s] = slotFromLegacyWave(k.patternWaves[(size_t)s], k.memory, nes);
+    // 鳴らさない枠の NES は数えない
+    for (auto v : k.pattern) {
+      if ((WAVEPATTERN_TYPES - 1) - juce::jlimit(0, WAVEPATTERN_TYPES - 1, v) == s) {
+        dcBlock = dcBlock || nes;
+        break;
+      }
+    }
   }
   for (auto v : k.pattern) {
     row.steps.push_back((WAVEPATTERN_TYPES - 1) - juce::jlimit(0, WAVEPATTERN_TYPES - 1, v));
@@ -139,10 +148,38 @@ bool Knobs::operator==(const Knobs& o) const {
          exactlyEqual(release, o.release) && colorType == o.colorType &&
          exactlyEqual(colorDuration, o.colorDuration) && sweep == o.sweep && exactlyEqual(sweepTime, o.sweepTime) &&
          oscWave == o.oscWave && patternEnabled == o.patternEnabled && patternLoop == o.patternLoop &&
-         exactlyEqual(patternStepTime, o.patternStepTime) && pattern == o.pattern && patternWaves == o.patternWaves;
+         exactlyEqual(patternStepTime, o.patternStepTime) && pattern == o.pattern && patternWaves == o.patternWaves &&
+         memory == o.memory;
 }
 
-Knobs read(const ChipOscillatorParameters& osc, const SweepParameters& sweep, const WavePatternParameters& pattern) {
+Wave::Slot slotFromLegacyWave(int waveIndex, const Wave::CustomSamples& memory, bool& nesSquare) {
+  using Wave::Shape;
+  using Wave::Slot;
+  nesSquare = false;
+  switch (waveIndex) {
+    case WAVE_NES_SQUARE:      nesSquare = true; return Slot::builtin(Shape::Square50);
+    case WAVE_NES_SQUARE25:    nesSquare = true; return Slot::builtin(Shape::Square25);
+    case WAVE_NES_SQUARE125:   nesSquare = true; return Slot::builtin(Shape::Square12);
+    case WAVE_NES_TRIANGLE:    return Slot::builtin(Shape::StepTriangle);
+    case WAVE_NES_LONG_NOISE:  return Slot::builtin(Shape::NoiseLong);
+    case WAVE_NES_SHORT_NOISE: return Slot::builtin(Shape::NoiseShort);
+    case WAVE_SQUARE:          return Slot::builtin(Shape::Square50);
+    case WAVE_SQUARE25:        return Slot::builtin(Shape::Square25);
+    case WAVE_SQUARE125:       return Slot::builtin(Shape::Square12);
+    case WAVE_TRIANGLE:        return Slot::builtin(Shape::Triangle);
+    case WAVE_SINE:            return Slot::builtin(Shape::Sine);
+    case WAVE_SAW:             return Slot::builtin(Shape::Saw);
+    case WAVE_NOISE:           return Slot::builtin(Shape::NoiseWhite);
+    case WAVE_ROUGH_SINE:      return Slot::customOf(Wave::roughSineTemplate());
+    case WAVE_ROUGH_SAW:       return Slot::customOf(Wave::roughSawTemplate());
+    case WAVE_ROUGH_NOISE:     return Slot::builtin(Shape::NoiseRough);
+    case WAVE_MEMORY:          return Slot::customOf(memory);
+    default:                   return Slot::builtin(Shape::Square50);
+  }
+}
+
+Knobs read(const ChipOscillatorParameters& osc, const SweepParameters& sweep, const WavePatternParameters& pattern,
+           const WaveformMemoryParameters& memory) {
   Knobs k;
   k.attack = osc.Attack->get();
   k.decay = osc.Decay->get();
@@ -162,6 +199,9 @@ Knobs read(const ChipOscillatorParameters& osc, const SweepParameters& sweep, co
   for (size_t i = 0; i < k.patternWaves.size(); ++i) {
     k.patternWaves[i] = pattern.WaveTypes[i]->getIndex();
   }
+  for (size_t i = 0; i < k.memory.size(); ++i) {
+    k.memory[i] = memory.WaveSamplesArray[i]->get();
+  }
   return k;
 }
 
@@ -171,11 +211,11 @@ void reserve(StepTable::Table& table) {
   }
 }
 
-void convert(const Knobs& knobs, StepTable::Table& table, StepTable::WavePalette& palette) {
+void convert(const Knobs& knobs, StepTable::Table& table, Wave::Palette& palette, bool& dcBlock) {
   convertAdsr(knobs, table.row(RowKind::Volume));
   convertColor(knobs, table.row(RowKind::Arpeggio));
   convertSweep(knobs, table.row(RowKind::Pitch));
-  convertWave(knobs, table.row(RowKind::Wave), palette);
+  convertWave(knobs, table.row(RowKind::Wave), palette, dcBlock);
   clearRow(table.row(RowKind::Cutoff));
   table.sanitize();
 }

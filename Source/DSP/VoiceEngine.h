@@ -11,9 +11,12 @@
 #pragma once
 
 #include "StepTable.h"
+#include "WavePalette.h"
 
 struct VoiceEngine {
   StepTable::Table table;
-  StepTable::WavePalette palette;
+  Wave::Palette palette;
+  // v2 の NES_Square の DC カット（ボイスごと）。エフェクトの「回路」ができたらそちらへ移す
+  bool dcBlock = false;
   double bpm = StepTable::StepLength::FALLBACK_BPM;  // テンポ同期の行に使う（最後に取れた値）
 };
