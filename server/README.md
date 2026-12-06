@@ -22,7 +22,7 @@ SANA 8bit VST の AI バー（[Generate]）から指示文を受け取り、音�
 |---|---|
 | 200 `{"proposals": [...]}` | 最大 3 案（名前 24 字・説明 80 字に切る） |
 | 400 / 413 `bad_request` | 入力が不正・大きすぎる（数えない） |
-| 429 `limit_install` / `limit_global` | 1 日の上限（ID ごと 100 回・全体 1,000 回、UTC で日替わり） |
+| 429 `limit_install` / `limit_global` | 1 日の上限（ID ごと 30 回・全体 300 回、UTC で日替わり） |
 | 422 `refused` | AI が断った |
 | 502 `upstream` / `incomplete` / `bad_output`、503 `busy` | AI 側の失敗（`upstream` / `busy` は数えない） |
 
