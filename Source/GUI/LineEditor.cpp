@@ -274,12 +274,12 @@ String LineEditor::summary() const {
 void LineEditor::paint(Graphics& g) {
   const auto outline = colourOf(*this, panelOutlineColourId);
   const auto text = findColour(Label::textColourId);
-  const auto line = colourOf(*this, scopeLineColourId);
+  const auto line = colourOf(*this, layerColourId(_layer));
   const auto accent = colourOf(*this, accentColourId);
   g.setColour(outline);
   g.drawRect(getLocalBounds(), 1);
 
-  g.setColour(text);
+  g.setColour(line);
   g.setFont(Font(FontOptions(14.0f, Font::bold)));
   g.drawText("L" + String(_layer + 1) + "  " + SequenceList::rowName(_kind), _header.reduced(6, 0),
              Justification::centredLeft, false);

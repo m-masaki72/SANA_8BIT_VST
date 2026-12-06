@@ -264,7 +264,7 @@ void SignalFlowBar::paintLayerCard(Graphics& g, int layer) {
   const auto box = layer == 0 ? Box::Layer1 : Box::Layer2;
   const bool on = _processor.layerParameters()[(size_t)layer]->Enable->get();
   const auto text = findColour(Label::textColourId);
-  const auto accent = colourOf(*this, accentColourId);
+  const auto accent = colourOf(*this, layerColourId(layer));
   const auto line = colourOf(*this, panelOutlineColourId);
   const float alpha = _status[(size_t)box].active ? 1.0f : 0.55f;
 
@@ -318,7 +318,7 @@ void SignalFlowBar::paint(Graphics& g) {
   const auto accent = colourOf(*this, accentColourId);
 
   // 線: L1・L2 → MIXER と、箱から次の箱へ
-  g.setColour(line);
+  g.setColour(colourOf(*this, flowLineColourId));
   {
     const auto mixer = _bounds[(size_t)Box::Mixer].toFloat();
     for (auto box : {Box::Layer1, Box::Layer2}) {

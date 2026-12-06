@@ -26,10 +26,22 @@ enum ColourIds {
   pageButtonColourId,               // ページ切り替えボタン
   pageButtonOnColourId,             // 選ばれているページ
   versionTextColourId,              // 右上の版表示
+  layer1AccentColourId,             // レイヤー 1 のカード・線
+  layer2AccentColourId,             // レイヤー 2 のカード・線（1 と明るさも違える）
+  aiAccentColourId,                 // AI の提案（差分の線）
+  okAccentColourId,                 // 決定・メーター
+  flowLineColourId,                 // 信号の流れの線・矢印
 };
 
+constexpr int FIRST_COLOUR_ID = backgroundColourId;
+constexpr int LAST_COLOUR_ID = flowLineColourId;
+
+// レイヤー（0 / 1）の色 ID
+constexpr int layerColourId(int layer) { return layer == 0 ? layer1AccentColourId : layer2AccentColourId; }
+
 #define SANA_THEMES(X)        \
-  X(Default, "SANA Purple")   \
+  X(Night, "SANA Night")      \
+  X(Purple, "SANA Purple")    \
   X(NES, "NES")               \
   X(GameBoy, "Game Boy")      \
   X(Dark, "Dark")
@@ -39,9 +51,11 @@ enum class ThemeId { SANA_THEMES(SANA_THEME_ENUM) Count };
 #undef SANA_THEME_ENUM
 
 constexpr int THEME_COUNT = (int)ThemeId::Count;
+// 既定のテーマ（設定が無い・名前が分からないとき）。v2 の紫は Purple
+constexpr ThemeId DEFAULT_THEME = ThemeId::Night;
 
 String themeName(ThemeId id);
-// 名前からテーマを探す。見つからなければ Default
+// 名前からテーマを探す。見つからなければ DEFAULT_THEME
 ThemeId themeFromName(const String& name);
 
 // テーマ 1 つぶんの色
@@ -49,6 +63,7 @@ struct Theme {
   Colour background, panelOutline, panelTitle, text, grid, accent, scopeLine, scopeAxis;
   Colour pageButton, pageButtonOn, widgetBackground, widgetOutline;
   Colour sliderTrack, sliderThumb, sliderBackground;
+  Colour layer1, layer2, ai, ok, flowLine;
 };
 
 Theme themeOf(ThemeId id);
@@ -61,14 +76,14 @@ Colour colourOf(const Component& component, int colourId);
 
 class SanaLookAndFeel : public LookAndFeel_V4 {
  public:
-  explicit SanaLookAndFeel(ThemeId id = ThemeId::Default) { applyTheme(id); }
+  explicit SanaLookAndFeel(ThemeId id = DEFAULT_THEME) { applyTheme(id); }
 
   // 色 ID をすべて書き換える。部品の再描画は呼び出し側で（sendLookAndFeelChange など）
   void applyTheme(ThemeId id);
   ThemeId currentTheme() const { return _theme; }
 
  private:
-  ThemeId _theme = ThemeId::Default;
+  ThemeId _theme = DEFAULT_THEME;
 };
 
 }  // namespace sana_gui

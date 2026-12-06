@@ -21,7 +21,7 @@ struct EditorSettings {
   static constexpr float MAX_SCALE = 2.0f;
 
   float scale = 1.0f;
-  ThemeId theme = ThemeId::Default;
+  ThemeId theme = sana_gui::DEFAULT_THEME;
   bool showScope = true;
   bool showKeyboard = true;
   bool showCharacter = true;  // AI キャラクター（§3.2）

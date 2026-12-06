@@ -2,6 +2,7 @@
 
 #include "TestHelpers.h"
 #include "GUI/ParametersComponent.h"
+#include "GUI/Theme.h"
 
 using namespace sana_test;
 
@@ -23,6 +24,31 @@ class GuiLogicTests : public UnitTest {
   GuiLogicTests() : UnitTest("GUI logic", "GUI") {}
 
   void runTest() override {
+    beginTest("Every theme fills every SANA colour ID, and the layers differ in brightness");
+    {
+      for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
+        const auto id = (sana_gui::ThemeId)i;
+        const auto theme = sana_gui::themeOf(id);
+        sana_gui::SanaLookAndFeel laf(id);
+        for (int colourId = sana_gui::FIRST_COLOUR_ID; colourId <= sana_gui::LAST_COLOUR_ID; ++colourId) {
+          expect(laf.isColourSpecified(colourId), sana_gui::themeName(id) + " " + String::toHexString(colourId));
+          const auto colour = sana_gui::themeColour(theme, colourId);
+          expect(colour.isOpaque(), sana_gui::themeName(id) + " " + String::toHexString(colourId));
+          expect(laf.findColour(colourId) == colour);
+        }
+        // L1 と L2 は明るさでも見分けられる
+        const float l1 = theme.layer1.getPerceivedBrightness();
+        const float l2 = theme.layer2.getPerceivedBrightness();
+        expect(std::abs(l1 - l2) > 0.05f || std::abs(theme.layer1.getHue() - theme.layer2.getHue()) > 0.2f,
+               sana_gui::themeName(id));
+        // 文字は背景から読める
+        expect(std::abs(theme.text.getPerceivedBrightness() - theme.background.getPerceivedBrightness()) > 0.4f,
+               sana_gui::themeName(id));
+      }
+      expect(sana_gui::layerColourId(0) == sana_gui::layer1AccentColourId);
+      expect(sana_gui::layerColourId(1) == sana_gui::layer2AccentColourId);
+    }
+
     beginTest("setParameter wraps the write in a gesture unless one is active");
     {
       PluginProcessor p;

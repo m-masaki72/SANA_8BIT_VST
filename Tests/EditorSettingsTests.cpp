@@ -50,7 +50,7 @@ class EditorSettingsTests : public UnitTest {
       xml.setAttribute("theme", "no such theme");
       const auto s = EditorSettings::fromXml(&xml);
       expectEquals(s.scale, EditorSettings::MAX_SCALE);
-      expect(s.theme == ThemeId::Default);
+      expect(s.theme == sana_gui::DEFAULT_THEME);
       expect(s.showScope && s.showKeyboard);
 
       xml.setAttribute("scale", 0.1);
@@ -90,8 +90,10 @@ class EditorSettingsTests : public UnitTest {
           expect(sana_gui::themeOf(id).background != sana_gui::themeOf((ThemeId)j).background);
         }
       }
-      // 既定のテーマは v2 と同じ色
-      const auto t = sana_gui::themeOf(ThemeId::Default);
+      // 既定は SANA Night。v2 と同じ色は SANA Purple に残る
+      expect(sana_gui::DEFAULT_THEME == ThemeId::Night);
+      expect(sana_gui::themeOf(ThemeId::Night).background == Colour(0xff17142b));
+      const auto t = sana_gui::themeOf(ThemeId::Purple);
       expect(t.background == Colour(60, 14, 60));
       expect(t.panelOutline == Colours::orange);
       expect(t.accent == Colours::lime);
@@ -101,7 +103,7 @@ class EditorSettingsTests : public UnitTest {
     beginTest("Components outside the editor fall back to the default theme");
     {
       Component lone;
-      expect(sana_gui::colourOf(lone, sana_gui::backgroundColourId) == Colour(60, 14, 60));
+      expect(sana_gui::colourOf(lone, sana_gui::backgroundColourId) == sana_gui::themeOf(sana_gui::DEFAULT_THEME).background);
 
       sana_gui::SanaLookAndFeel laf(ThemeId::GameBoy);
       lone.setLookAndFeel(&laf);

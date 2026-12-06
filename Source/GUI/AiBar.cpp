@@ -391,12 +391,13 @@ void ProposalLines::paint(Graphics& g) {
   }
   const auto text = findColour(Label::textColourId);
   const auto accent = colourOf(*this, accentColourId);
+  const auto ai = colourOf(*this, aiAccentColourId);
   const auto outline = colourOf(*this, panelOutlineColourId);
   const auto& original = _session.original();
   for (int i = 0; i < _session.size(); ++i) {
     const auto& proposal = _session.proposal(i);
     auto row = proposalBounds(i).reduced(0, 1);
-    g.setColour(_session.auditioning() == i ? accent : outline);
+    g.setColour(_session.auditioning() == i ? ai : outline);
     g.drawRect(row, 1);
     auto number = row.removeFromLeft(NUMBER_WIDTH);
     g.setColour(text);
@@ -420,7 +421,7 @@ void ProposalLines::paint(Graphics& g) {
       const auto box = cell.toFloat().reduced(1.0f, 2.0f);
       g.setColour(text.withMultipliedAlpha(0.3f));
       drawMiniRow(g, box, original.layers[(size_t)layer].table.row(kind), kind, 1.0f);
-      g.setColour(accent);
+      g.setColour(ai);
       drawMiniRow(g, box, proposal.result.patch.layers[(size_t)layer].table.row(kind), kind, 1.5f);
     }
     if (count > shown) {

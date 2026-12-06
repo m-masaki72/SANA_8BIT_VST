@@ -120,7 +120,6 @@ void SequenceList::visibilityChanged() {
 void SequenceList::paint(Graphics& g) {
   const auto outline = colourOf(*this, panelOutlineColourId);
   const auto text = findColour(Label::textColourId);
-  const auto line = colourOf(*this, scopeLineColourId);
   const auto accent = colourOf(*this, accentColourId);
   g.setColour(outline);
   g.drawRect(getLocalBounds(), 1);
@@ -131,7 +130,8 @@ void SequenceList::paint(Graphics& g) {
              false);
 
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
-    g.setColour(layer == _layer ? accent : text.withMultipliedAlpha(0.7f));
+    const auto line = colourOf(*this, layerColourId(layer));
+    g.setColour(layer == _layer ? line : line.withMultipliedAlpha(0.6f));
     g.setFont(Font(FontOptions(12.0f, Font::bold)));
     g.drawText("L" + String(layer + 1), _headers[(size_t)layer].reduced(6, 0), Justification::centredLeft, false);
 
