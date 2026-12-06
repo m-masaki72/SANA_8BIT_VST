@@ -1,0 +1,168 @@
+// 画面の設定（拡大率・テーマ・表示の切り替え）と、テーマの色 ID のテスト
+#include <JuceHeader.h>
+
+#include "EditorGUI.h"
+#include "GUI/EditorSettings.h"
+#include "GUI/Theme.h"
+#include "TestHelpers.h"
+
+using sana_gui::EditorSettings;
+using sana_gui::ThemeId;
+
+namespace {
+// テストごとに使い捨てる設定ファイル
+struct TempSettingsFile {
+  TempSettingsFile()
+      : dir(File::getSpecialLocation(File::tempDirectory)
+                .getChildFile("SANA_8bit_Tests_" + String::toHexString(Random::getSystemRandom().nextInt64()))) {}
+  ~TempSettingsFile() { dir.deleteRecursively(); }
+  File file() const { return dir.getChildFile("editor.xml"); }
+  File dir;
+};
+
+void render(Component& c) {
+  Image img(Image::ARGB, jmax(1, c.getWidth()), jmax(1, c.getHeight()), true);
+  Graphics g(img);
+  c.paintEntireComponent(g, true);
+}
+}  // namespace
+
+class EditorSettingsTests : public UnitTest {
+ public:
+  EditorSettingsTests() : UnitTest("Editor settings", "GUI") {}
+
+  void runTest() override {
+    beginTest("Settings survive an XML round trip");
+    {
+      EditorSettings s;
+      s.scale = 1.5f;
+      s.theme = ThemeId::GameBoy;
+      s.showScope = false;
+      s.showKeyboard = false;
+      const auto xml = s.toXml();
+      expect(EditorSettings::fromXml(xml.get()) == s);
+    }
+
+    beginTest("Out of range, missing or broken values fall back safely");
+    {
+      XmlElement xml("SANA_EDITOR");
+      xml.setAttribute("scale", 5.0);
+      xml.setAttribute("theme", "no such theme");
+      const auto s = EditorSettings::fromXml(&xml);
+      expectEquals(s.scale, EditorSettings::MAX_SCALE);
+      expect(s.theme == ThemeId::Default);
+      expect(s.showScope && s.showKeyboard);
+
+      xml.setAttribute("scale", 0.1);
+      expectEquals(EditorSettings::fromXml(&xml).scale, EditorSettings::MIN_SCALE);
+      xml.setAttribute("scale", "nan");
+      expectEquals(EditorSettings::fromXml(&xml).scale, 1.0f);
+
+      XmlElement other("SOMETHING_ELSE");
+      other.setAttribute("scale", 2.0);
+      expect(EditorSettings::fromXml(&other) == EditorSettings{});
+      expect(EditorSettings::fromXml(nullptr) == EditorSettings{});
+
+      TempSettingsFile tmp;
+      expect(EditorSettings::load(tmp.file()) == EditorSettings{}, "missing file");
+      expect(tmp.dir.createDirectory());
+      expect(tmp.file().replaceWithText("<not xml"));
+      expect(EditorSettings::load(tmp.file()) == EditorSettings{}, "broken file");
+    }
+
+    beginTest("Settings are saved to and loaded from a file");
+    {
+      TempSettingsFile tmp;
+      EditorSettings s;
+      s.scale = 1.25f;
+      s.theme = ThemeId::Dark;
+      s.showKeyboard = false;
+      expect(s.save(tmp.file()), "creates the folder and writes");
+      expect(EditorSettings::load(tmp.file()) == s);
+    }
+
+    beginTest("Every theme has its own colours and names round trip");
+    {
+      for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
+        const auto id = (ThemeId)i;
+        expect(sana_gui::themeFromName(sana_gui::themeName(id)) == id);
+        for (int j = i + 1; j < sana_gui::THEME_COUNT; ++j) {
+          expect(sana_gui::themeOf(id).background != sana_gui::themeOf((ThemeId)j).background);
+        }
+      }
+      // 既定のテーマは v2 と同じ色
+      const auto t = sana_gui::themeOf(ThemeId::Default);
+      expect(t.background == Colour(60, 14, 60));
+      expect(t.panelOutline == Colours::orange);
+      expect(t.accent == Colours::lime);
+      expect(t.scopeLine == Colours::cyan);
+    }
+
+    beginTest("Components outside the editor fall back to the default theme");
+    {
+      Component lone;
+      expect(sana_gui::colourOf(lone, sana_gui::backgroundColourId) == Colour(60, 14, 60));
+
+      sana_gui::SanaLookAndFeel laf(ThemeId::GameBoy);
+      lone.setLookAndFeel(&laf);
+      expect(sana_gui::colourOf(lone, sana_gui::backgroundColourId) == sana_gui::themeOf(ThemeId::GameBoy).background);
+      lone.setLookAndFeel(nullptr);
+    }
+
+    beginTest("Editor size follows the scale and keyboard settings, and is saved");
+    {
+      TempSettingsFile tmp;
+      PluginProcessor p;
+      {
+        EditorGUI editor(p, tmp.file());
+        expectEquals(editor.getWidth(), EditorGUI::BASE_WIDTH);
+        expectEquals(editor.getHeight(), EditorGUI::BASE_HEIGHT + EditorGUI::KEY_HEIGHT);
+        expect(!tmp.file().exists(), "nothing is written until something changes");
+
+        auto s = editor.settings();
+        s.scale = 1.5f;
+        editor.applySettings(s);
+        expectEquals(editor.getWidth(), 1440);
+        expectEquals(editor.getHeight(), (EditorGUI::BASE_HEIGHT + EditorGUI::KEY_HEIGHT) * 3 / 2);
+
+        s.showKeyboard = false;
+        s.showScope = false;
+        s.theme = ThemeId::NES;
+        editor.applySettings(s);
+        expectEquals(editor.getHeight(), EditorGUI::BASE_HEIGHT * 3 / 2);
+        expect(editor.findColour(sana_gui::backgroundColourId) == sana_gui::themeOf(ThemeId::NES).background);
+        render(editor);
+
+        s.scale = 9.0f;  // 範囲外は端に寄せる
+        editor.applySettings(s);
+        expectEquals(editor.settings().scale, EditorSettings::MAX_SCALE);
+      }
+      // 開き直すと前の設定のまま
+      EditorGUI reopened(p, tmp.file());
+      expectEquals(reopened.settings().scale, EditorSettings::MAX_SCALE);
+      expect(reopened.settings().theme == ThemeId::NES);
+      expect(!reopened.settings().showKeyboard && !reopened.settings().showScope);
+      expectEquals(reopened.getWidth(), EditorGUI::BASE_WIDTH * 2);
+    }
+
+    beginTest("Pages switch and every theme renders");
+    {
+      TempSettingsFile tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.file());
+      expect(editor.currentPage() == EditorGUI::Page::Wave);
+      editor.showPage(EditorGUI::Page::Effects);
+      expect(editor.currentPage() == EditorGUI::Page::Effects);
+      for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
+        auto s = editor.settings();
+        s.theme = (ThemeId)i;
+        editor.applySettings(s);
+        render(editor);
+      }
+      editor.showPage(EditorGUI::Page::Wave);
+      render(editor);
+    }
+  }
+};
+
+static EditorSettingsTests editorSettingsTests;

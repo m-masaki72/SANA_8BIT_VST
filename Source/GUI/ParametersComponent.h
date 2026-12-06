@@ -22,7 +22,7 @@ class BaseComponent : public Component, private juce::Timer {
     }
   }
 
-  void paint(Graphics& g) override { sana_gui::paintPanelHeader(g, getLocalBounds(), _title); }
+  void paint(Graphics& g) override { sana_gui::paintPanelHeader(g, *this, _title); }
 
  protected:
   // 表示してから、定期同期の対象に登録する

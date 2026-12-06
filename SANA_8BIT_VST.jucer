@@ -13,12 +13,24 @@
       <GROUP id="{1EF15716-4953-878F-FF46-72E0314DD4F8}" name="GUI">
         <FILE id="q4RKXG" name="ComponentUtil.hpp" compile="0" resource="0"
               file="Source/GUI/ComponentUtil.hpp"/>
+        <FILE id="EDSETC" name="EditorSettings.cpp" compile="1" resource="0"
+              file="Source/GUI/EditorSettings.cpp"/>
+        <FILE id="EDSETH" name="EditorSettings.h" compile="0" resource="0"
+              file="Source/GUI/EditorSettings.h"/>
+        <FILE id="PAGESC" name="Pages.cpp" compile="1" resource="0"
+              file="Source/GUI/Pages.cpp"/>
+        <FILE id="PAGESH" name="Pages.h" compile="0" resource="0"
+              file="Source/GUI/Pages.h"/>
         <FILE id="ZfoH4a" name="ParametersComponent.cpp" compile="1" resource="0"
               file="Source/GUI/ParametersComponent.cpp"/>
         <FILE id="MJVnVM" name="ParametersComponent.h" compile="0" resource="0"
               file="Source/GUI/ParametersComponent.h"/>
         <FILE id="MxSTgq" name="ScopeComponent.hpp" compile="1" resource="0"
               file="Source/GUI/ScopeComponent.hpp" xcodeResource="0"/>
+        <FILE id="THEMEC" name="Theme.cpp" compile="1" resource="0"
+              file="Source/GUI/Theme.cpp"/>
+        <FILE id="THEMEH" name="Theme.h" compile="0" resource="0"
+              file="Source/GUI/Theme.h"/>
       </GROUP>
       <GROUP id="{97C69670-A71D-517E-1589-B4DF8AAE0D93}" name="DSP">
         <FILE id="LGCV01" name="LegacyConversion.cpp" compile="1" resource="0" file="Source/DSP/LegacyConversion.cpp"/>
