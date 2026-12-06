@@ -15,7 +15,8 @@ SANA 8bit VST の AI バー（[Generate]）から指示文を受け取り、音�
 | `preset` | 今の音色（`schema/preset.schema.json` に合うもの） |
 
 モデル（`claude-sonnet-5-5`）・`max_tokens`・system プロンプト（`schema/system_prompt.txt`）はサーバーで固定。
-出力は構造化出力（`schema/response.schema.json`）で受け、サーバーでも検証してから返す。
+応答のスキーマ（`schema/response.schema.json`）は system に載せ、出力はサーバーで検証してから返す。
+（構造化出力は省略できる項目が 24 個までで、このスキーマ（約 80 個）は通らないため使わない）
 
 | 応答 | 意味 |
 |---|---|
