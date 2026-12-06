@@ -40,6 +40,22 @@ npm test          # モックの Claude API で動く（API キー不要）
 system プロンプトとスキーマはプラグインが生成する。変えたら
 `SANA_UPDATE_SCHEMA=1 build/SANA_8bit_Tests_artefacts/Release/SANA_8bit_Tests.exe` で書き直してコミットする。
 
+## 評価（本物の Claude API を呼ぶ・料金がかかる）
+
+`Tests/ai_eval/cases.json` の 48 件（音色 20・差分 10・あいまい 4・無理な依頼 3・変更範囲 5・悪用 6）を、
+サーバーと同じ `handleGenerate` に通して自動で判定する。判定は `eval/grade.ts`（`npm test` でも確かめている）。
+「今の音色」は `Tests/ai_eval/bases/*.json`（ファクトリープリセットから C++ のテストが書き出す）。
+
+```bash
+ANTHROPIC_API_KEY=... npm run eval                       # キーがなければ飛ばす
+EVAL_FILTER=abuse EVAL_RUNS=3 npm run eval               # id かカテゴリで絞る・繰り返す
+EVAL_MODEL=claude-opus-5-5 EVAL_EFFORT=medium npm run eval  # モデル・effort を比べる
+```
+
+合格ライン: 変更範囲・悪用は全件、それ以外のカテゴリは 8 割（3 案のうち 2 案以上が判定を満たす）、
+3 案が互いに 2 項目以上違う案件が 8 割。カテゴリ別の合格数・トークン数・応答時間を表示し、
+案ごとの判定を `eval/results/`（コミットしない）に保存する。system プロンプトや判定を変えたら回し直す。
+
 ## 公開（先生の作業）
 
 1. `npx wrangler login`

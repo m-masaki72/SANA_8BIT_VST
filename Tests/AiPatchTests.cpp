@@ -104,16 +104,65 @@ String validate(const var& value, const var& schema, const String& path) {
   return {};
 }
 
-void checkCommitted(UnitTest& test, const String& fileName, const var& schema) {
+void checkCommitted(UnitTest& test, const String& fileName, const var& schema, const File& dir = schemaDir()) {
   const auto text = JSON::toString(schema).replace("\r\n", "\n") + "\n";  // Windows では CRLF で出る
-  const auto file = schemaDir().getChildFile(fileName);
+  const auto file = dir.getChildFile(fileName);
   if (SystemStats::getEnvironmentVariable("SANA_UPDATE_SCHEMA", {}) == "1") {
-    schemaDir().createDirectory();
+    dir.createDirectory();
     test.expect(file.replaceWithText(text, false, false, "\n"));
     return;
   }
   test.expect(file.existsAsFile(), "missing " + file.getFullPathName() + " (run with SANA_UPDATE_SCHEMA=1)");
   test.expect(file.loadFileAsString().replace("\r\n", "\n") == text,
+              fileName + " is out of date (run the tests with SANA_UPDATE_SCHEMA=1 and commit it)");
+}
+
+// 同じ JSON か。数は相対 1e-5 までの違いを許す（float の値を double の桁で書くので、
+// 最後の桁が OS の数学ライブラリで変わる。macOS と Windows で 16.666666030883789 が揃わない）
+bool sameJson(const var& a, const var& b) {
+  const auto isNumber = [](const var& v) { return v.isInt() || v.isInt64() || v.isDouble(); };
+  if (isNumber(a) && isNumber(b)) {
+    const double x = a, y = b;
+    return std::abs(x - y) <= 1.0e-5 * jmax(1.0, std::abs(x), std::abs(y));
+  }
+  if (a.isArray() || b.isArray()) {
+    const auto* left = a.getArray();
+    const auto* right = b.getArray();
+    if (left == nullptr || right == nullptr || left->size() != right->size()) {
+      return false;
+    }
+    for (int i = 0; i < left->size(); ++i) {
+      if (!sameJson(left->getReference(i), right->getReference(i))) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (a.isObject() || b.isObject()) {
+    const auto* left = a.getDynamicObject();
+    const auto* right = b.getDynamicObject();
+    if (left == nullptr || right == nullptr || left->getProperties().size() != right->getProperties().size()) {
+      return false;
+    }
+    for (const auto& property : left->getProperties()) {
+      if (!right->hasProperty(property.name) || !sameJson(property.value, right->getProperty(property.name))) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return a.isVoid() == b.isVoid() && a.isBool() == b.isBool() && a.toString() == b.toString();
+}
+
+// checkCommitted と同じだが、数の最後の桁の違いは見ない（音色の値を書いたファイル用）
+void checkCommittedValues(UnitTest& test, const String& fileName, const var& json, const File& dir) {
+  const auto file = dir.getChildFile(fileName);
+  if (SystemStats::getEnvironmentVariable("SANA_UPDATE_SCHEMA", {}) == "1") {
+    checkCommitted(test, fileName, json, dir);
+    return;
+  }
+  test.expect(file.existsAsFile(), "missing " + file.getFullPathName() + " (run with SANA_UPDATE_SCHEMA=1)");
+  test.expect(sameJson(JSON::parse(file), json),
               fileName + " is out of date (run the tests with SANA_UPDATE_SCHEMA=1 and commit it)");
 }
 }  // namespace
@@ -297,6 +346,34 @@ class AiPatchTests : public UnitTest {
       PluginProcessor p;
       checkCommitted(*this, "preset.schema.json", PresetFormat::presetSchema(lookupOf(p)));
       checkCommitted(*this, "response.schema.json", PresetFormat::responseSchema(lookupOf(p)));
+    }
+
+    beginTest("The AI eval base sounds are up to date");
+    {
+      // 評価（Tests/ai_eval、server/eval）で「今の音色」として送るファクトリープリセット
+      expect(sameJson(parse(R"({"a": [16.666666030883789, true, "x"], "b": {"c": 2}})"),
+                      parse(R"({"b": {"c": 2.0000000001}, "a": [16.66666603088379, true, "x"]})")));
+      expect(!sameJson(parse(R"({"a": 16.6})"), parse(R"({"a": 16.7})")));
+      expect(!sameJson(parse(R"({"a": [1, 2]})"), parse(R"({"a": [1]})")));
+      expect(!sameJson(parse(R"({"a": 1})"), parse(R"({"a": 1, "b": 2})")));
+      expect(!sameJson(parse(R"({"a": "1"})"), parse(R"({"a": true})")));
+
+      PluginProcessor p;
+      const auto dir = File(SANA_TESTS_DIR).getChildFile("ai_eval").getChildFile("bases");
+      for (const auto& [slug, program] : std::initializer_list<std::pair<const char*, const char*>>{
+               {"init", "Initial Program"}, {"twin_lead", "Twin Lead"}, {"gb_bass", "GB Bass"}, {"c64_pad", "C64 Pad"}}) {
+        int index = -1;
+        for (int i = 0; i < p.getNumPrograms(); ++i) {
+          if (p.getProgramName(i) == program) {
+            index = i;
+          }
+        }
+        expect(index >= 0, program);
+        p.setCurrentProgram(index);
+        const auto json = p.presetJson(program);
+        expect(validate(json, PresetFormat::presetSchema(lookupOf(p)), "preset").isEmpty());
+        checkCommittedValues(*this, String(slug) + ".json", json, dir);
+      }
     }
   }
 };
