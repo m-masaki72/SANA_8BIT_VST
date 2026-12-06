@@ -45,6 +45,8 @@ set(PLUGIN_SOURCES
     Source/DSP/Chorus.h
     Source/DSP/Circuit.cpp
     Source/DSP/Circuit.h
+    Source/DSP/ReverbFx.cpp
+    Source/DSP/ReverbFx.h
     Source/DSP/LegacyConversion.cpp
     Source/DSP/LegacyConversion.h
     Source/DSP/FactoryPresets.cpp
@@ -179,6 +181,7 @@ if(SANA_BUILD_TESTS)
         Tests/LayerTests.cpp
         Tests/CircuitTests.cpp
         Tests/ChorusTests.cpp
+        Tests/ReverbTests.cpp
         Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp

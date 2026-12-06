@@ -5,6 +5,7 @@
 #include "DSP/DspUtils.h"
 #include "DSP/Circuit.h"
 #include "DSP/Chorus.h"
+#include "DSP/ReverbFx.h"
 #include "DSP/LegacyConversion.h"
 #include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
@@ -66,6 +67,7 @@ class PluginProcessor : public BaseAudioProcessor {
   VibratoParameters vibrato2Parameters;
   CircuitParameters circuitParameters;
   ChorusParameters chorusParameters;
+  ReverbParameters reverbParameters;
 
  private:
   void resetSoundToDefaults();
@@ -77,6 +79,7 @@ class PluginProcessor : public BaseAudioProcessor {
   void processEcho(AudioBuffer<float>& stereo, int numSamples);
   Circuit::Settings circuitSettings() const;
   Chorus::Settings chorusSettings() const;
+  ReverbFx::Settings reverbSettings() const;
   void updateVoiceEngine();
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
@@ -111,7 +114,7 @@ class PluginProcessor : public BaseAudioProcessor {
   };
 
   // 登録・保存・読込で共通の並び順（ステートXMLの属性順にもなる）
-  std::array<SynthParametersBase*, 15> allParameterGroups();
+  std::array<SynthParametersBase*, 16> allParameterGroups();
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;
@@ -140,6 +143,8 @@ class PluginProcessor : public BaseAudioProcessor {
   Circuit::Processor circuit;
   // エフェクト「コーラス」（回路の後、エコーの前）
   Chorus chorus;
+  // エフェクト「リバーブ」（エコーの後、クリッパーの前）
+  ReverbFx reverb;
 
   // ボイスが読むステップ表と波形パレット。画面がステップ表になるまで（V3 ステップ 4）は、
   // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern）から変換して作る

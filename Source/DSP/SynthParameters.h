@@ -304,3 +304,15 @@ class ChorusParameters : public SynthParametersBase {
 
   ParameterList getParameters() override;
 };
+
+// エフェクト「リバーブ」（V3）。量 0（既定）では処理しない
+class ReverbParameters : public SynthParametersBase {
+ public:
+  AudioParameterFloat* Size;     // %
+  AudioParameterFloat* Damping;  // %（高域の減衰）
+  AudioParameterFloat* Mix;      // %
+
+  ReverbParameters();
+
+  ParameterList getParameters() override;
+};

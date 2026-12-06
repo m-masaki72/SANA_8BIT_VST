@@ -329,3 +329,13 @@ ChorusParameters::ChorusParameters() {
 }
 
 ParameterList ChorusParameters::getParameters() { return {Rate, Depth, Detune, Width, Mix}; }
+
+//-----------------------------------------------------------------------------------------
+
+ReverbParameters::ReverbParameters() {
+  Size = new AudioParameterFloat("REVERB_SIZE", "Reverb-Size", {0.0f, 100.0f, 0.1f}, 50.0f);
+  Damping = new AudioParameterFloat("REVERB_DAMPING", "Reverb-Damping", {0.0f, 100.0f, 0.1f}, 50.0f);
+  Mix = new AudioParameterFloat("REVERB_MIX", "Reverb-Mix", {0.0f, 100.0f, 0.1f}, 0.0f);
+}
+
+ParameterList ReverbParameters::getParameters() { return {Size, Damping, Mix}; }
