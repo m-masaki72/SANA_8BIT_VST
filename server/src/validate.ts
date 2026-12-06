@@ -82,8 +82,6 @@ function cut(text: unknown, max: number): unknown {
   return typeof text === "string" ? [...text].slice(0, max).join("") : text;
 }
 
-// AI の出力を検証する。スキーマに合わなければ拒否し、合えば文字数と案の数を上限で切る
-// （構造化出力は minLength/maxLength を強制しないため）
 // JSON の前後に文やコードフェンスが付いていても、最初の { から最後の } までを読む
 export function extractJson(text: string): string {
   const start = text.indexOf("{");
@@ -91,6 +89,8 @@ export function extractJson(text: string): string {
   return start >= 0 && end > start ? text.slice(start, end + 1) : text;
 }
 
+// AI の出力を検証する。スキーマに合わなければ拒否し、合えば文字数と案の数を上限で切る
+// （スキーマには長さの上限を書かず description に書いているため）
 export function checkOutput(text: string): Checked<{ proposals: Record<string, unknown>[] }> {
   let parsed: unknown;
   try {
