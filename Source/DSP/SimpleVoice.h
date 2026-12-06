@@ -3,7 +3,6 @@
 #include <JuceHeader.h>
 #include "AmpEnvelope.h"
 #include "ColorEnvelope.h"
-#include "MIDIEcho.h"
 #include "SimpleSound.h"
 #include "Waveforms.h"
 
@@ -13,7 +12,6 @@ class SimpleVoice : public SynthesiserVoice {
               SweepParameters* sweepParams, VibratoParameters* vibratoParams,
               VoicingParameters* voicingParams,
               OptionsParameters* optionsParams,
-              MidiEchoParameters* midiEchoParams,
               WaveformMemoryParameters* waveformMemoryParams,
               WavePatternParameters* wavePatternParams);
 
@@ -46,7 +44,6 @@ class SimpleVoice : public SynthesiserVoice {
   VibratoParameters* _vibratoParamsPtr;
   VoicingParameters* _voicingParamsPtr;
   OptionsParameters* _optionsParamsPtr;
-  MidiEchoParameters* _midiEchoParamsPtr;
   WaveformMemoryParameters* _waveformMemoryParamsPtr;
   WavePatternParameters* _wavePatternParams;
 
@@ -54,9 +51,6 @@ class SimpleVoice : public SynthesiserVoice {
   AmpEnvelope ampEnv, vibratoEnv, portaEnv;
   // 音色エンベロープ
   ColorEnvelope colorEnv;
-
-  EchoBuffer eb;
-  EchoTail echoTail;
 
   // Waveform用のパラメータ
   Waveforms waveForms;

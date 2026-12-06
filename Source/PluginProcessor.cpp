@@ -117,6 +117,9 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
 
+  echo.setSampleRate((int)sampleRate);
+  echo.clear();
+
   // 全ボイスは全チャンネルに同じ値を書くので、内部処理はモノラル1chで行い最後に複製する
   upSampleBuffer.setSize(1, samplesPerBlock * UP_SAMPLING_FACTOR);
   upMidi.ensureSize(4096);
@@ -166,6 +169,9 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   // ch0 だけ処理して他チャンネルへ複製（各段はチャンネル独立なので結果は全ch処理と同一）
   dsp::AudioBlock<float> audioBlock = dsp::AudioBlock<float>(buffer).getSingleChannelBlock(0);
   dsp::ProcessContextReplacing<float> context(audioBlock);
+
+  // エコー（ボイスを混ぜた後。遅延した写しの足し算なので、ボイスごとにかけた v2 とほぼ同じ音）
+  processEcho(buffer.getWritePointer(0), numSamples);
 
   // ゲインを上げる
   drive.setGainDecibels(chipOscParameters.VolumeLevel->get());
@@ -262,8 +268,34 @@ std::int32_t PluginProcessor::getNumActiveVoices() const {
 void PluginProcessor::addVoice(Synthesiser& target) {
   target.addVoice(new SimpleVoice(&chipOscParameters, &sweepParameters,
                                   &vibratoParameters, &voicingParameters,
-                                  &optionsParameters, &midiEchoParameters,
+                                  &optionsParameters,
                                   &waveformMemoryParameters, &wavePatternParameters));
+}
+
+void PluginProcessor::processEcho(float* samples, int numSamples) {
+  const bool enabled = midiEchoParameters.IsEchoEnable->get();
+  if (!enabled) {
+    // 無効にしたら残りを捨てる（次に有効にした時に古い音が鳴らないように）
+    if (wasEchoEnabled) {
+      echo.clear();
+    }
+    wasEchoEnabled = false;
+    return;
+  }
+  wasEchoEnabled = true;
+  echo.updateParam(midiEchoParameters.EchoDuration->get(), midiEchoParameters.EchoRepeat->get());
+  const auto repeats = echo.getEchoCount();
+  const auto amp = midiEchoParameters.VolumeOffset->get() / 100.0f;
+  for (int i = 0; i < numSamples; ++i) {
+    // 書き込む前に読む: getSample(r) は (r+1)×エコー時間 前のサンプル × 音量^(r+1)
+    float sum = 0.0f;
+    for (int r = 0; r < repeats; ++r) {
+      sum += echo.getSample(r);
+    }
+    echo.addSample(samples[i], amp);
+    echo.cycle();
+    samples[i] += sum;
+  }
 }
 
 // ホストに知らせる残響時間: リリース + (エコー有効なら エコー間隔 × 回数)
