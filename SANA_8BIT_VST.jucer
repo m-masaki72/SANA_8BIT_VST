@@ -34,6 +34,8 @@
         <FILE id="HNDF01" name="Handoff.h" compile="0" resource="0" file="Source/DSP/Handoff.h"/>
         <FILE id="PTCH01" name="PatchState.cpp" compile="1" resource="0" file="Source/DSP/PatchState.cpp"/>
         <FILE id="PTCH02" name="PatchState.h" compile="0" resource="0" file="Source/DSP/PatchState.h"/>
+        <FILE id="CIRC01" name="Circuit.cpp" compile="1" resource="0" file="Source/DSP/Circuit.cpp"/>
+        <FILE id="CIRC02" name="Circuit.h" compile="0" resource="0" file="Source/DSP/Circuit.h"/>
         <FILE id="WVPL01" name="WavePalette.cpp" compile="1" resource="0" file="Source/DSP/WavePalette.cpp"/>
         <FILE id="WVPL02" name="WavePalette.h" compile="0" resource="0" file="Source/DSP/WavePalette.h"/>
         <FILE id="FPRS01" name="FactoryPresets.cpp" compile="1" resource="0" file="Source/DSP/FactoryPresets.cpp"/>
