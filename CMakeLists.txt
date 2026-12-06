@@ -59,6 +59,8 @@ set(PLUGIN_SOURCES
     Source/DSP/SynthParameters.h
     Source/DSP/Waveforms.cpp
     Source/DSP/VoiceEngine.h
+    Source/DSP/WavePalette.cpp
+    Source/DSP/WavePalette.h
     Source/DSP/Waveforms.h
     Source/GUI/ComponentUtil.hpp
     Source/GUI/ParametersComponent.cpp

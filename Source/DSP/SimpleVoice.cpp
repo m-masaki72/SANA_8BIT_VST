@@ -31,13 +31,11 @@ inline float wrapAngle(float a) {
 }  // namespace
 
 SimpleVoice::SimpleVoice(const VoiceEngine* engine, VibratoParameters* vibratoParams,
-                         VoicingParameters* voicingParams, OptionsParameters* optionsParams,
-                         WaveformMemoryParameters* waveformMemoryParams)
+                         VoicingParameters* voicingParams, OptionsParameters* optionsParams)
     : _engine(engine),
       _vibratoParamsPtr(vibratoParams),
       _voicingParamsPtr(voicingParams),
       _optionsParamsPtr(optionsParams),
-      _waveformMemoryParamsPtr(waveformMemoryParams),
       vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f),
       portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f) {
   clear();
@@ -188,7 +186,8 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     cursors[(size_t)i].fit(r);
     stepsPerSample[(size_t)i] = 1.0 / (r.length.seconds(_engine->bpm) * (double)sampleRate);
   }
-  const auto& palette = _engine->palette.waves;
+  const auto& palette = _engine->palette.slots;
+  const bool dcBlock = _engine->dcBlock;
   const bool useFilter = !row(RowKind::Cutoff).isEmpty();
   const bool fixedArpeggio = row(RowKind::Arpeggio).mode == (int)StepTable::ArpeggioMode::Fixed;
 
@@ -239,8 +238,11 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     }
 
     // 現在のサンプル値を計算する（Wave 行でパレットの枠を選ぶ）
-    const int slot = jlimit(0, StepTable::PALETTE_SIZE - 1, (int)rowValue(RowKind::Wave));
-    auto currentSample = angle2wave(currentAngle, delta, palette[(size_t)slot]);
+    const int slot = jlimit(0, Wave::PALETTE_SIZE - 1, (int)rowValue(RowKind::Wave));
+    auto currentSample = waveForms.render(palette[(size_t)slot], currentAngle, delta);
+    if (dcBlock) {
+      currentSample = waveForms.dcBlock(currentSample);
+    }
 
     if (useFilter) {
       const float hz = cutoffSmoother.next(StateVariableFilter::cutoffToHz(rowValue(RowKind::Cutoff)));
@@ -298,28 +300,6 @@ void SimpleVoice::endVoice() {
   clear();
 }
 
-float SimpleVoice::angle2wave(float angle, float delta, int waveIndex) {
-  switch (waveIndex) {
-    case WAVE_NES_SQUARE:      return waveForms.nesSquare(angle);
-    case WAVE_NES_SQUARE25:    return waveForms.nesSquare25(angle);
-    case WAVE_NES_SQUARE125:   return waveForms.nesSquare125(angle);
-    case WAVE_NES_TRIANGLE:    return waveForms.nesTriangle(angle);
-    case WAVE_NES_LONG_NOISE:  return waveForms.longNoise(delta);
-    case WAVE_NES_SHORT_NOISE: return waveForms.shortNoise(delta);
-    case WAVE_SQUARE:          return waveForms.square(angle);
-    case WAVE_SQUARE25:        return waveForms.square25(angle);
-    case WAVE_SQUARE125:       return waveForms.square125(angle);
-    case WAVE_TRIANGLE:        return waveForms.triangle(angle);
-    case WAVE_SINE:            return waveForms.sine(angle);
-    case WAVE_SAW:             return waveForms.saw(angle);
-    case WAVE_NOISE:           return waveForms.noise(delta);
-    case WAVE_ROUGH_SINE:      return waveForms.roughSine(angle);
-    case WAVE_ROUGH_SAW:       return waveForms.roughSaw(angle);
-    case WAVE_ROUGH_NOISE:     return waveForms.lobitNoise(delta);
-    case WAVE_MEMORY:          return waveForms.waveformMemory(angle, _waveformMemoryParamsPtr);
-    default:                   return 0.0f;
-  }
-}
 
 void SimpleVoice::updateEnvParams() {
   vibratoEnv.setParameters(_vibratoParamsPtr->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f);

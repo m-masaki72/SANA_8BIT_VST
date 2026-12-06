@@ -52,8 +52,8 @@ class WaveformsTests : public UnitTest {
       bool ok = true;
       for (int i = 0; i <= 4096; ++i) {
         const float a = TWO_PI * (float)i / 4096.0f;
-        for (float v : {w.sine(a), w.roughSine(a), w.saw(a), w.roughSaw(a), w.square(a), w.square25(a),
-                        w.square125(a), w.triangle(a), w.nesTriangle(a)}) {
+        for (float v : {w.sine(a), w.saw(a), w.square(a), w.square25(a), w.square125(a), w.triangle(a),
+                        w.stepTriangle(a)}) {
           ok = ok && std::isfinite(v) && v >= -1.0f && v <= 1.0f;
         }
       }
@@ -96,28 +96,42 @@ class WaveformsTests : public UnitTest {
       expect(std::isfinite(w.saw(-1000.0f)) && std::abs(w.saw(-1000.0f)) <= 1.0f);
     }
 
-    beginTest("Rough waveforms are quantized");
+    beginTest("Rough custom templates are quantized like v2 Rough_Sine / Rough_Saw");
     {
-      Waveforms w;
+      // 1/4 刻みの値は 0〜15 で偶数（+1 だけは上限の 15 に丸まる）
       bool sineOk = true, sawOk = true;
-      for (int i = 0; i < 1000; ++i) {
-        const float a = TWO_PI * (float)i / 1000.0f;
-        const float rs = w.roughSine(a) * 4.0f;
-        const float rw = w.roughSaw(a) * 2.0f;
-        sineOk = sineOk && std::abs(rs - std::round(rs)) < 1e-5f;
-        sawOk = sawOk && std::abs(rw - std::round(rw)) < 1e-5f;
+      for (auto v : Wave::roughSineTemplate()) {
+        sineOk = sineOk && (v == 15 || v % 2 == 0);
       }
-      expect(sineOk, "roughSine is not on a 1/4 grid");
-      expect(sawOk, "roughSaw is not on a 1/2 grid");
+      for (auto v : Wave::roughSawTemplate()) {
+        sawOk = sawOk && (v == 15 || v % 4 == 0);
+      }
+      expect(sineOk, "rough sine template is not on a 1/4 grid");
+      expect(sawOk, "rough saw template is not on a 1/2 grid");
+      expectEquals(Wave::roughSineTemplate()[0], 8);
+      expectEquals(Wave::roughSineTemplate()[8], 15);
+      expectEquals(Wave::roughSineTemplate()[24], 0);
     }
 
-    beginTest("NES triangle has 16 quantized levels");
+    beginTest("render() picks the shape of the slot");
+    {
+      Waveforms w;
+      for (float a : {0.3f, 1.2f, 2.5f, 4.0f, 5.5f}) {
+        expectEquals(w.render(Wave::Slot::builtin(Wave::Shape::Square25), a, 0.01f), w.square25(a));
+        expectEquals(w.render(Wave::Slot::builtin(Wave::Shape::StepTriangle), a, 0.01f), w.stepTriangle(a));
+        expectEquals(w.render(Wave::Slot::builtin(Wave::Shape::Saw), a, 0.01f), w.saw(a));
+        const auto tmpl = Wave::roughSineTemplate();
+        expectEquals(w.render(Wave::Slot::customOf(tmpl), a, 0.01f), Waveforms::custom(a, tmpl));
+      }
+    }
+
+    beginTest("Step triangle has 16 quantized levels");
     {
       Waveforms w;
       std::set<int> levels;
       bool onGrid = true;
       for (int i = 0; i < 4096; ++i) {
-        const float v = w.nesTriangle(TWO_PI * (float)i / 4096.0f);
+        const float v = w.stepTriangle(TWO_PI * (float)i / 4096.0f);
         const float scaled = (v + 1.0f) * 7.5f;  // 0..15
         onGrid = onGrid && std::abs(scaled - std::round(scaled)) < 1e-4f;
         levels.insert((int)std::round(scaled));
@@ -225,7 +239,7 @@ class WaveformsTests : public UnitTest {
         const int n = (int)std::round(rates[r] * t);
         float v = 0.0f;
         for (int i = 0; i <= n; ++i) {
-          v = w.nesSquare(0.1f);  // 常に High 側
+          v = w.dcBlock(w.square(0.1f));  // 常に High 側
         }
         results[r] = v;
       }
@@ -245,7 +259,7 @@ class WaveformsTests : public UnitTest {
       float maxAbs = 0.0f;
       const int n = 48000;
       for (int i = 0; i < n; ++i) {
-        const float v = w.nesSquare25(angle);
+        const float v = w.dcBlock(w.square25(angle));
         angle = std::fmod(angle + delta, TWO_PI);
         if (i >= n / 2) {
           sum += v;
@@ -258,47 +272,47 @@ class WaveformsTests : public UnitTest {
   }
 };
 
-class WaveformMemoryTests : public UnitTest {
+class CustomWaveTests : public UnitTest {
  public:
-  WaveformMemoryTests() : UnitTest("Waveform memory", "DSP") {}
+  CustomWaveTests() : UnitTest("Custom wave", "DSP") {}
 
   void runTest() override {
-    PluginProcessor processor;
-    auto& params = processor.waveformMemoryParameters;
-    Waveforms w;
+    Wave::CustomSamples samples{};
 
-    beginTest("Each of the 32 slots maps to its angle range");
+    beginTest("Each of the 32 samples maps to its angle range");
     {
-      for (int i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-        *params.WaveSamplesArray[i] = i % 16;
+      for (int i = 0; i < Wave::CUSTOM_LENGTH; ++i) {
+        samples[(size_t)i] = i % 16;
       }
       bool ok = true;
-      for (int i = 0; i < WAVESAMPLE_LENGTH; ++i) {
-        const float angle = ((float)i + 0.5f) * TWO_PI / (float)WAVESAMPLE_LENGTH;
+      for (int i = 0; i < Wave::CUSTOM_LENGTH; ++i) {
+        const float angle = ((float)i + 0.5f) * TWO_PI / (float)Wave::CUSTOM_LENGTH;
         const float expected = (float)(i % 16) / 8.0f - 1.0f;
-        ok = ok && std::abs(w.waveformMemory(angle, &params) - expected) < 1e-6f;
+        ok = ok && std::abs(Waveforms::custom(angle, samples) - expected) < 1e-6f;
       }
-      expect(ok, "slot/angle mapping mismatch");
+      expect(ok, "sample/angle mapping mismatch");
     }
 
     beginTest("Output range is [-1, 0.875]");
     {
-      *params.WaveSamplesArray[0] = 0;
-      *params.WaveSamplesArray[1] = 15;
-      expectEquals(w.waveformMemory(0.01f, &params), -1.0f);
-      expectEquals(w.waveformMemory(TWO_PI / 32.0f * 1.5f, &params), 0.875f);
+      samples[0] = 0;
+      samples[1] = 15;
+      expectEquals(Waveforms::custom(0.01f, samples), -1.0f);
+      expectEquals(Waveforms::custom(TWO_PI / 32.0f * 1.5f, samples), 0.875f);
+      samples[2] = 99;  // 範囲外の値も 15 として扱う
+      expectEquals(Waveforms::custom(TWO_PI / 32.0f * 2.5f, samples), 0.875f);
     }
 
     beginTest("Edge angles never index out of range");
     {
-      *params.WaveSamplesArray[WAVESAMPLE_LENGTH - 1] = 7;
-      expectEquals(w.waveformMemory(std::nextafter(TWO_PI, 0.0f), &params), 7.0f / 8.0f - 1.0f);
-      expect(std::isfinite(w.waveformMemory(TWO_PI, &params)));
-      expect(std::isfinite(w.waveformMemory(-0.0001f, &params)));
-      expect(std::isfinite(w.waveformMemory(1e6f, &params)));
+      samples[Wave::CUSTOM_LENGTH - 1] = 7;
+      expectEquals(Waveforms::custom(std::nextafter(TWO_PI, 0.0f), samples), 7.0f / 8.0f - 1.0f);
+      expect(std::isfinite(Waveforms::custom(TWO_PI, samples)));
+      expect(std::isfinite(Waveforms::custom(-0.0001f, samples)));
+      expect(std::isfinite(Waveforms::custom(1e6f, samples)));
     }
   }
 };
 
 static WaveformsTests waveformsTests;
-static WaveformMemoryTests waveformMemoryTests;
+static CustomWaveTests customWaveTests;

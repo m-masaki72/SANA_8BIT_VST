@@ -165,12 +165,6 @@ struct Table {
   }
 };
 
-// 波形パレット: Wave 行の A〜D に当てる波形（WaveIndex）。自作の枠はステップ 4 で足す
-constexpr int PALETTE_SIZE = 4;
-struct WavePalette {
-  std::array<int, PALETTE_SIZE> waves{};
-};
-
 // 1 行ぶんの再生位置。ボイスごと・行ごとに持つ。行のデータは参照で受け取り、ここには持たない
 class Cursor {
  public:

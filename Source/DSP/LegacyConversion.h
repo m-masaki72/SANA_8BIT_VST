@@ -9,6 +9,7 @@
     - Sweep → Pitch 行（累積、1 ステップのループ。v2 と同じく 1 オクターブ / Sweep-Time）
     - Color → Arpeggio 行（相対。ARP_* はループ、ORC_HIT* は 1 回）
     - Wave Pattern → Wave 行 + パレット A〜D。使っていなければパレット A だけ（Wave 行は空）
+    - 波形 → 形の名前の内蔵波形か自作の枠（Rough_Sine・Rough_Saw・Waveform Memory）
 
   ==============================================================================
 */
@@ -21,6 +22,7 @@
 
 #include "StepTable.h"
 #include "SynthParameters.h"
+#include "WavePalette.h"
 
 namespace LegacyConversion {
 
@@ -37,18 +39,24 @@ struct Knobs {
   float patternStepTime = 0.1f;  // 秒
   std::array<int, WAVEPATTERN_LENGTH> pattern{};
   std::array<int, WAVEPATTERN_TYPES> patternWaves{};
+  Wave::CustomSamples memory{};  // v2 の波形メモリ（w0〜w31）
 
   bool operator==(const Knobs& other) const;
   bool operator!=(const Knobs& other) const { return !(*this == other); }
 };
 
 Knobs read(const ChipOscillatorParameters& osc, const SweepParameters& sweep,
-           const WavePatternParameters& pattern);
+           const WavePatternParameters& pattern, const WaveformMemoryParameters& memory);
+
+// v2 の波形（WaveIndex）をパレットの枠へ。NES_Square* は矩形にし、nesSquare を true にする
+// （DC カットを付けるため）。Rough_Sine・Rough_Saw・Waveform Memory は自作の枠にする
+Wave::Slot slotFromLegacyWave(int waveIndex, const Wave::CustomSamples& memory, bool& nesSquare);
 
 // 行のステップ列を上限ぶん確保する。以後の convert はメモリを確保しない（オーディオスレッドで呼べる）
 void reserve(StepTable::Table& table);
 
-// table と palette を上書きする。Cutoff 行は空にする（v2 にはない）
-void convert(const Knobs& knobs, StepTable::Table& table, StepTable::WavePalette& palette);
+// table と palette を上書きする。Cutoff 行は空にする（v2 にはない）。
+// 鳴らす波形に NES_Square* があれば dcBlock を true にする
+void convert(const Knobs& knobs, StepTable::Table& table, Wave::Palette& palette, bool& dcBlock);
 
 }  // namespace LegacyConversion

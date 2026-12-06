@@ -45,14 +45,20 @@ int firstIndexAtMost(const std::vector<float>& v, float threshold, int from = 0)
 
 struct Converted {
   Table table;
-  WavePalette palette;
+  Wave::Palette palette;
+  bool dcBlock = false;
 };
 
 Converted convertKnobs(const Knobs& k) {
   Converted c;
   LegacyConversion::reserve(c.table);
-  LegacyConversion::convert(k, c.table, c.palette);
+  LegacyConversion::convert(k, c.table, c.palette, c.dcBlock);
   return c;
+}
+
+Wave::Slot slotOf(int waveIndex) {
+  bool nes = false;
+  return LegacyConversion::slotFromLegacyWave(waveIndex, {}, nes);
 }
 }  // namespace
 
@@ -173,7 +179,9 @@ class LegacyConversionTests : public UnitTest {
       k.oscWave = WAVE_SAW;
       auto c = convertKnobs(k);
       expect(c.table.row(RowKind::Wave).isEmpty());
-      expectEquals(c.palette.waves[0], (int)WAVE_SAW);
+      expect(c.palette.slots[0] == Wave::Slot::builtin(Wave::Shape::Saw));
+      expect(c.palette.slots[3] == Wave::Slot::builtin(Wave::Shape::Saw));
+      expect(!c.dcBlock);
 
       k.patternEnabled = true;
       k.patternLoop = true;
@@ -188,17 +196,65 @@ class LegacyConversionTests : public UnitTest {
       // v2: 値 v で WaveTypes[3 - v] を鳴らす
       for (size_t i = 0; i < k.pattern.size(); ++i) {
         const int slot = row.at((int)i);
-        expectEquals(c.palette.waves[(size_t)slot], k.patternWaves[(size_t)(3 - k.pattern[i])]);
+        expect(c.palette.slots[(size_t)slot] == slotOf(k.patternWaves[(size_t)(3 - k.pattern[i])]));
       }
       expect(row.hasLoop());
       k.patternLoop = false;
       expect(!convertKnobs(k).table.row(RowKind::Wave).hasLoop());
     }
 
+    beginTest("v2 waves map to shape names and custom slots");
+    {
+      using Wave::Shape;
+      using Wave::Slot;
+      Wave::CustomSamples memory{};
+      for (size_t i = 0; i < memory.size(); ++i) {
+        memory[i] = (int)(i % 16);
+      }
+      const std::pair<int, Shape> builtins[] = {
+          {WAVE_NES_SQUARE, Shape::Square50},      {WAVE_NES_SQUARE25, Shape::Square25},
+          {WAVE_NES_SQUARE125, Shape::Square12},   {WAVE_NES_TRIANGLE, Shape::StepTriangle},
+          {WAVE_NES_LONG_NOISE, Shape::NoiseLong}, {WAVE_NES_SHORT_NOISE, Shape::NoiseShort},
+          {WAVE_SQUARE, Shape::Square50},          {WAVE_SQUARE25, Shape::Square25},
+          {WAVE_SQUARE125, Shape::Square12},       {WAVE_TRIANGLE, Shape::Triangle},
+          {WAVE_SINE, Shape::Sine},                {WAVE_SAW, Shape::Saw},
+          {WAVE_NOISE, Shape::NoiseWhite},         {WAVE_ROUGH_NOISE, Shape::NoiseRough}};
+      for (const auto& [index, shape] : builtins) {
+        bool nes = false;
+        expect(LegacyConversion::slotFromLegacyWave(index, memory, nes) == Slot::builtin(shape),
+               OSC_WAVE_TYPES[index]);
+        expect(nes == (index <= WAVE_NES_SQUARE125), OSC_WAVE_TYPES[index]);
+      }
+      bool nes = false;
+      expect(LegacyConversion::slotFromLegacyWave(WAVE_ROUGH_SINE, memory, nes) ==
+             Slot::customOf(Wave::roughSineTemplate()));
+      expect(LegacyConversion::slotFromLegacyWave(WAVE_ROUGH_SAW, memory, nes) ==
+             Slot::customOf(Wave::roughSawTemplate()));
+      expect(LegacyConversion::slotFromLegacyWave(WAVE_MEMORY, memory, nes) == Slot::customOf(memory));
+    }
+
+    beginTest("NES squares turn on the DC cut only when they sound");
+    {
+      Knobs k;
+      k.oscWave = WAVE_NES_SQUARE25;
+      expect(convertKnobs(k).dcBlock);
+      k.oscWave = WAVE_SQUARE25;
+      expect(!convertKnobs(k).dcBlock);
+
+      // パターンで使わない枠に NES があっても付けない（値 v は枠 3 - v）
+      k.patternEnabled = true;
+      k.patternWaves = {WAVE_SQUARE, WAVE_SQUARE, WAVE_SQUARE, WAVE_NES_SQUARE};
+      k.pattern.fill(3);  // 枠 0 だけ
+      expect(!convertKnobs(k).dcBlock);
+      k.pattern[5] = 0;  // 枠 3 も鳴らす
+      expect(convertKnobs(k).dcBlock);
+    }
+
     beginTest("convert() reuses the reserved steps (no allocation)");
     {
       Table table;
-      WavePalette palette;
+      Wave::Palette palette;
+      bool dcBlock = false;
       LegacyConversion::reserve(table);
       std::array<const int*, ROW_COUNT> before{};
       for (int i = 0; i < ROW_COUNT; ++i) {
@@ -210,7 +266,7 @@ class LegacyConversionTests : public UnitTest {
       k.sweep = SWEEP_POSITIVE;
       k.patternEnabled = true;
       for (int n = 0; n < 3; ++n) {
-        LegacyConversion::convert(k, table, palette);
+        LegacyConversion::convert(k, table, palette, dcBlock);
         k.attack = 0.001f * (float)n;
       }
       for (int i = 0; i < ROW_COUNT; ++i) {
@@ -223,7 +279,7 @@ class LegacyConversionTests : public UnitTest {
       PluginProcessor processor;
       auto readKnobs = [&processor] {
         return LegacyConversion::read(processor.chipOscParameters, processor.sweepParameters,
-                                      processor.wavePatternParameters);
+                                      processor.wavePatternParameters, processor.waveformMemoryParameters);
       };
       const auto a = readKnobs();
       expect(a == readKnobs());
@@ -231,6 +287,8 @@ class LegacyConversionTests : public UnitTest {
       const auto b = readKnobs();
       expect(a != b);
       expectWithinAbsoluteError(b.release, 0.5f, 1e-3f);
+      sana_test::setParam(processor, "w3", 12.0f);
+      expectEquals(readKnobs().memory[3], 12);
     }
   }
 };
@@ -249,9 +307,9 @@ class StepVoiceTests : public UnitTest {
     SimpleVoice* voice = nullptr;
 
     Rig() {
-      engine.palette.waves.fill(WAVE_SQUARE);
+      engine.palette.slots.fill(Wave::Slot::builtin(Wave::Shape::Square50));
       voice = new SimpleVoice(&engine, &params.vibratoParameters, &params.voicingParameters,
-                              &params.optionsParameters, &params.waveformMemoryParameters);
+                              &params.optionsParameters);
       synth.addVoice(voice);
       BigInteger all;
       all.setRange(0, 128, true);

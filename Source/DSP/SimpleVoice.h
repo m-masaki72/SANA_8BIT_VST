@@ -8,6 +8,7 @@
 #include "SimpleSound.h"
 #include "StateVariableFilter.h"
 #include "StepTable.h"
+#include "SynthParameters.h"
 #include "VoiceEngine.h"
 #include "Waveforms.h"
 
@@ -15,7 +16,7 @@
 class SimpleVoice : public SynthesiserVoice {
  public:
   SimpleVoice(const VoiceEngine* engine, VibratoParameters* vibratoParams, VoicingParameters* voicingParams,
-              OptionsParameters* optionsParams, WaveformMemoryParameters* waveformMemoryParams);
+              OptionsParameters* optionsParams);
 
   ~SimpleVoice() override = default;
 
@@ -43,14 +44,12 @@ class SimpleVoice : public SynthesiserVoice {
   StepTable::Cursor& cursor(RowKind kind) { return cursors[(size_t)kind]; }
   const StepTable::Cursor& cursor(RowKind kind) const { return cursors[(size_t)kind]; }
   const StepTable::Row& row(RowKind kind) const { return _engine->table.row(kind); }
-  float angle2wave(float angle, float angleDelta, int waveIndex);
   void updateEnvParams();
 
   const VoiceEngine* _engine;
   VibratoParameters* _vibratoParamsPtr;
   VoicingParameters* _voicingParamsPtr;
   OptionsParameters* _optionsParamsPtr;
-  WaveformMemoryParameters* _waveformMemoryParamsPtr;
 
   // ビブラート・ポルタメント用のエンベロープ
   AmpEnvelope vibratoEnv, portaEnv;

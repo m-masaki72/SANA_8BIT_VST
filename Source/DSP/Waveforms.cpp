@@ -33,10 +33,6 @@ float Waveforms::sine(float angle) {
   return sinf(angle);
 }
 
-float Waveforms::roughSine(float angle) {
-  return quantize(sine(angle), 4);
-}
-
 float Waveforms::saw(float angle) {
   checkAngleRange(angle);
 
@@ -45,10 +41,6 @@ float Waveforms::saw(float angle) {
   } else {
     return -2.0f + (angle / ONE_PI);
   }
-}
-
-float Waveforms::roughSaw(float angle) {
-  return quantize(saw(angle), 2);
 }
 
 float Waveforms::square(float angle) {
@@ -124,19 +116,7 @@ float Waveforms::lobitNoise(const float angleDelta) {
   return _noiseVal;
 }
 
-float Waveforms::nesSquare(float angle) {
-  return high_pass(pulse(angle, ONE_PI));
-}
-
-float Waveforms::nesSquare25(float angle) {
-  return high_pass(pulse(angle, HALF_PI));
-}
-
-float Waveforms::nesSquare125(float angle) {
-  return high_pass(pulse(angle, HALF_PI / 2));
-}
-
-float Waveforms::nesTriangle(float angle) {
+float Waveforms::stepTriangle(float angle) {
   checkAngleRange(angle);
 
   if (angle < ONE_PI) {
@@ -148,20 +128,33 @@ float Waveforms::nesTriangle(float angle) {
   }
 }
 
-float Waveforms::waveformMemory(
-    float angle, WaveformMemoryParameters* _waveformMemoryParamsPtr) {
+float Waveforms::custom(float angle, const Wave::CustomSamples& samples) {
   checkAngleRange(angle);
 
-  // valの範囲を変換 0~15 -> -1.0~1.0
-  auto index = jlimit(0, WAVESAMPLE_LENGTH - 1,
-                      (std::int32_t)(angle * WAVESAMPLE_LENGTH / TWO_PI));
-  std::int32_t val = jlimit(0, 15, _waveformMemoryParamsPtr->WaveSamplesArray[index]->get());
+  // valの範囲を変換 0~15 -> -1.0~0.875
+  const auto index = jlimit(0, Wave::CUSTOM_LENGTH - 1, (std::int32_t)(angle * (float)Wave::CUSTOM_LENGTH / TWO_PI));
+  const std::int32_t val = jlimit(0, Wave::CUSTOM_MAX, samples[(size_t)index]);
   return (float)val / 8.0f - 1.0f;
 }
 
-// 4bitクオンタイズ関数 qNum * 2倍の数でクオンタイズする
-float Waveforms::quantize(float sample, int qNum) {
-  return std::round(sample * (float)qNum) / (float)qNum;
+float Waveforms::render(const Wave::Slot& slot, float angle, float angleDelta) {
+  using Wave::Shape;
+  switch (slot.shape) {
+    case Shape::Square50:     return square(angle);
+    case Shape::Square25:     return square25(angle);
+    case Shape::Square12:     return square125(angle);
+    case Shape::Triangle:     return triangle(angle);
+    case Shape::StepTriangle: return stepTriangle(angle);
+    case Shape::Sine:         return sine(angle);
+    case Shape::Saw:          return saw(angle);
+    case Shape::NoiseLong:    return longNoise(angleDelta);
+    case Shape::NoiseShort:   return shortNoise(angleDelta);
+    case Shape::NoiseWhite:   return noise(angleDelta);
+    case Shape::NoiseRough:   return lobitNoise(angleDelta);
+    case Shape::Custom:       return custom(angle, slot.custom);
+    case Shape::Count:
+    default:                  return 0.0f;
+  }
 }
 
 // 角度（ラジアン）を 0 <= angle < 2π の範囲に正規化する（負の値も扱う）
@@ -182,7 +175,7 @@ float Waveforms::pulse(float angle, float highUntil) {
   return angle <= highUntil ? 1.0f : -1.0f;
 }
 
-float Waveforms::high_pass(float in) {
+float Waveforms::dcBlock(float in) {
   auto out = in - _capacitor;
   _capacitor = in - out * _hpfCoeff;
   return (float)out;

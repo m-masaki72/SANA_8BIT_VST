@@ -279,8 +279,7 @@ std::int32_t PluginProcessor::getNumActiveVoices() const {
 }
 
 void PluginProcessor::addVoice(Synthesiser& target) {
-  target.addVoice(new SimpleVoice(&voiceEngine, &vibratoParameters, &voicingParameters,
-                                  &optionsParameters, &waveformMemoryParameters));
+  target.addVoice(new SimpleVoice(&voiceEngine, &vibratoParameters, &voicingParameters, &optionsParameters));
 }
 
 // ボイスが読む表を、今のつまみから作り直す（つまみが変わったブロックだけ。メモリは確保しない）
@@ -292,9 +291,10 @@ void PluginProcessor::updateVoiceEngine() {
       }
     }
   }
-  const auto knobs = LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters);
+  const auto knobs =
+      LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters);
   if (!hasConvertedKnobs || knobs != convertedKnobs) {
-    LegacyConversion::convert(knobs, voiceEngine.table, voiceEngine.palette);
+    LegacyConversion::convert(knobs, voiceEngine.table, voiceEngine.palette, voiceEngine.dcBlock);
     convertedKnobs = knobs;
     hasConvertedKnobs = true;
   }

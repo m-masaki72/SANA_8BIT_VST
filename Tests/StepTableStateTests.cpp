@@ -2,6 +2,7 @@
 
 #include "TestHelpers.h"
 #include "DSP/StepTableState.h"
+#include "DSP/WavePalette.h"
 
 #include <atomic>
 #include <thread>
@@ -148,3 +149,59 @@ class StepTableStateTests : public UnitTest {
 };
 
 static StepTableStateTests stepTableStateTests;
+
+class WavePaletteStateTests : public UnitTest {
+ public:
+  WavePaletteStateTests() : UnitTest("Wave palette state", "DSP") {}
+
+  void runTest() override {
+    beginTest("Shape names round-trip");
+    {
+      for (int i = 0; i < Wave::SHAPE_COUNT; ++i) {
+        Wave::Shape s = Wave::Shape::Square50;
+        expect(Wave::shapeFromName(Wave::shapeName((Wave::Shape)i), s));
+        expectEquals((int)s, i);
+      }
+      Wave::Shape s = Wave::Shape::Saw;
+      expect(!Wave::shapeFromName("NES_Square50%", s));
+      expect(s == Wave::Shape::Saw);
+    }
+
+    beginTest("Palette round-trips through a ValueTree (custom samples included)");
+    {
+      Wave::Palette p;
+      p.slots[0] = Wave::Slot::builtin(Wave::Shape::NoiseShort);
+      p.slots[1] = Wave::Slot::customOf(Wave::roughSineTemplate());
+      p.slots[2] = Wave::Slot::builtin(Wave::Shape::StepTriangle);
+      p.slots[3] = Wave::Slot::customOf(Wave::roughSawTemplate());
+      const auto tree = Wave::toValueTree(p);
+      expect(Wave::fromValueTree(tree) == p);
+      // XML を経由しても同じ
+      const auto xml = tree.createXml();
+      expect(xml != nullptr);
+      expect(Wave::fromValueTree(ValueTree::fromXml(*xml)) == p);
+    }
+
+    beginTest("Broken palette trees fall back safely");
+    {
+      expect(Wave::fromValueTree(ValueTree("OTHER")) == Wave::Palette());
+      ValueTree tree(Wave::paletteType());
+      ValueTree slot("SLOT");
+      slot.setProperty("shape", "Unknown", nullptr);
+      tree.appendChild(slot, nullptr);
+      ValueTree custom("SLOT");
+      custom.setProperty("shape", "Custom", nullptr);
+      custom.setProperty("samples", "99,-4,7", nullptr);
+      tree.appendChild(custom, nullptr);
+      const auto p = Wave::fromValueTree(tree);
+      expect(p.slots[0].shape == Wave::Shape::Square50);
+      expect(p.slots[1].shape == Wave::Shape::Custom);
+      expectEquals(p.slots[1].custom[0], 15);
+      expectEquals(p.slots[1].custom[1], 0);
+      expectEquals(p.slots[1].custom[2], 7);
+      expectEquals(p.slots[1].custom[3], 0);
+    }
+  }
+};
+
+static WavePaletteStateTests wavePaletteStateTests;
