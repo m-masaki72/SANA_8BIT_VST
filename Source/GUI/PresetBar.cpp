@@ -73,7 +73,7 @@ String PresetBar::loadUserPreset(const File& file) {
 }
 
 File PresetBar::saveAs(const String& name) {
-  const auto trimmed = name.trim().substring(0, PresetFormat::NAME_MAX);
+  const auto trimmed = name.trim().substring(0, PresetFormat::PRESET_NAME_MAX);
   const auto file = _library.save(trimmed, _processor.presetJson(trimmed));
   if (file != File()) {
     _processor.setPresetSource(file.getFileNameWithoutExtension(), file);
