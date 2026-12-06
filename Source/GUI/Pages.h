@@ -18,6 +18,7 @@
 
 #include "../DSP/PatchState.h"
 #include "ParametersComponent.h"
+#include "SequenceList.h"
 #include "SignalFlowBar.h"
 #include "StepTableEditor.h"
 
@@ -49,7 +50,7 @@ class PaletteSelector : public Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PaletteSelector)
 };
 
-// オシレーター（箱 L1・L2）: ステップ表 5 行、波形パレット、音源のつまみ（フィルタ・深さ・ビブラート）
+// オシレーター（箱 L1・L2）: 左に SEQUENCE の一覧と波形パレット、ステップ表 5 行、音源のつまみ（フィルタ・深さ・ビブラート）
 class OscillatorPage : public Component, private ValueTree::Listener, private AsyncUpdater {
  public:
   explicit OscillatorPage(PluginProcessor& p);
@@ -62,6 +63,9 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
 
   StepTablePanel& stepTable() { return _table; }
   PaletteSelector& paletteSelector() { return _palette; }
+  SequenceList& sequence() { return _sequence; }
+  // SEQUENCE で別のレイヤーの行を押したとき（エディタが箱を切り替える。なければ自分で showLayer）
+  std::function<void(int layer)> onLayerSelected;
 
   void resized() override;
 
@@ -76,6 +80,7 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   ValueTree _tree;
   int _layer = 0;
 
+  SequenceList _sequence;
   StepTablePanel _table;
   PaletteSelector _palette;
   std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _knobs;

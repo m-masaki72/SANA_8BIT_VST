@@ -245,6 +245,72 @@ class PagesTests : public UnitTest {
       bar.refresh();
       render(bar);
     }
+
+    beginTest("SEQUENCE list: rows in order, empty rows have no line, a click selects, the playhead follows the monitor");
+    {
+      PlayMonitor monitor;
+      sana_gui::SequenceList list(monitor);
+      list.setBounds(0, 0, 150, 260);
+      StepTable::Table table;
+      table.rows[(size_t)RowKind::Volume].steps = {15, 10, 5, 0};
+      table.rows[(size_t)RowKind::Cutoff].steps = {0, 100};
+      list.setTable(0, table);
+
+      // 上から Volume / Pitch / Arp / Cutoff / Wave、L1 の下に L2
+      int lastY = -1;
+      for (int layer = 0; layer < 2; ++layer) {
+        for (const auto kind : sana_gui::SequenceList::ORDER) {
+          const auto r = list.rowBounds(layer, kind);
+          expect(!r.isEmpty() && list.getLocalBounds().contains(r));
+          expectGreaterThan(r.getY(), lastY);
+          lastY = r.getY();
+        }
+      }
+      const auto volume = list.linePoints(0, RowKind::Volume);
+      expectEquals((int)volume.size(), 4);
+      expect(volume[0].y < volume[3].y, "louder is higher");
+      expect(list.linePoints(0, RowKind::Pitch).empty());
+      expect(list.linePoints(1, RowKind::Volume).empty());
+      const auto line = list.lineBounds(0, RowKind::Cutoff);
+      expectWithinAbsoluteError(list.linePoints(0, RowKind::Cutoff)[1].y, line.getY(), 0.01f);
+
+      int selectedLayer = -1;
+      list.onSelect = [&selectedLayer](int layer, RowKind) { selectedLayer = layer; };
+      const auto at = list.rowBounds(1, RowKind::Cutoff).getCentre().toFloat();
+      list.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), at, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                &list, &list, Time::getCurrentTime(), at, Time::getCurrentTime(), 1, false));
+      expectEquals(selectedLayer, 1);
+      expect(list.selectedLayer() == 1 && list.selectedRow() == RowKind::Cutoff);
+
+      expectLessThan(list.playheadX(0, RowKind::Volume), 0.0f);
+      monitor.setStep(0, (int)RowKind::Volume, 2);
+      monitor.setStep(0, (int)RowKind::Pitch, 0);  // 空の行には線を出さない
+      list.poll();
+      expectWithinAbsoluteError(list.playheadX(0, RowKind::Volume), volume[2].x, 0.01f);
+      expectLessThan(list.playheadX(0, RowKind::Pitch), 0.0f);
+      render(list);
+    }
+
+    beginTest("PlayMonitor gets the newest voice's step per layer and row, -1 when silent");
+    {
+      sana_test::ProcessorFixture f;
+      auto& p = f.processor;
+      auto& monitor = p.getPlayMonitor();
+      StepTable::Table table;
+      table.rows[(size_t)RowKind::Volume].steps = {15, 12, 9, 6};
+      p.getPatch().setLayerTable(0, table);
+      for (int r = 0; r < 5; ++r) {
+        expectEquals(monitor.step(0, r), -1);
+      }
+      f.render(256, {sana_test::ProcessorFixture::noteOn(0, 60)});
+      expectEquals(monitor.step(0, (int)RowKind::Volume), 0);
+      expectEquals(monitor.step(0, (int)RowKind::Pitch), -1);  // 空の行
+      expectEquals(monitor.step(1, (int)RowKind::Volume), -1);  // L2 は鳴っていない
+      f.render(9600);  // 200 ms: 1 ステップ 1/60 秒なので最後（3）で止まる
+      expectEquals(monitor.step(0, (int)RowKind::Volume), 3);
+      f.render(48000, {sana_test::ProcessorFixture::noteOff(0, 60)});
+      expectEquals(monitor.step(0, (int)RowKind::Volume), -1);
+    }
   }
 };
 

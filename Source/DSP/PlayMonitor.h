@@ -3,6 +3,7 @@
     PlayMonitor.h
     キャラクター（§3.2）が演奏に反応するための数値。オーディオスレッドは押している鍵・弾いた音の数・
     ピークを atomic に書くだけで、判定はメッセージスレッドの CharacterBrain が行う。
+    SEQUENCE の一覧（GUI G4）の再生位置: いちばん新しいボイスの、レイヤー・行ごとのステップ位置（-1 = 鳴っていない）。
   ==============================================================================
 */
 
@@ -17,6 +18,15 @@
 
 class PlayMonitor {
  public:
+  static constexpr int STEP_LAYERS = 2;
+  static constexpr int STEP_ROWS = 5;
+
+  PlayMonitor() {
+    for (auto& s : _steps) {
+      s.store(-1, std::memory_order_relaxed);
+    }
+  }
+
   struct Snapshot {
     std::bitset<128> held;  // 押している鍵（ノート番号）
     std::uint32_t noteOns = 0;  // これまでに弾いた音の数（増え方だけを見る）
@@ -57,6 +67,19 @@ class PlayMonitor {
     }
   }
 
+  // オーディオスレッドから: ステップ位置（-1 = 鳴っていない・空の行）
+  void setStep(int layer, int row, int step) noexcept {
+    if (layer >= 0 && layer < STEP_LAYERS && row >= 0 && row < STEP_ROWS) {
+      _steps[(size_t)(layer * STEP_ROWS + row)].store(step, std::memory_order_relaxed);
+    }
+  }
+  int step(int layer, int row) const noexcept {
+    if (layer < 0 || layer >= STEP_LAYERS || row < 0 || row >= STEP_ROWS) {
+      return -1;
+    }
+    return _steps[(size_t)(layer * STEP_ROWS + row)].load(std::memory_order_relaxed);
+  }
+
   // メッセージスレッドから呼ぶ。ピークは読むたびに 0 に戻す
   Snapshot take() noexcept {
     Snapshot s;
@@ -74,4 +97,5 @@ class PlayMonitor {
   std::array<std::atomic<std::uint64_t>, 2> _heldWords{};
   std::atomic<std::uint32_t> _noteOns{0};
   std::atomic<float> _peak{0.0f};
+  std::array<std::atomic<int>, (size_t)(STEP_LAYERS * STEP_ROWS)> _steps;
 };

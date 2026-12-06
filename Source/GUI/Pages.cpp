@@ -6,7 +6,7 @@ namespace sana_gui {
 
 namespace {
 constexpr int PANEL_MARGIN = 3;
-constexpr int PALETTE_WIDTH = 132;
+constexpr int SEQUENCE_WIDTH = 150;
 constexpr int PALETTE_LABEL_WIDTH = 20;
 constexpr int PALETTE_ROW_HEIGHT = 24;
 constexpr int KNOBS_WIDTH = 230;
@@ -75,7 +75,8 @@ void PaletteSelector::resized() {
 }
 
 //==============================================================================
-OscillatorPage::OscillatorPage(PluginProcessor& p) : _patch(p.getPatch()), _tree(p.getPatch().tree()) {
+OscillatorPage::OscillatorPage(PluginProcessor& p)
+    : _patch(p.getPatch()), _tree(p.getPatch().tree()), _sequence(p.getPlayMonitor()) {
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
     auto& params = *p.layerParameters()[(size_t)layer];
     _knobs[(size_t)layer] = std::make_unique<ParameterListPanel>(
@@ -105,6 +106,17 @@ OscillatorPage::OscillatorPage(PluginProcessor& p) : _patch(p.getPatch()), _tree
     _patch.beginTransaction("Edit palette");
     _patch.setLayerPalette(_layer, palette);
   };
+  _sequence.onSelect = [this](int layer, StepTable::RowKind) {
+    if (layer == _layer) {
+      return;
+    }
+    if (onLayerSelected) {
+      onLayerSelected(layer);
+    } else {
+      showLayer(layer);
+    }
+  };
+  addAndMakeVisible(_sequence);
   addAndMakeVisible(_table);
   addAndMakeVisible(_palette);
 
@@ -123,12 +135,16 @@ void OscillatorPage::showLayer(int layer) {
     _knobs[(size_t)i]->setVisible(i == _layer);
     _vibrato[(size_t)i]->setVisible(i == _layer);
   }
+  _sequence.setSelected(_layer, _sequence.selectedRow());
   refreshFromPatch();
 }
 
 void OscillatorPage::refreshFromPatch() {
   const auto data = _patch.snapshot();
   const auto& layer = data.layers[(size_t)_layer];
+  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
+    _sequence.setTable(i, data.layers[(size_t)i].table);
+  }
   _table.setTable(layer.table);
   _palette.setPalette(layer.palette);
 }
@@ -143,15 +159,11 @@ void OscillatorPage::resized() {
       _vibrato[(size_t)i]->setBounds(right.withTrimmedTop(knobsHeight).reduced(PANEL_MARGIN));
     }
   }
-  auto paletteColumn = area.removeFromLeft(PALETTE_WIDTH);
+  // 左の列: 上に SEQUENCE の一覧、下に波形パレット
+  auto left = area.removeFromLeft(SEQUENCE_WIDTH);
+  _palette.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE + PANEL_MARGIN * 2).reduced(PANEL_MARGIN));
+  _sequence.setBounds(left.reduced(PANEL_MARGIN));
   _table.setBounds(area.reduced(PANEL_MARGIN));
-
-  // パレットは Wave 行の横に置く（行が低いときは上下にはみ出してよい）
-  const auto waveRow = _table.rowEditor(StepTable::RowKind::Wave).getBounds().translated(_table.getX(), _table.getY());
-  const int height = std::max(waveRow.getHeight(), PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE);
-  auto paletteArea = paletteColumn.withHeight(height).withCentre({paletteColumn.getCentreX(), waveRow.getCentreY()});
-  paletteArea = paletteArea.constrainedWithin(paletteColumn);
-  _palette.setBounds(paletteArea.reduced(PANEL_MARGIN, 0));
 }
 
 

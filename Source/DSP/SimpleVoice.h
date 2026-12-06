@@ -33,6 +33,9 @@ class SimpleVoice : public SynthesiserVoice {
                                int startSample, int numSamples) override;
   virtual void setCurrentPlaybackSampleRate(double newRate) override;
 
+  // 行の今のステップ位置（レイヤーが鳴っていない・行が空なら -1）。SEQUENCE の再生位置の表示用
+  int stepPosition(int layer, int row) const;
+
  private:
   using RowKind = StepTable::RowKind;
 

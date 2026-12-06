@@ -296,6 +296,7 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   // 波形生成
   updateVoiceEngine();
   activeSynth.renderNextBlock(upSampleBuffer, upMidi, 0, upNumSamples);
+  publishSteps(activeSynth);
   // 非アクティブ側はリリース中のボイスだけを鳴らす（アクティブなボイスが無ければ何もしない）
   inactiveSynth.renderNextBlock(upSampleBuffer, emptyMidi, 0, upNumSamples);
 
@@ -443,6 +444,22 @@ bool PluginProcessor::isPolyMode() const {
 
 std::int32_t PluginProcessor::getNumActiveVoices() const {
   return isPolyMode() ? polySynth.getNumVoices() : monoSynth.getNumVoices();
+}
+
+void PluginProcessor::publishSteps(Synthesiser& synth) noexcept {
+  static_assert(PlayMonitor::STEP_LAYERS == ENGINE_LAYERS && PlayMonitor::STEP_ROWS == StepTable::ROW_COUNT);
+  const SimpleVoice* newest = nullptr;
+  for (int i = 0; i < synth.getNumVoices(); ++i) {
+    const auto* voice = static_cast<const SimpleVoice*>(synth.getVoice(i));
+    if (voice->isVoiceActive() && (newest == nullptr || newest->wasStartedBefore(*voice))) {
+      newest = voice;
+    }
+  }
+  for (int layer = 0; layer < ENGINE_LAYERS; ++layer) {
+    for (int row = 0; row < StepTable::ROW_COUNT; ++row) {
+      playMonitor.setStep(layer, row, newest == nullptr ? -1 : newest->stepPosition(layer, row));
+    }
+  }
 }
 
 void PluginProcessor::addVoice(Synthesiser& target) {

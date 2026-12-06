@@ -117,6 +117,17 @@ float SimpleVoice::Layer::cutoffHz() const {
 
 /// キーリリースだとallowTailOff == true
 /// キーリリース直後のボイススチールではallowTailOff == false
+int SimpleVoice::stepPosition(int layer, int row) const {
+  if (layer < 0 || layer >= ENGINE_LAYERS || row < 0 || row >= StepTable::ROW_COUNT) {
+    return -1;
+  }
+  const auto& l = layers[(size_t)layer];
+  if (!l.active || l.engine == nullptr || l.row((RowKind)row).isEmpty()) {
+    return -1;
+  }
+  return l.cursors[(size_t)row].index();
+}
+
 void SimpleVoice::stopNote(float /*velocity*/, bool allowTailOff) {
   if (allowTailOff) {
     portaAngleDelta = 0.0f;

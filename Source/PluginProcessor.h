@@ -99,6 +99,8 @@ class PluginProcessor : public BaseAudioProcessor,
   void resetSoundToDefaults();
   bool isPolyMode() const;
   void addVoice(Synthesiser& target);
+  // いちばん新しく鳴り始めたボイスのステップ位置を PlayMonitor へ（SEQUENCE の再生位置）
+  void publishSteps(Synthesiser& synth) noexcept;
   static float clippingFunction(float inputValue);
   void initEffecters(dsp::ProcessSpec& spec);
   void processFilters(dsp::ProcessContextReplacing<float>& context);

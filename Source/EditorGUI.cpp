@@ -76,6 +76,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   };
 
   _flowBar.onSelect = [this](Box box) { showBox(box); };
+  _oscillatorPage.onLayerSelected = [this](int layer) { showBox(layer == 0 ? Box::Layer1 : Box::Layer2); };
 
   for (auto* c : std::initializer_list<Component*>{&_keyboard, &_viewButton, &_undoButton, &_redoButton, &_presetBar,
                                                    &_flowBar, &_aiBar, &_scope, &_character, &_oscillatorPage}) {
