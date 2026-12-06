@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
+#include "DSP/MIDIEcho.h"
 #include "DSP/SynthParameters.h"
 #include "GUI/ScopeComponent.hpp"
 
@@ -53,6 +54,7 @@ class PluginProcessor : public BaseAudioProcessor {
   static float clippingFunction(float inputValue);
   void initEffecters(dsp::ProcessSpec& spec);
   void processFilters(dsp::ProcessContextReplacing<float>& context);
+  void processEcho(float* samples, int numSamples);
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
   Synthesiser polySynth;
@@ -100,6 +102,10 @@ class PluginProcessor : public BaseAudioProcessor {
   // スコープパネルに波形を表示するためのデータバッファ
   AudioBufferQueue<float> scopeDataQueue;
   ScopeDataCollector<float> scopeDataCollector;
+
+  // MIDI エコー（全ボイスを混ぜた後にかける）。上限ぶんを prepareToPlay で確保し、オーディオスレッドでは確保しない
+  EchoBuffer echo{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX};
+  bool wasEchoEnabled = false;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor )
 };

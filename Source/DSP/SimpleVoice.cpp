@@ -28,7 +28,6 @@ SimpleVoice::SimpleVoice(
   VibratoParameters* vibratoParams,
   VoicingParameters* voicingParams,
   OptionsParameters* optionsParams,
-  MidiEchoParameters* midiEchoParams,
   WaveformMemoryParameters* waveformMemoryParams,
   WavePatternParameters* wavePatternParams)
   : _chipOscParamsPtr(chipOscParams),
@@ -36,24 +35,18 @@ SimpleVoice::SimpleVoice(
     _vibratoParamsPtr(vibratoParams),
     _voicingParamsPtr(voicingParams),
     _optionsParamsPtr(optionsParams),
-    _midiEchoParamsPtr(midiEchoParams),
     _waveformMemoryParamsPtr(waveformMemoryParams),
     _wavePatternParams(wavePatternParams),
     ampEnv(chipOscParams->Attack->get(), chipOscParams->Decay->get(),
             chipOscParams->Sustain->get(), chipOscParams->Release->get()),
     vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f),
     portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f),
-    colorEnv(chipOscParams),
-    eb((std::int32_t)getSampleRate(),
-       (float)midiEchoParams->EchoDuration->get(),
-       midiEchoParams->EchoRepeat->get(),
-       ECHO_DURATION_MAX, ECHO_REPEAT_MAX) {
+    colorEnv(chipOscParams) {
   clear();
 }
 
 void SimpleVoice::setCurrentPlaybackSampleRate(double newRate) {
   SynthesiserVoice::setCurrentPlaybackSampleRate(newRate);
-  eb.setSampleRate((std::int32_t)newRate);
   waveForms.setSampleRate(newRate);
 }
 
@@ -71,11 +64,7 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   if (soundForPlay == nullptr) {
     return;
   }
-  // NOTE: エコーバッファはここではクリアしない（レガート時に前のノートのエコーを残すため）
   clear();
-
-  eb.updateParam(_midiEchoParamsPtr->EchoDuration->get(),
-                 _midiEchoParamsPtr->EchoRepeat->get());
 
   velocity = std::max(0.01f, velocity);
   level = velocity * 0.8f;
@@ -89,7 +78,6 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   angleDelta = cyclesPerSample * TWO_PI;
 
   ampEnv.attackStart();
-  echoTail.reset();
   vibratoEnv.attackStart();
   portaEnv.attackStart();
   colorEnv.clear();
@@ -143,9 +131,6 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   // 現状のパラメータを取得しておく
   // NOTE: 適宜取得すると何度も取得関数が走るため重くなる
   const auto sampleRate = (float)getSampleRate();
-  const auto isEchoEnabled = _midiEchoParamsPtr->IsEchoEnable->get();
-  const auto echoRepeatCount = _midiEchoParamsPtr->EchoRepeat->get();
-  const auto echoVolume = _midiEchoParamsPtr->VolumeOffset->get() / 100.0f;
   const auto isVibratoEnabled = _vibratoParamsPtr->VibratoEnable->get();
   const auto isInVibratoDelay =
     (_vibratoParamsPtr->VibratoAttackDeleySwitch->get() == false) &&
@@ -172,16 +157,14 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   const auto pitchBendFactor = std::pow(2.0f, pitchBend / 12.0f * (float)pitchBendRange);
 
   updateEnvParams();
-  eb.updateParam(_midiEchoParamsPtr->EchoDuration->get(), _midiEchoParamsPtr->EchoRepeat->get());
 
   // pow(2, pitchSweep) は pitchSweep が変わった時だけ計算し直す（スイープOFF時は毎サンプルの pow が不要）
   float sweepFactorOf = pitchSweep;
   float sweepFactor = fastExp2(pitchSweep);
 
   while (--numSamples >= 0) {
-    // エコー有効時はエコー時間の経過後、無効時はリリース終了でボイスを止める
-    const bool isEnded = isEchoEnabled ? echoTail.isEnded() : ampEnv.isReleaseEnded();
-    if (isEnded) {
+    // リリース終了でボイスを止める（エコーはミックス後にプロセッサで鳴らす）
+    if (ampEnv.isReleaseEnded()) {
       endVoice();
       break;
     }
@@ -210,18 +193,6 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     // 現在のサンプル値を計算する
     auto currentSample = angle2wave(currentAngle, delta, currentWaveIndex);
     currentSample *= ampEnv.getValue() * level;
-
-    //エコー処理とエコーレンダリング
-    // 書き込む前に読む: getSample(i) は (i+1)×エコー時間 前のサンプル × 音量^(i+1) になる
-    if (isEchoEnabled) {
-      float echoSum = 0.0f;
-      for (auto i = 0; i < echoRepeatCount; ++i) {
-        echoSum += eb.getSample(i);
-      }
-      eb.addSample(currentSample, echoVolume);
-      eb.cycle();
-      currentSample += echoSum;
-    }
 
     // バッファ書き込み
     for (auto channelNum = outputBuffer.getNumChannels(); --channelNum >= 0;) {
@@ -265,14 +236,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     vibratoAngle = wrapAngle(vibratoAngle);
 
     // エンベロープパラメータを更新して時間分進める
-    // リリース終了後（音量 0）の時間をエコーの残り時間として数える
-    const bool wasReleaseEnded = ampEnv.isReleaseEnded();
     ampEnv.cycle(sampleRate);
-    if (wasReleaseEnded) {
-      echoTail.cycle(sampleRate);
-    } else if (ampEnv.isReleaseEnded()) {
-      echoTail.reset();
-    }
     vibratoEnv.cycle(sampleRate);
     portaEnv.cycle(sampleRate);
     colorEnv.cycle(sampleRate);
@@ -291,11 +255,10 @@ void SimpleVoice::clear() {
   waveForms.init();
 }
 
-// ボイスを完全に停止する（エコーの残りも破棄する）
+// ボイスを完全に停止する
 void SimpleVoice::endVoice() {
   clearCurrentNote();
   clear();
-  eb.clear();
 }
 
 void SimpleVoice::patternWaveClear() {
@@ -343,7 +306,6 @@ void SimpleVoice::updateEnvParams() {
                       _chipOscParamsPtr->Decay->get(),
                       _chipOscParamsPtr->Sustain->get(),
                       _chipOscParamsPtr->Release->get());
-  echoTail.setTime(_midiEchoParamsPtr->EchoDuration->get() * (float)_midiEchoParamsPtr->EchoRepeat->get());
   vibratoEnv.setParameters(_vibratoParamsPtr->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f);
   portaEnv.setParameters(_voicingParamsPtr->StepTime->get(), 0.0f, 1.0f, 0.0f);
 }

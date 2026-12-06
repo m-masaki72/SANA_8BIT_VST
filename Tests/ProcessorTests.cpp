@@ -70,6 +70,40 @@ class ProcessorTests : public UnitTest {
       expect(allFinite(out));
     }
 
+    beginTest("Echo keeps sounding after a new note takes the only voice");
+    {
+      Fixture f;
+      setParam(f.processor, "VOICING_TYPE", 1.0f);  // MONO（ボイス 1 つ）
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.3f);
+      setParam(f.processor, "ECHO_REPEAT", 1.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      const auto out = f.render(f.seconds(0.7), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69),
+                                                 Fixture::noteOn(f.seconds(0.2), 81),
+                                                 Fixture::noteOff(f.seconds(0.25), 81)});
+      // 0.3〜0.4s は最初のノートの写し（2 つ目のノートは 0.25s で鳴り終わっている）
+      expectGreaterThan(rms(out, 0, f.seconds(0.31), f.seconds(0.39)), 0.005f);
+      // 0.5〜0.55s は 2 つ目のノートの写し
+      expectGreaterThan(rms(out, 0, f.seconds(0.51), f.seconds(0.54)), 0.005f);
+    }
+
+    beginTest("Turning echo off drops pending echoes");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.2f);
+      setParam(f.processor, "ECHO_REPEAT", 1.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      f.render(f.seconds(0.15), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69)});
+      setParam(f.processor, "ECHO_ENABLE", 0.0f);
+      f.render(f.seconds(0.02));
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      const auto out = f.render(f.seconds(0.3));
+      expectLessThan(peak(out, 0, out.getNumSamples()), 1e-4f);
+    }
+
     beginTest("Without echo the tail is silent");
     {
       Fixture f;
