@@ -60,6 +60,8 @@ class PluginProcessor : public BaseAudioProcessor {
   LayerParameters layer1Parameters{0};
   LayerParameters layer2Parameters{1};
   std::array<LayerParameters*, LAYER_COUNT> layerParameters() { return {&layer1Parameters, &layer2Parameters}; }
+  // レイヤー 2 のビブラート（レイヤー 1 は vibratoParameters。v1/v2 のビブラートはレイヤー 1 だけ）
+  VibratoParameters vibrato2Parameters;
 
  private:
   void resetSoundToDefaults();
@@ -103,7 +105,7 @@ class PluginProcessor : public BaseAudioProcessor {
   };
 
   // 登録・保存・読込で共通の並び順（ステートXMLの属性順にもなる）
-  std::array<SynthParametersBase*, 12> allParameterGroups();
+  std::array<SynthParametersBase*, 13> allParameterGroups();
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;

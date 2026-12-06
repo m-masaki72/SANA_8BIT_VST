@@ -16,8 +16,8 @@
 // 1 ノートで有効なレイヤー（最大 2 枚）をそれぞれの表で鳴らし、パンを付けて L/R に足す
 class SimpleVoice : public SynthesiserVoice {
  public:
-  SimpleVoice(const VoiceEngine* engine, VibratoParameters* vibratoParams, VoicingParameters* voicingParams,
-              OptionsParameters* optionsParams);
+  SimpleVoice(const VoiceEngine* engine, std::array<VibratoParameters*, ENGINE_LAYERS> vibratoParams,
+              VoicingParameters* voicingParams, OptionsParameters* optionsParams);
 
   ~SimpleVoice() override = default;
 
@@ -39,6 +39,7 @@ class SimpleVoice : public SynthesiserVoice {
   // レイヤー 1 枚ぶんの再生の状態
   struct Layer {
     const LayerEngine* engine = nullptr;
+    VibratoParameters* vibratoParams = nullptr;
     bool active = false;
 
     // ステップ表の再生位置（行ごと）
@@ -48,6 +49,12 @@ class SimpleVoice : public SynthesiserVoice {
     StateVariableFilter filter;
     ValueSmoother cutoffSmoother;
     float filterHz = -1.0f;
+    float filterResonance = -1.0f;
+    float keytrackFactor = 1.0f;  // Cutoff のキー追従（ノートの頭で決める周波数の倍率）
+
+    // ビブラート（レイヤーごと）
+    AmpEnvelope vibratoEnv{0.0f, 0.1f, 1.0f, 0.1f};
+    float vibratoAngle = 0.0f;
 
     Waveforms waveForms;
     float currentAngle = 0.0f;
@@ -62,6 +69,10 @@ class SimpleVoice : public SynthesiserVoice {
     std::array<double, StepTable::ROW_COUNT> stepsPerSample{};
     bool useFilter = false;
     bool fixedArpeggio = false;
+    float velocityLevel = 0.0f;  // ベロシティ感度をかけた音量
+    bool vibratoOn = false;      // 有効で、遅れの途中でない
+    float vibratoAmount = 0.0f;
+    float vibratoStep = 0.0f;
     // 2^(セント / 1200) はセントが変わった時だけ計算し直す
     float tableCents = 0.0f;
     float tableFactor = 1.0f;
@@ -71,8 +82,9 @@ class SimpleVoice : public SynthesiserVoice {
     const StepTable::Cursor& cursor(RowKind kind) const { return cursors[(size_t)kind]; }
     float rowValue(RowKind kind) const { return cursor(kind).value(row(kind), kind); }
     float volumeGain(int smooth) const;
+    float cutoffHz() const;  // Cutoff 行・深さ・キー追従から
     void clear();
-    void start();
+    void start(int note);
     void release(int smooth);
     void startFadeOut(int smooth);
   };
@@ -84,19 +96,17 @@ class SimpleVoice : public SynthesiserVoice {
   bool anyLayerActive() const;
 
   const VoiceEngine* _engine;
-  VibratoParameters* _vibratoParamsPtr;
   VoicingParameters* _voicingParamsPtr;
   OptionsParameters* _optionsParamsPtr;
 
   std::array<Layer, ENGINE_LAYERS> layers;
 
-  // ビブラート・ポルタメント用のエンベロープ（ビブラートはレイヤー 1 だけ）
-  AmpEnvelope vibratoEnv, portaEnv;
+  // ポルタメント用のエンベロープ（両レイヤー共通）
+  AmpEnvelope portaEnv;
 
-  float vibratoAngle = 0.0f;
   float angleDelta = 0.0f;
   float portaAngleDelta = 0.0f;
-  float level = 0.0f;
+  float noteVelocity = 0.0f;
   float pitchBend = 0.0f;
   int noteNumber = 60;
 

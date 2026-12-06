@@ -308,7 +308,7 @@ class StepVoiceTests : public UnitTest {
 
     Rig() {
       engine.layers[0].palette.slots.fill(Wave::Slot::builtin(Wave::Shape::Square50));
-      voice = new SimpleVoice(&engine, &params.vibratoParameters, &params.voicingParameters,
+      voice = new SimpleVoice(&engine, {&params.vibratoParameters, &params.vibrato2Parameters}, &params.voicingParameters,
                               &params.optionsParameters);
       synth.addVoice(voice);
       BigInteger all;

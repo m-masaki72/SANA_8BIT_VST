@@ -177,11 +177,12 @@ ParameterList VibratoParameters::getParameters() {
 //-----------------------------------------------------------------------------------------
 
 VoicingParameters::VoicingParameters(AudioParameterChoice* voicingSwitch,
-                                     AudioParameterFloat* stepTime)
-    : VoicingSwitch(voicingSwitch), StepTime(stepTime) {}
+                                     AudioParameterFloat* stepTime,
+                                     AudioParameterFloat* stepSpeed)
+    : VoicingSwitch(voicingSwitch), StepTime(stepTime), StepSpeed(stepSpeed) {}
 
 ParameterList VoicingParameters::getParameters() {
-  return {VoicingSwitch, StepTime};
+  return {VoicingSwitch, StepTime, StepSpeed};
 }
 
 //-----------------------------------------------------------------------------------------
@@ -286,8 +287,17 @@ LayerParameters::LayerParameters(int layerIndex) {
   DetuneSemi = new AudioParameterInt(prefix + "LAYER_DETUNE_SEMI", name + "Detune-Semi", -24, 24, 0);
   DetuneCent = new AudioParameterFloat(prefix + "LAYER_DETUNE_CENT", name + "Detune-Cent", {-100.0f, 100.0f, 0.1f}, 0.0f);
   Pan = new AudioParameterFloat(prefix + "LAYER_PAN", name + "Pan", {-100.0f, 100.0f, 0.1f}, 0.0f);
+  const NormalisableRange<float> percent{0.0f, 100.0f, 0.1f};
+  FilterType = new AudioParameterChoice(prefix + "LAYER_FILTER_TYPE", name + "Filter-Type", LAYER_FILTER_TYPES, 0);
+  Resonance = new AudioParameterFloat(prefix + "LAYER_RESONANCE", name + "Resonance", percent, 0.0f);
+  VelocitySense = new AudioParameterFloat(prefix + "LAYER_VELOCITY_SENSE", name + "Velocity-Sense", percent, 100.0f);
+  CutoffKeytrack = new AudioParameterFloat(prefix + "LAYER_CUTOFF_KEYTRACK", name + "Cutoff-Keytrack", percent, 0.0f);
+  ArpeggioDepth = new AudioParameterFloat(prefix + "LAYER_ARPEGGIO_DEPTH", name + "Arpeggio-Depth", percent, 100.0f);
+  PitchDepth = new AudioParameterFloat(prefix + "LAYER_PITCH_DEPTH", name + "Pitch-Depth", percent, 100.0f);
+  CutoffDepth = new AudioParameterFloat(prefix + "LAYER_CUTOFF_DEPTH", name + "Cutoff-Depth", percent, 100.0f);
 }
 
 ParameterList LayerParameters::getParameters() {
-  return {Enable, Level, DetuneSemi, DetuneCent, Pan};
+  return {Enable,        Level,          DetuneSemi,    DetuneCent, Pan,        FilterType, Resonance,
+          VelocitySense, CutoffKeytrack, ArpeggioDepth, PitchDepth, CutoffDepth};
 }
