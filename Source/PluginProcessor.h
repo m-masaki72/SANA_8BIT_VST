@@ -65,6 +65,9 @@ class PluginProcessor : public BaseAudioProcessor,
   // 共通形式の JSON を当てる（Undo の 1 操作。メッセージスレッドから）。
   // full なら書いていない項目は既定値に戻す（プリセット）。そうでなければ差分
   PresetFormat::Result applyPreset(const var& json, bool full, const String& undoName);
+  // 読むだけ（今の音色を土台にする）。適用は applyDecoded（Undo 1 回分）
+  PresetFormat::Result decodePreset(const var& json, const PresetFormat::Options& options);
+  void applyDecoded(const PresetFormat::Result& result, const String& undoName);
 
   ChipOscillatorParameters chipOscParameters;
   SweepParameters sweepParameters;

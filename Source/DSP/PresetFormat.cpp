@@ -1,6 +1,9 @@
 #include "PresetFormat.h"
 
 #include "FactoryPresets.h"
+#include "StepEdit.h"
+
+#include <algorithm>
 
 namespace PresetFormat {
 
@@ -94,6 +97,7 @@ juce::DynamicObject* childObject(juce::DynamicObject& parent, const juce::String
 
 struct Decoder {
   const Lookup& lookup;
+  const Options& options;
   Result& result;
 
   void reject(const juce::String& where, const juce::String& why) { result.rejected.add(where + ": " + why); }
@@ -157,6 +161,7 @@ struct Decoder {
     }
     const auto kind = (StepTable::RowKind)kindIndex;
     const juce::String at = where + "(" + ROW_KEYS[kindIndex] + ")";
+    const int stepMax = options.ai ? AI_STEP_MAX : StepTable::STEP_MAX;
     StepTable::Row row;
 
     const auto steps = findProperty(rowVar, "steps");
@@ -164,11 +169,44 @@ struct Decoder {
       reject(at + ".steps", "not an array");
       return;
     }
-    if (auto* array = steps.getArray()) {
-      if (array->size() > StepTable::STEP_MAX) {
-        reject(at + ".steps", "more than " + juce::String(StepTable::STEP_MAX) + " steps (cut)");
+    bool useShape = false;
+    StepEdit::Shape shape{};
+    int shapeLength = StepEdit::DEFAULT_LENGTH;
+    float strength = 1.0f;
+    if (hasProperty(rowVar, "shape")) {
+      const auto shapeVar = findProperty(rowVar, "shape");
+      const auto shapes = StepEdit::shapesFor(kind);
+      if (!steps.isVoid()) {
+        reject(at + ".shape", "both steps and shape (used steps)");
+      } else if (!StepEdit::shapeFromKey(shapeVar.toString(), shape) ||
+                 std::find(shapes.begin(), shapes.end(), shape) == shapes.end()) {
+        reject(at + ".shape", "unknown shape for this row " + juce::JSON::toString(shapeVar, true));
+        return;
+      } else {
+        useShape = true;
+        if (hasProperty(rowVar, "length") && !readInt(findProperty(rowVar, "length"), shapeLength)) {
+          reject(at + ".length", "not a number");
+          shapeLength = StepEdit::DEFAULT_LENGTH;
+        }
+        if (shapeLength > stepMax) {
+          reject(at + ".length", "more than " + juce::String(stepMax) + " steps (cut)");
+        }
+        shapeLength = juce::jlimit(1, stepMax, shapeLength);
+        if (hasProperty(rowVar, "strength")) {
+          const auto s = findProperty(rowVar, "strength");
+          if (isNumber(s)) {
+            strength = juce::jlimit(0.0f, 1.0f, (float)(double)s);
+          } else {
+            reject(at + ".strength", "not a number");
+          }
+        }
       }
-      for (int i = 0; i < juce::jmin(array->size(), StepTable::STEP_MAX); ++i) {
+    }
+    if (auto* array = steps.getArray()) {
+      if (array->size() > stepMax) {
+        reject(at + ".steps", "more than " + juce::String(stepMax) + " steps (cut)");
+      }
+      for (int i = 0; i < juce::jmin(array->size(), stepMax); ++i) {
         const auto& s = array->getReference(i);
         int value = 0;
         if (kind == StepTable::RowKind::Wave && s.isString() && s.toString().length() == 1) {
@@ -237,6 +275,24 @@ struct Decoder {
         reject(at + ".mode", "unknown mode \"" + mode + "\"");
       }
     }
+    if (useShape) {
+      // 形で行を作り、書いてある印・補間・モードはそのあと当てる
+      const auto written = row;
+      StepEdit::applyShape(row, kind, shape, shapeLength, strength);
+      if (hasProperty(rowVar, "loop")) {
+        row.loopStart = written.loopStart;
+        row.loopEnd = written.loopEnd;
+      }
+      if (hasProperty(rowVar, "release")) {
+        row.releasePoint = written.releasePoint;
+      }
+      if (hasProperty(rowVar, "smooth")) {
+        row.interpolation = written.interpolation;
+      }
+      if (hasProperty(rowVar, "mode")) {
+        row.mode = written.mode;
+      }
+    }
     row.sanitize(kind);
     table.row(kind) = std::move(row);
   }
@@ -284,6 +340,10 @@ struct Decoder {
       return;
     }
     const int layer = layerNumber - 1;
+    if ((options.scope & (layer == 0 ? SCOPE_LAYER1 : SCOPE_LAYER2)) == 0) {
+      reject(where, "layer " + juce::String(layerNumber) + " is outside the scope (ignored)");
+      return;
+    }
     auto& target = patch.layers[(size_t)layer];
     if (hasProperty(osc, "dcBlock")) {
       const auto dc = findProperty(osc, "dcBlock");
@@ -427,7 +487,8 @@ juce::var encode(const juce::String& name, const Patch::Data& patch, const Looku
   return result;
 }
 
-Result decode(const juce::var& json, const Patch::Data& base, bool full, const Lookup& lookup) {
+Result decode(const juce::var& json, const Patch::Data& base, const Options& options, const Lookup& lookup) {
+  const bool full = options.full;
   Result result;
   result.patch = full ? Patch::Data() : base;
   if (json.getDynamicObject() == nullptr) {
@@ -435,7 +496,7 @@ Result decode(const juce::var& json, const Patch::Data& base, bool full, const L
     return result;
   }
   result.ok = true;
-  Decoder decoder{lookup, result};
+  Decoder decoder{lookup, options, result};
 
   if (full) {
     // 書いていない項目は既定値に戻す（あとで読んだ値で上書きする）
@@ -453,8 +514,9 @@ Result decode(const juce::var& json, const Patch::Data& base, bool full, const L
   if (isNumber(version) && (int)version > FORMAT_VERSION) {
     result.rejected.add("version " + version.toString() + " is newer than this plugin (read what is known)");
   }
-  result.name = findProperty(json, "name").toString().substring(0, PRESET_NAME_MAX).trim();
-  result.explanation = findProperty(json, "explanation").toString().substring(0, EXPLANATION_MAX).trim();
+  result.name = findProperty(json, "name").toString().substring(0, options.ai ? AI_NAME_MAX : PRESET_NAME_MAX).trim();
+  result.explanation =
+      findProperty(json, "explanation").toString().substring(0, options.ai ? AI_EXPLANATION_MAX : EXPLANATION_MAX).trim();
 
   const auto oscillators = findProperty(json, "oscillators");
   if (auto* array = oscillators.getArray()) {
@@ -469,23 +531,255 @@ Result decode(const juce::var& json, const Patch::Data& base, bool full, const L
   }
 
   const auto effects = findProperty(json, "effects");
-  for (const auto* section : {"circuit", "chorus", "echo", "reverb", "filter"}) {
-    decoder.readSection(findProperty(effects, section), juce::String("effects.") + section, 0,
-                        juce::String("effects.") + section);
+  if (!effects.isVoid() && (options.scope & SCOPE_EFFECTS) == 0) {
+    decoder.reject("effects", "outside the scope (ignored)");
+  } else {
+    for (const auto* section : {"circuit", "chorus", "echo", "reverb", "filter"}) {
+      decoder.readSection(findProperty(effects, section), juce::String("effects.") + section, 0,
+                          juce::String("effects.") + section);
+    }
   }
   const auto layers = findProperty(json, "layers");
-  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
-    const auto name = "L" + juce::String(layer + 1);
-    decoder.readSection(findProperty(layers, name), "mixer", layer, "layers." + name);
+  if (!layers.isVoid() && (options.scope & SCOPE_LAYERS) == 0) {
+    decoder.reject("layers", "outside the scope (ignored)");
+  } else {
+    for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+      const auto name = "L" + juce::String(layer + 1);
+      decoder.readSection(findProperty(layers, name), "mixer", layer, "layers." + name);
+    }
+    decoder.readSection(findProperty(layers, "voicing"), "layers.voicing", 0, "layers.voicing");
+    decoder.readSection(findProperty(layers, "master"), "layers.master", 0, "layers.master");
   }
-  decoder.readSection(findProperty(layers, "voicing"), "layers.voicing", 0, "layers.voicing");
-  decoder.readSection(findProperty(layers, "master"), "layers.master", 0, "layers.master");
+
+  if (options.ai) {
+    // 音量の上がり幅に上限（耳と機材を守る）
+    if (auto* volume = lookup("VOLUME")) {
+      for (auto& [param, value] : result.params) {
+        if (param == volume) {
+          const float now = volume->convertFrom0to1(volume->getValue());
+          const float limit = now + AI_VOLUME_RISE_MAX_DB;
+          if (volume->convertFrom0to1(value) > limit + 0.001f) {
+            value = volume->convertTo0to1(limit);
+            decoder.reject("layers.master.volume",
+                           "rise limited to +" + juce::String(AI_VOLUME_RISE_MAX_DB, 0) + " dB");
+          }
+        }
+      }
+    }
+  }
 
   for (auto& layer : result.patch.layers) {
     layer.table.sanitize();
     layer.palette.sanitize();
   }
   return result;
+}
+
+juce::Array<juce::var> proposals(const juce::var& json, juce::String& problem) {
+  juce::Array<juce::var> list;
+  problem = {};
+  if (json.getDynamicObject() == nullptr) {
+    problem = "not a JSON object";
+    return list;
+  }
+  const auto array = findProperty(json, "proposals");
+  if (array.isVoid()) {
+    list.add(json);  // 1 案だけの差分
+    return list;
+  }
+  if (!array.isArray()) {
+    problem = "proposals: not an array";
+    return list;
+  }
+  for (const auto& p : *array.getArray()) {
+    if (p.getDynamicObject() != nullptr && list.size() < AI_PROPOSALS_MAX) {
+      list.add(p);
+    }
+  }
+  if (list.isEmpty()) {
+    problem = "proposals: no proposal";
+  }
+  return list;
+}
+
+namespace {
+juce::var object(std::initializer_list<std::pair<const char*, juce::var>> properties) {
+  auto* o = new juce::DynamicObject();
+  for (const auto& [key, value] : properties) {
+    o->setProperty(key, value);
+  }
+  return juce::var(o);
+}
+
+juce::var stringArray(const juce::StringArray& strings) {
+  juce::Array<juce::var> a;
+  for (const auto& s : strings) {
+    a.add(s);
+  }
+  return a;
+}
+
+// 書いた項目だけ持つ（required なし）、未知のキーは不可
+juce::var closedObject(const juce::var& properties, const juce::String& description = {}) {
+  auto o = object({{"type", "object"}, {"properties", properties}, {"additionalProperties", false}});
+  if (description.isNotEmpty()) {
+    o.getDynamicObject()->setProperty("description", description);
+  }
+  return o;
+}
+
+juce::String number(double v) { return juce::String(v, 4).trimCharactersAtEnd("0").trimCharactersAtEnd("."); }
+
+juce::var knobSchema(const juce::RangedAudioParameter& param) {
+  // レイヤー 1 と 2 で共有するので "Layer1-" は外す
+  const auto name = param.getName(64);
+  const auto label = (name.startsWith("Layer1-") ? name.substring(7) : name) + (param.getLabel().isNotEmpty() ? " (" + param.getLabel() + ")" : "");
+  if (auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(&param)) {
+    return object({{"type", "string"}, {"enum", stringArray(choice->choices)}, {"description", label}});
+  }
+  if (dynamic_cast<const juce::AudioParameterBool*>(&param) != nullptr) {
+    return object({{"type", "boolean"}, {"description", label}});
+  }
+  const auto& range = param.getNormalisableRange();
+  const auto text = label + ", " + number(range.start) + " to " + number(range.end) + ", default " +
+                    number(param.convertFrom0to1(param.getDefaultValue()));
+  if (dynamic_cast<const juce::AudioParameterInt*>(&param) != nullptr) {
+    return object({{"type", "integer"}, {"description", text}});
+  }
+  return object({{"type", "number"}, {"description", text}});
+}
+
+juce::var sectionSchema(const juce::String& section, const Lookup& lookup, const juce::String& description = {}) {
+  auto* properties = new juce::DynamicObject();
+  juce::var holder(properties);
+  for (const auto& key : keys()) {
+    if (section == key.section) {
+      if (auto* param = lookup(paramIdFor(key, 0))) {
+        properties->setProperty(key.key, knobSchema(*param));
+      }
+    }
+  }
+  return closedObject(holder, description);
+}
+
+juce::var rowSchema() {
+  juce::StringArray rows, shapes;
+  for (const auto* r : ROW_KEYS) {
+    rows.add(r);
+  }
+  for (int i = 0; i < StepEdit::SHAPE_COUNT; ++i) {
+    shapes.add(StepEdit::shapeKey((StepEdit::Shape)i));
+  }
+  juce::String ranges;
+  for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
+    const auto range = StepTable::rangeOf((StepTable::RowKind)i);
+    ranges << (i > 0 ? ", " : "") << ROW_KEYS[i]
+           << (i == (int)StepTable::RowKind::Wave ? juce::String(" \"A\" to \"D\"")
+                                                   : " " + juce::String(range.min) + " to " + juce::String(range.max));
+  }
+  const auto integer = object({{"type", "integer"}});
+  auto properties = object({
+      {"row", object({{"type", "string"}, {"enum", stringArray(rows)}})},
+      {"steps", object({{"type", "array"},
+                        {"items", object({{"anyOf", juce::Array<juce::var>{
+                                                        integer, object({{"type", "string"},
+                                                                         {"enum", stringArray({"A", "B", "C", "D"})}})}}})},
+                        {"description", "One value per step, at most " + juce::String(AI_STEP_MAX) + ". " + ranges}})},
+      {"shape", object({{"type", "string"},
+                        {"enum", stringArray(shapes)},
+                        {"description", "Instead of steps: a template expanded by the plugin"}})},
+      {"length", object({{"type", "integer"}, {"description", "Steps of the shape, 1 to " + juce::String(AI_STEP_MAX)}})},
+      {"strength", object({{"type", "number"}, {"description", "Strength of the shape, 0 to 1"}})},
+      {"loop", object({{"type", "array"}, {"items", integer}, {"description", "[start, end] step indexes"}})},
+      {"release", object({{"type", "integer"}, {"description", "Step index jumped to at note-off, -1 for none"}})},
+      {"stepMs", object({{"type", "number"}, {"description", "Step length in ms, 1 to 10000 (60 Hz frame = 16.67)"}})},
+      {"tempoSync", object({{"type", "boolean"}})},
+      {"division", object({{"type", "integer"}, {"description", "Note division when tempoSync, 1 to 64 (16 = 1/16)"}})},
+      {"smooth", object({{"type", "boolean"}, {"description", "Interpolate between steps"}})},
+      {"mode", object({{"type", "string"},
+                       {"enum", stringArray({ARPEGGIO_MODES[0], ARPEGGIO_MODES[1], PITCH_MODES[0], PITCH_MODES[1]})},
+                       {"description", "arpeggio: relative / fixed, pitch (cents): absolute / accumulate"}})},
+  });
+  auto row = closedObject(properties, "Replaces the whole row; unwritten fields go to their defaults");
+  row.getDynamicObject()->setProperty("required", stringArray({"row"}));
+  return row;
+}
+
+juce::var oscillatorSchema(const Lookup& lookup) {
+  juce::StringArray shapes;
+  for (int i = 0; i < Wave::SHAPE_COUNT; ++i) {
+    if ((Wave::Shape)i != Wave::Shape::Custom) {
+      shapes.add(Wave::shapeName((Wave::Shape)i));
+    }
+  }
+  const auto slot = object(
+      {{"anyOf",
+        juce::Array<juce::var>{
+            object({{"type", "string"}, {"enum", stringArray(shapes)}}),
+            closedObject(object({{"custom", object({{"type", "array"},
+                                                    {"items", object({{"type", "integer"}})},
+                                                    {"description", juce::String(Wave::CUSTOM_LENGTH) + " samples, 0 to " +
+                                                                        juce::String(Wave::CUSTOM_MAX)}})}})),
+            object({{"type", "null"}})}},
+       {"description", "Wave slot A to D; null keeps the slot"}});
+  auto properties = object({
+      {"layer", object({{"type", "integer"}, {"enum", juce::Array<juce::var>{1, 2}}})},
+      {"dcBlock", object({{"type", "boolean"}})},
+      {"palette", object({{"type", "array"}, {"items", slot}, {"description", "Up to 4 slots (A to D)"}})},
+      {"knobs", sectionSchema("osc", lookup)},
+      {"rows", object({{"type", "array"}, {"items", rowSchema()}})},
+  });
+  auto osc = closedObject(properties);
+  osc.getDynamicObject()->setProperty("required", stringArray({"layer"}));
+  return osc;
+}
+}  // namespace
+
+juce::var presetSchema(const Lookup& lookup) {
+  const auto mixer = sectionSchema("mixer", lookup);
+  auto properties = object({
+      {"name", object({{"type", "string"}, {"description", "At most " + juce::String(AI_NAME_MAX) + " characters"}})},
+      {"explanation",
+       object({{"type", "string"}, {"description", "At most " + juce::String(AI_EXPLANATION_MAX) + " characters"}})},
+      {"oscillators", object({{"type", "array"}, {"items", oscillatorSchema(lookup)}})},
+      {"effects", closedObject(object({{"circuit", sectionSchema("effects.circuit", lookup)},
+                                       {"chorus", sectionSchema("effects.chorus", lookup)},
+                                       {"echo", sectionSchema("effects.echo", lookup)},
+                                       {"reverb", sectionSchema("effects.reverb", lookup)},
+                                       {"filter", sectionSchema("effects.filter", lookup)}}))},
+      {"layers", closedObject(object({{"L1", mixer},
+                                      {"L2", mixer},
+                                      {"voicing", sectionSchema("layers.voicing", lookup)},
+                                      {"master", sectionSchema("layers.master", lookup)}}))},
+  });
+  auto schema = closedObject(properties, "A SANA 8bit VST sound or a diff (only the items to change)");
+  auto* o = schema.getDynamicObject();
+  o->setProperty("$schema", "https://json-schema.org/draft/2020-12/schema");
+  o->setProperty("title", FORMAT_NAME);
+  // ファイルの印は書いてあってもよい
+  properties.getDynamicObject()->setProperty("format", object({{"type", "string"}}));
+  properties.getDynamicObject()->setProperty("version", object({{"type", "integer"}}));
+  return schema;
+}
+
+juce::var responseSchema(const Lookup& lookup) {
+  auto proposal = presetSchema(lookup);
+  auto* p = proposal.getDynamicObject();
+  p->removeProperty("$schema");
+  p->removeProperty("title");
+  auto* properties = p->getProperty("properties").getDynamicObject();
+  properties->removeProperty("format");
+  properties->removeProperty("version");
+  p->setProperty("required", stringArray({"name", "explanation"}));
+  auto schema = closedObject(
+      object({{"proposals", object({{"type", "array"},
+                                    {"items", proposal},
+                                    {"description", "Exactly " + juce::String(AI_PROPOSALS_MAX) + " diffs"}})}}));
+  auto* o = schema.getDynamicObject();
+  o->setProperty("$schema", "https://json-schema.org/draft/2020-12/schema");
+  o->setProperty("title", juce::String(FORMAT_NAME) + " AI response");
+  o->setProperty("required", stringArray({"proposals"}));
+  return schema;
 }
 
 }  // namespace PresetFormat

@@ -205,6 +205,7 @@ if(SANA_BUILD_TESTS)
         Tests/EditorSettingsTests.cpp
         Tests/PagesTests.cpp
         Tests/PresetFormatTests.cpp
+        Tests/AiPatchTests.cpp
         Tests/StepEditTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp
