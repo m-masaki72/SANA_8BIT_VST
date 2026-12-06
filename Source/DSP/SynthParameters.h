@@ -12,6 +12,7 @@ const std::int32_t UP_SAMPLING_FACTOR = 2;
 // ステートXMLの形式バージョン（v1 は属性なし）。読込時にこれがあれば v1 判定をスキップする
 const std::int32_t STATE_VERSION = 4;
 const String STATE_VERSION_ATTRIBUTE = "version";
+const String PRESET_NAME_ATTRIBUTE = "presetName";  // 音色の名前（v3 から）
 // エコーの上限（パラメータ範囲と一致させ、バッファを事前確保するのに使う）
 const float ECHO_DURATION_MAX = 3.0f;
 const std::int32_t ECHO_REPEAT_MAX = 5;

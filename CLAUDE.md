@@ -40,6 +40,7 @@ Outputs: `build/SANA_8bit_VST_artefacts/Release/{VST3,AU,Standalone}/`.
 - Main audio processor inheriting from `BaseAudioProcessor`
 - Manages `Synthesiser` with `SimpleVoice` instances
 - Handles state save/load; factory presets are JSON data in `Source/DSP/FactoryPresets.cpp` (only values that differ from the parameter defaults; choices by name)
+- User presets and (later) AI diffs share one JSON format, `Source/DSP/PresetFormat.*`: `encode` / `decode` map a key table (`keys()`, sections osc/mixer/effects.*/layers.*) to host parameters plus the patch (palette + step rows). Decoding clamps, ignores unknown keys and lists rejected values; `PluginProcessor::applyPreset(json, full, undoName)` applies it as one undo transaction (`full` = missing items go to defaults). Files live in `PresetLibrary` (Documents/SANA_8bit_VST/Presets); the top-bar `GUI/PresetBar` steps factory → user presets. The preset name is saved in the state (`presetName`)
 - Applies post-processing: anti-alias filter, clipper, hi-cut/low-cut filters
 
 **SimpleVoice** (`Source/DSP/SimpleVoice.cpp/h`)

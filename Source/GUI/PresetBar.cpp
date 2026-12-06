@@ -1,0 +1,201 @@
+#include "PresetBar.h"
+
+#include "../DSP/FactoryPresets.h"
+#include "../PluginProcessor.h"
+
+namespace sana_gui {
+
+namespace {
+const int ARROW_WIDTH = 28;
+const int TOOL_WIDTH = 56;
+const int PROBLEM_LINES_MAX = 12;
+}  // namespace
+
+PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
+    : _processor(processor), _library(std::move(library)) {
+  _prev.onClick = [this] { step(-1); };
+  _next.onClick = [this] { step(1); };
+  _name.onClick = [this] { showMenu(); };
+  _save.onClick = [this] { showSaveDialog(); };
+  _open.onClick = [this] { showOpenDialog(); };
+  _prev.setTooltip("Previous preset");
+  _next.setTooltip("Next preset");
+  _save.setTooltip("Save the sound as a preset (JSON) in " + _library.directory().getFullPathName());
+  _open.setTooltip("Open a preset (JSON)");
+  for (auto* c : std::initializer_list<Component*>{&_prev, &_name, &_next, &_save, &_open}) {
+    addAndMakeVisible(c);
+  }
+  refresh();
+  startTimerHz(4);
+}
+
+PresetBar::~PresetBar() { stopTimer(); }
+
+int PresetBar::currentPosition() const {
+  return PresetLibrary::positionOf(_processor.getCurrentProgram(), _processor.getPresetFile(),
+                                   FactoryPresets::count(), _library.userPresets());
+}
+
+void PresetBar::step(int delta) { loadPosition(currentPosition() + delta); }
+
+void PresetBar::loadPosition(int position) {
+  const auto users = _library.userPresets();
+  const int factoryCount = FactoryPresets::count();
+  position = PresetLibrary::wrap(position, factoryCount, users);
+  if (position < factoryCount) {
+    _processor.loadFactoryPreset(position);
+  } else {
+    const auto problems = loadUserPreset(users[position - factoryCount]);
+    if (problems.isNotEmpty()) {
+      showProblems("Preset", problems);
+    }
+  }
+  refresh();
+}
+
+String PresetBar::loadUserPreset(const File& file) {
+  const auto json = PresetLibrary::read(file);
+  if (json.isVoid()) {
+    return "Could not read " + file.getFileName() + " (not a preset JSON).";
+  }
+  const auto result = _processor.applyPreset(json, true, "Load preset");
+  _processor.setPresetSource(file.getFileNameWithoutExtension(), file);
+  refresh();
+  if (result.rejected.isEmpty()) {
+    return {};
+  }
+  auto lines = result.rejected;
+  if (lines.size() > PROBLEM_LINES_MAX) {
+    lines.removeRange(PROBLEM_LINES_MAX, lines.size());
+    lines.add("...");
+  }
+  return "Some values were skipped:\n" + lines.joinIntoString("\n");
+}
+
+File PresetBar::saveAs(const String& name) {
+  const auto trimmed = name.trim().substring(0, PresetFormat::PRESET_NAME_MAX);
+  const auto file = _library.save(trimmed, _processor.presetJson(trimmed));
+  if (file != File()) {
+    _processor.setPresetSource(file.getFileNameWithoutExtension(), file);
+    refresh();
+  }
+  return file;
+}
+
+void PresetBar::refresh() {
+  const auto name = _processor.getPresetName();
+  if (_name.getButtonText() != name) {
+    _name.setButtonText(name);
+  }
+}
+
+void PresetBar::resized() {
+  auto area = getLocalBounds();
+  _open.setBounds(area.removeFromRight(TOOL_WIDTH).reduced(2));
+  _save.setBounds(area.removeFromRight(TOOL_WIDTH).reduced(2));
+  _prev.setBounds(area.removeFromLeft(ARROW_WIDTH).reduced(2));
+  _next.setBounds(area.removeFromRight(ARROW_WIDTH).reduced(2));
+  _name.setBounds(area.reduced(2));
+}
+
+void PresetBar::showMenu() {
+  const auto users = _library.userPresets();
+  const int factoryCount = FactoryPresets::count();
+  const int current = currentPosition();
+  PopupMenu factory;
+  for (int i = 0; i < factoryCount; ++i) {
+    factory.addItem(i + 1, FactoryPresets::getName(i), true, i == current);
+  }
+  PopupMenu menu;
+  menu.addSubMenu("Factory", factory);
+  menu.addSeparator();
+  if (users.isEmpty()) {
+    menu.addItem(-2, "(no user presets yet)", false);
+  }
+  for (int i = 0; i < users.size(); ++i) {
+    menu.addItem(factoryCount + i + 1, users[i].getFileNameWithoutExtension(), true, factoryCount + i == current);
+  }
+  menu.addSeparator();
+  menu.addItem(-1, "Show preset folder");
+  menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_name),
+                     [safe = Component::SafePointer<PresetBar>(this)](int id) {
+                       if (safe == nullptr || id == 0) {
+                         return;
+                       }
+                       if (id == -1) {
+                         const auto dir = safe->_library.directory();
+                         if (dir.createDirectory()) {
+                           dir.startAsProcess();
+                         }
+                         return;
+                       }
+                       safe->loadPosition(id - 1);
+                     });
+}
+
+void PresetBar::showSaveDialog() {
+  _saveWindow = std::make_unique<AlertWindow>("Save preset", "Name of the preset:", MessageBoxIconType::NoIcon, this);
+  _saveWindow->addTextEditor("name", _processor.getPresetName());
+  _saveWindow->addButton("Save", 1, KeyPress(KeyPress::returnKey));
+  _saveWindow->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+  _saveWindow->enterModalState(true, ModalCallbackFunction::create([safe = Component::SafePointer<PresetBar>(this)](int r) {
+                                 if (safe == nullptr || safe->_saveWindow == nullptr) {
+                                   return;
+                                 }
+                                 const auto name = safe->_saveWindow->getTextEditorContents("name").trim();
+                                 safe->_saveWindow.reset();
+                                 if (r == 1 && name.isNotEmpty()) {
+                                   safe->confirmAndSave(name);
+                                 }
+                               }),
+                               false);
+}
+
+void PresetBar::confirmAndSave(const String& name) {
+  const auto save = [safe = Component::SafePointer<PresetBar>(this), name] {
+    if (safe != nullptr && safe->saveAs(name) == File()) {
+      safe->showProblems("Save preset", "Could not save to " + safe->_library.directory().getFullPathName());
+    }
+  };
+  const auto file = _library.directory().getChildFile(File::createLegalFileName(name).trim() + ".json");
+  if (!file.existsAsFile()) {
+    save();
+    return;
+  }
+  AlertWindow::showAsync(MessageBoxOptions::makeOptionsOkCancel(MessageBoxIconType::QuestionIcon, "Save preset",
+                                                         "\"" + file.getFileNameWithoutExtension() +
+                                                             "\" already exists. Overwrite it?",
+                                                         "Overwrite", "Cancel", this),
+                         [save](int r) {
+                           if (r == 1) {
+                             save();
+                           }
+                         });
+}
+
+void PresetBar::showOpenDialog() {
+  const auto dir = _library.directory();
+  _chooser = std::make_unique<FileChooser>("Open preset", dir.isDirectory() ? dir : File(), "*.json");
+  _chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                        [safe = Component::SafePointer<PresetBar>(this)](const FileChooser& chooser) {
+                          if (safe == nullptr || chooser.getResult() == File()) {
+                            return;
+                          }
+                          const auto problems = safe->loadUserPreset(chooser.getResult());
+                          if (problems.isNotEmpty()) {
+                            safe->showProblems("Open preset", problems);
+                          }
+                        });
+}
+
+void PresetBar::showProblems(const String& title, const String& problems) {
+  AlertWindow::showAsync(MessageBoxOptions()
+                             .withIconType(MessageBoxIconType::WarningIcon)
+                             .withTitle(title)
+                             .withMessage(problems)
+                             .withButton("OK")
+                             .withAssociatedComponent(this),
+                         nullptr);
+}
+
+}  // namespace sana_gui

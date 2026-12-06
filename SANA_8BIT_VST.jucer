@@ -21,6 +21,8 @@
               file="Source/GUI/Pages.cpp"/>
         <FILE id="PAGESH" name="Pages.h" compile="0" resource="0"
               file="Source/GUI/Pages.h"/>
+        <FILE id="PRBR01" name="PresetBar.cpp" compile="1" resource="0" file="Source/GUI/PresetBar.cpp"/>
+        <FILE id="PRBR02" name="PresetBar.h" compile="0" resource="0" file="Source/GUI/PresetBar.h"/>
         <FILE id="ZfoH4a" name="ParametersComponent.cpp" compile="1" resource="0"
               file="Source/GUI/ParametersComponent.cpp"/>
         <FILE id="MJVnVM" name="ParametersComponent.h" compile="0" resource="0"
@@ -52,6 +54,8 @@
         <FILE id="HNDF01" name="Handoff.h" compile="0" resource="0" file="Source/DSP/Handoff.h"/>
         <FILE id="PTCH01" name="PatchState.cpp" compile="1" resource="0" file="Source/DSP/PatchState.cpp"/>
         <FILE id="PTCH02" name="PatchState.h" compile="0" resource="0" file="Source/DSP/PatchState.h"/>
+        <FILE id="PRFM01" name="PresetFormat.cpp" compile="1" resource="0" file="Source/DSP/PresetFormat.cpp"/>
+        <FILE id="PRFM02" name="PresetFormat.h" compile="0" resource="0" file="Source/DSP/PresetFormat.h"/>
         <FILE id="CIRC01" name="Circuit.cpp" compile="1" resource="0" file="Source/DSP/Circuit.cpp"/>
         <FILE id="CIRC02" name="Circuit.h" compile="0" resource="0" file="Source/DSP/Circuit.h"/>
         <FILE id="CHOR01" name="Chorus.cpp" compile="1" resource="0" file="Source/DSP/Chorus.cpp"/>
@@ -79,6 +83,8 @@
       <FILE id="SshHdJ" name="BaseAudioProcessor.h" compile="0" resource="0"
             file="Source/BaseAudioProcessor.h"/>
       <FILE id="XC2zXk" name="EditorGUI.cpp" compile="1" resource="0" file="Source/EditorGUI.cpp"/>
+      <FILE id="PRLB01" name="PresetLibrary.cpp" compile="1" resource="0" file="Source/PresetLibrary.cpp"/>
+      <FILE id="PRLB02" name="PresetLibrary.h" compile="0" resource="0" file="Source/PresetLibrary.h"/>
       <FILE id="M6WJ2N" name="EditorGUI.h" compile="0" resource="0" file="Source/EditorGUI.h"/>
       <FILE id="D20u63" name="PluginProcessor.cpp" compile="1" resource="0"
             file="Source/PluginProcessor.cpp"/>

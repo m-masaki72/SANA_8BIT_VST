@@ -27,6 +27,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
       _oscillatorButton("Oscillator", this),
       _effectsButton("Effects", this),
       _layerButton("Layer", this),
+      _presetBar(p),
       _scope(p.getAudioBufferQueue()),
       _oscillatorPage(p),
       _effectsPage(p),
@@ -41,7 +42,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   _redoButton.onClick = [&p] { p.getPatch().redo(); };
 
   for (auto* c : std::initializer_list<Component*>{&_keyboard, &_oscillatorButton, &_effectsButton, &_layerButton,
-                                                   &_viewButton, &_undoButton, &_redoButton, &_scope,
+                                                   &_viewButton, &_undoButton, &_redoButton, &_presetBar, &_scope,
                                                    &_oscillatorPage, &_effectsPage, &_layerPage}) {
     _content.addAndMakeVisible(c);
   }
@@ -120,6 +121,7 @@ void EditorGUI::layoutContent() {
     _viewButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
+    _presetBar.setBounds(area.reduced(4, 4));
   }
   if (_settings.showScope) {
     _scope.setBounds(bounds.removeFromBottom(SCOPE_HEIGHT).reduced(PANEL_MARGIN));
