@@ -55,6 +55,9 @@ set(PLUGIN_SOURCES
     Source/DSP/StepTable.h
     Source/DSP/StepTableState.cpp
     Source/DSP/StepTableState.h
+    Source/DSP/Handoff.h
+    Source/DSP/PatchState.cpp
+    Source/DSP/PatchState.h
     Source/DSP/SynthParameters.cpp
     Source/DSP/SynthParameters.h
     Source/DSP/Waveforms.cpp
@@ -168,6 +171,7 @@ if(SANA_BUILD_TESTS)
         Tests/StepTableTests.cpp
         Tests/StateVariableFilterTests.cpp
         Tests/StepTableStateTests.cpp
+        Tests/PatchStateTests.cpp
         Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp

@@ -74,6 +74,8 @@ int PluginProcessor::getCurrentProgram() {
 
 void PluginProcessor::setCurrentProgram(int index) {
   if (currentProgIndex != index) {
+    // ファクトリープリセットはつまみの値なので、つまみから鳴らす状態に戻す
+    patch.deactivate();
     resetSoundToDefaults();
     if (auto* params = FactoryPresets::getParams(index).getDynamicObject()) {
       for (const auto& [id, value] : params->getProperties()) {
@@ -220,6 +222,10 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
   for (auto* group : allParameterGroups()) {
     group->saveParameters(*xml);
   }
+  // パッチで鳴らしている時だけ持つ（無ければ読込時につまみから鳴らす）
+  if (patch.isActive()) {
+    xml->addChildElement(patch.tree().createXml().release());
+  }
 
   copyXmlToBinary(*xml, destData);
 }
@@ -236,6 +242,11 @@ void PluginProcessor::setStateInformation(const void* data,
     if (xmlState->hasTagName("SimpleSynthParameters")) {
       for (auto* group : allParameterGroups()) {
         group->loadParameters(*xmlState);
+      }
+      if (const auto* patchXml = xmlState->getChildByName(Patch::patchType().toString())) {
+        patch.load(ValueTree::fromXml(*patchXml));
+      } else {
+        patch.deactivate();
       }
     }
 
@@ -282,7 +293,18 @@ void PluginProcessor::addVoice(Synthesiser& target) {
   target.addVoice(new SimpleVoice(&voiceEngine, &vibratoParameters, &voicingParameters, &optionsParameters));
 }
 
-// ボイスが読む表を、今のつまみから作り直す（つまみが変わったブロックだけ。メモリは確保しない）
+Patch::Data PluginProcessor::patchFromKnobs() {
+  Patch::Data data;
+  bool dcBlock = false;  // パッチでは使わない（V3 ステップ 3 のエフェクトの「回路」へ移す）
+  LegacyConversion::convert(
+      LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters),
+      data.layers[0].table, data.layers[0].palette, dcBlock);
+  return data;
+}
+
+void PluginProcessor::usePatch() { patch.load(patchFromKnobs()); }
+
+// ボイスが読む表を、パッチか今のつまみから作り直す（変わったブロックだけ。メモリは確保しない）
 void PluginProcessor::updateVoiceEngine() {
   if (auto* host = getPlayHead()) {
     if (const auto position = host->getPosition()) {
@@ -291,6 +313,18 @@ void PluginProcessor::updateVoiceEngine() {
       }
     }
   }
+  if (patch.isActive()) {
+    // 表の行は reserve 済みなので、コピーで確保は起きない
+    if (const auto* data = patch.acquire(); data != appliedPatch) {
+      voiceEngine.table = data->layers[0].table;
+      voiceEngine.palette = data->layers[0].palette;
+      voiceEngine.dcBlock = false;
+      appliedPatch = data;
+      hasConvertedKnobs = false;
+    }
+    return;
+  }
+  appliedPatch = nullptr;
   const auto knobs =
       LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters);
   if (!hasConvertedKnobs || knobs != convertedKnobs) {

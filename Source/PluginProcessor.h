@@ -6,6 +6,7 @@
 #include "DSP/LegacyConversion.h"
 #include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
+#include "DSP/PatchState.h"
 #include "DSP/SynthParameters.h"
 #include "GUI/ScopeComponent.hpp"
 
@@ -37,6 +38,14 @@ class PluginProcessor : public BaseAudioProcessor {
   RangedAudioParameter* findParameter(const String& id);
   MidiKeyboardState& getKeyboardState() { return keyboardState; }
   AudioBufferQueue<float>& getAudioBufferQueue() { return scopeDataQueue; }
+
+  // ステップ表と波形パレット（Undo・保存の対象）。V3 ステップ 4 で画面が置き換わるまでは、
+  // つまみから鳴らすのが既定で、usePatch() を呼ぶとパッチで鳴らす（メッセージスレッドから）
+  Patch::State& getPatch() { return patch; }
+  // 今のつまみを変換したパッチ（レイヤー 1。レイヤー 2 は既定値）
+  Patch::Data patchFromKnobs();
+  // 今のつまみの音でパッチを始める
+  void usePatch();
 
   ChipOscillatorParameters chipOscParameters;
   SweepParameters sweepParameters;
@@ -120,6 +129,9 @@ class PluginProcessor : public BaseAudioProcessor {
   VoiceEngine voiceEngine;
   LegacyConversion::Knobs convertedKnobs;
   bool hasConvertedKnobs = false;
+
+  Patch::State patch;
+  const Patch::Data* appliedPatch = nullptr;  // voiceEngine に写したパッチ（オーディオスレッドだけが触る）
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor )
 };
