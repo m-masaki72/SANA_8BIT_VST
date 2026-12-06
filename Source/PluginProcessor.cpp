@@ -66,9 +66,52 @@ PluginProcessor ::PluginProcessor ()
   for (auto& layer : voiceEngine.layers) {
     LegacyConversion::reserve(layer.table);
   }
+  usePatch();
+  for (auto* p : legacyKnobs()) {
+    p->addListener(this);
+  }
 }
 
-PluginProcessor ::~PluginProcessor () {}
+PluginProcessor ::~PluginProcessor () {
+  for (auto* p : legacyKnobs()) {
+    p->removeListener(this);
+  }
+  cancelPendingUpdate();
+}
+
+std::vector<AudioProcessorParameter*> PluginProcessor::legacyKnobs() {
+  std::vector<AudioProcessorParameter*> knobs;
+  for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters,
+                                                                  &wavePatternParameters, &waveformMemoryParameters}) {
+    for (auto* p : group->getParameters()) {
+      knobs.push_back(p);
+    }
+  }
+  return knobs;
+}
+
+LegacyConversion::Knobs PluginProcessor::readKnobs() {
+  return LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters);
+}
+
+// v2 のつまみが動いたら（ホストの自動化・v2 の画面）、レイヤー 1 を作り直す。
+// オーディオスレッドからの変更はメッセージスレッドへ回す
+void PluginProcessor::parameterValueChanged(int, float) {
+  if (knobBridgeSuspended.load()) {
+    return;
+  }
+  if (MessageManager::existsAndIsCurrentThread()) {
+    syncPatchWithKnobs();
+  } else {
+    triggerAsyncUpdate();
+  }
+}
+
+void PluginProcessor::syncPatchWithKnobs() {
+  if (!knobBridgeSuspended.load() && readKnobs() != convertedKnobs) {
+    usePatch();
+  }
+}
 
 std::array<SynthParametersBase*, 16> PluginProcessor::allParameterGroups() {
   return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
@@ -85,8 +128,8 @@ int PluginProcessor::getCurrentProgram() {
 
 void PluginProcessor::setCurrentProgram(int index) {
   if (currentProgIndex != index) {
-    // ファクトリープリセットはつまみの値なので、つまみから鳴らす状態に戻す
-    patch.deactivate();
+    // ファクトリープリセットはつまみの値。全部設定してから、まとめてパッチに変換する（レイヤー 2 は既定に戻す）
+    knobBridgeSuspended.store(true);
     resetSoundToDefaults();
     if (auto* params = FactoryPresets::getParams(index).getDynamicObject()) {
       for (const auto& [id, value] : params->getProperties()) {
@@ -96,6 +139,8 @@ void PluginProcessor::setCurrentProgram(int index) {
       }
     }
     *presetsParameters.ProgramIndex = currentProgIndex = index;
+    knobBridgeSuspended.store(false);
+    patch.load(knobsPatch(Patch::Data()));
   }
 }
 
@@ -243,10 +288,7 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
   for (auto* group : allParameterGroups()) {
     group->saveParameters(*xml);
   }
-  // パッチで鳴らしている時だけ持つ（無ければ読込時につまみから鳴らす）
-  if (patch.isActive()) {
-    xml->addChildElement(patch.tree().createXml().release());
-  }
+  xml->addChildElement(patch.tree().createXml().release());
 
   copyXmlToBinary(*xml, destData);
 }
@@ -261,13 +303,17 @@ void PluginProcessor::setStateInformation(const void* data,
 
   if (xmlState.get() != nullptr) {
     if (xmlState->hasTagName("SimpleSynthParameters")) {
+      knobBridgeSuspended.store(true);
       for (auto* group : allParameterGroups()) {
         group->loadParameters(*xmlState);
       }
+      knobBridgeSuspended.store(false);
       if (const auto* patchXml = xmlState->getChildByName(Patch::patchType().toString())) {
         patch.load(ValueTree::fromXml(*patchXml));
+        convertedKnobs = readKnobs();  // 保存したパッチが正（つまみは写さない）
       } else {
-        patch.deactivate();
+        // パッチの無い状態（v1〜v3）は、つまみから変換する
+        patch.load(knobsPatch(Patch::Data()));
       }
     }
 
@@ -319,14 +365,14 @@ void PluginProcessor::addVoice(Synthesiser& target) {
                                   &optionsParameters));
 }
 
-Patch::Data PluginProcessor::patchFromKnobs() {
-  auto data = patch.snapshot();  // レイヤー 2 は今のパッチのまま
-  bool dcBlock = false;  // パッチでは使わない（V3 ステップ 3 のエフェクトの「回路」へ移す）
-  LegacyConversion::convert(
-      LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters),
-      data.layers[0].table, data.layers[0].palette, dcBlock);
-  return data;
+Patch::Data PluginProcessor::knobsPatch(Patch::Data base) {
+  convertedKnobs = readKnobs();
+  auto& first = base.layers[0];
+  LegacyConversion::convert(convertedKnobs, first.table, first.palette, first.dcBlock);
+  return base;
 }
+
+Patch::Data PluginProcessor::patchFromKnobs() { return knobsPatch(patch.snapshot()); }
 
 void PluginProcessor::usePatch() { patch.load(patchFromKnobs()); }
 
@@ -360,31 +406,15 @@ void PluginProcessor::updateVoiceEngine() {
   }
   voiceEngine.stepSpeed = (double)voicingParameters.StepSpeed->get() / 100.0;
 
-  // 表とパレット: パッチで鳴らす時は両レイヤーともパッチから。
-  // つまみから鳴らす時は、レイヤー 1 をつまみから変換し、レイヤー 2 はパッチの値を使う
-  // （表の行は reserve 済みなので、コピーで確保は起きない）
-  const bool active = patch.isActive();
+  // 表とパレットはパッチから（表の行は reserve 済みなので、コピーで確保は起きない）
   const auto* data = patch.acquire();
-  if (data != appliedPatch || active != appliedPatchActive) {
-    for (size_t i = active ? 0 : 1; i < voiceEngine.layers.size(); ++i) {
+  if (data != nullptr && data != appliedPatch) {
+    for (size_t i = 0; i < voiceEngine.layers.size(); ++i) {
       voiceEngine.layers[i].table = data->layers[i].table;
       voiceEngine.layers[i].palette = data->layers[i].palette;
-      voiceEngine.layers[i].dcBlock = false;
+      voiceEngine.layers[i].dcBlock = data->layers[i].dcBlock;
     }
     appliedPatch = data;
-    appliedPatchActive = active;
-    hasConvertedKnobs = false;
-  }
-  if (active) {
-    return;
-  }
-  auto& first = voiceEngine.layers[0];
-  const auto knobs =
-      LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters, waveformMemoryParameters);
-  if (!hasConvertedKnobs || knobs != convertedKnobs) {
-    LegacyConversion::convert(knobs, first.table, first.palette, first.dcBlock);
-    convertedKnobs = knobs;
-    hasConvertedKnobs = true;
   }
 }
 

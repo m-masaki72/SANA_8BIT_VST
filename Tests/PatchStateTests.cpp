@@ -83,14 +83,18 @@ class PatchStateTests : public UnitTest {
       expect(sameTable(d.layers[0].table, Table()));
       expect(sameTable(d.layers[1].table, samplePatch().layers[1].table));
       expect(d.layers[1].palette == Wave::Palette());
+      expect(!d.layers[0].dcBlock);
+
+      Patch::Data withDc;
+      withDc.layers[1].dcBlock = true;
+      const auto back = Patch::fromValueTree(Patch::toValueTree(withDc));
+      expect(!back.layers[0].dcBlock && back.layers[1].dcBlock);
     }
 
     beginTest("Edits reach the audio side; undo and redo go back and forth");
     {
       Patch::State state;
-      expect(!state.isActive());
       state.load(samplePatch());
-      expect(state.isActive());
       expect(samePatch(*state.acquire(), samplePatch()));
       expect(!state.undoManager().canUndo());  // 読込は Undo の対象にしない
 
@@ -126,8 +130,6 @@ class PatchStateTests : public UnitTest {
       state.load(Patch::Data());
       expect(!state.undoManager().canUndo());
       expect(!state.undoManager().canRedo());
-      state.deactivate();
-      expect(!state.isActive());
     }
 
     beginTest("Many edits keep only the live copies");
@@ -169,7 +171,6 @@ class PatchProcessorTests : public UnitTest {
         sana_test::setParam(f->processor, "OSC_COLOR_TYPE", 1.0f);
       }
       patched.processor.usePatch();
-      expect(patched.processor.getPatch().isActive());
       const auto a = knobs.render(len, notes);
       const auto b = patched.render(len, notes);
       float maxDiff = 0.0f;
@@ -201,11 +202,41 @@ class PatchProcessorTests : public UnitTest {
       expectWithinAbsoluteError(sana_test::rms(f.render(len, notes), 0, 0, 4800), before, before * 1e-3f);
     }
 
-    beginTest("State keeps the patch only when it is in use");
+    beginTest("Moving a v2 knob rebuilds layer 1 and keeps layer 2");
+    {
+      PluginProcessor p;
+      p.getPatch().beginTransaction("edit");
+      p.getPatch().setLayerTable(1, samplePatch().layers[1].table);
+      const auto before = p.getPatch().snapshot().layers[0].table;
+      expect(p.getPatch().snapshot().layers[0].dcBlock);  // 既定の NES_Square50% は DC カットあり
+      sana_test::setParam(p, "AMPENV_SUSTAIN", 0.5f);
+      const auto data = p.getPatch().snapshot();
+      expect(!sameTable(data.layers[0].table, before));
+      expect(sameTable(data.layers[1].table, samplePatch().layers[1].table));
+      sana_test::setParam(p, "OSC_WAVE_TYPE", (float)WAVE_SQUARE25);
+      expect(!p.getPatch().snapshot().layers[0].dcBlock);  // Pure の矩形は DC カットなし
+      // 関係のないつまみでは作り直さない（Undo の履歴が残る）
+      p.getPatch().beginTransaction("edit 2");
+      p.getPatch().setLayerTable(1, silentTable());
+      sana_test::setParam(p, "VOLUME", -10.0f);
+      expect(p.getPatch().undoManager().canUndo());
+    }
+
+    beginTest("State always keeps the patch; v1-v3 states and factory presets convert the knobs");
     {
       PluginProcessor a;
       MemoryBlock knobsState;
       a.getStateInformation(knobsState);
+      // パッチを外した状態 = v1〜v3 と同じ形
+      {
+        auto xml = AudioProcessor::getXmlFromBinary(knobsState.getData(), (int)knobsState.getSize());
+        expect(xml->getChildByName(Patch::patchType().toString()) != nullptr);
+        xml->removeChildElement(xml->getChildByName(Patch::patchType().toString()), true);
+        sana_test::setParam(a, "AMPENV_DECAY", 0.05f);
+        sana_test::setParam(a, "AMPENV_SUSTAIN", 0.25f);
+        knobsState.reset();
+        AudioProcessor::copyXmlToBinary(*xml, knobsState);
+      }
       a.usePatch();
       a.getPatch().beginTransaction("edit");
       a.getPatch().setLayerTable(1, samplePatch().layers[1].table);
@@ -214,18 +245,20 @@ class PatchProcessorTests : public UnitTest {
 
       PluginProcessor b;
       b.setStateInformation(patchState.getData(), (int)patchState.getSize());
-      expect(b.getPatch().isActive());
       expect(samePatch(b.getPatch().snapshot(), a.getPatch().snapshot()));
       expect(!b.getPatch().undoManager().canUndo());
 
-      // パッチの無い状態（v1〜v3 と同じ）を読めば、つまみから鳴らす
+      // パッチの無い状態（v1〜v3 と同じ）を読めば、つまみから変換し、レイヤー 2 は既定に戻る
       b.setStateInformation(knobsState.getData(), (int)knobsState.getSize());
-      expect(!b.getPatch().isActive());
+      PluginProcessor fresh;
+      expect(samePatch(b.getPatch().snapshot(), fresh.getPatch().snapshot()));
+      expect(!b.getPatch().undoManager().canUndo());
 
-      // ファクトリープリセットに切り替えてもつまみに戻る
+      // ファクトリープリセットに切り替えても、つまみから変換し、レイヤー 2 は既定に戻る
       b.setStateInformation(patchState.getData(), (int)patchState.getSize());
       b.setCurrentProgram(3);
-      expect(!b.getPatch().isActive());
+      expect(sameTable(b.getPatch().snapshot().layers[1].table, Patch::Data().layers[1].table));
+      expect(!b.getPatch().snapshot().layers[0].table.row(RowKind::Volume).isEmpty());
     }
   }
 };

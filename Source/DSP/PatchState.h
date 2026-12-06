@@ -14,7 +14,6 @@
 #include <JuceHeader.h>
 
 #include <array>
-#include <atomic>
 
 #include "Handoff.h"
 #include "StepTable.h"
@@ -27,6 +26,8 @@ constexpr int LAYER_COUNT = 2;
 struct Layer {
   StepTable::Table table;
   Wave::Palette palette;
+  // NES 矩形の DC カット（v1〜v3 の NES_Square* から変換した時だけ true。ボイスごとにかける）
+  bool dcBlock = false;
 };
 
 struct Data {
@@ -35,7 +36,7 @@ struct Data {
 
 // Data ⇔ ValueTree
 //   <PATCH>
-//     <LAYER index="0"> <STEP_TABLE>…</STEP_TABLE> <WAVE_PALETTE>…</WAVE_PALETTE> </LAYER>
+//     <LAYER index="0" dcBlock="0"> <STEP_TABLE>…</STEP_TABLE> <WAVE_PALETTE>…</WAVE_PALETTE> </LAYER>
 //     <LAYER index="1"> … </LAYER>
 //   </PATCH>
 // 読込では、無いレイヤー・壊れた値は既定値にする
@@ -67,13 +68,9 @@ class State : private juce::ValueTree::Listener {
   State();
   ~State() override;
 
-  // 保存した状態（または変換した v1〜v3 の音色）から読み込み、パッチで鳴らす。Undo の履歴は消す
+  // 保存した状態（または変換した v1〜v3 の音色）から読み込む。Undo の履歴は消す
   void load(const juce::ValueTree& tree);
   void load(const Data& data) { load(toValueTree(data)); }
-  // パッチを使わない（つまみから変換して鳴らす）状態に戻す。Undo の履歴は消す
-  void deactivate();
-  // パッチで鳴らしているか（V3 ステップ 4 で画面が置き換わるまでは、つまみから鳴らすのが既定）
-  bool isActive() const { return _active.load(); }
 
   // 編集（Undo できる）。transaction の名前を付けると新しい 1 操作を始める
   void beginTransaction(const juce::String& name);
@@ -105,7 +102,6 @@ class State : private juce::ValueTree::Listener {
   juce::ValueTree _tree;
   juce::UndoManager _undo;
   Handoff<Data> _handoff;
-  std::atomic<bool> _active{false};
   bool _publishing = true;  // まとめて書き換える間は止め、最後に 1 回だけ渡す
 };
 
