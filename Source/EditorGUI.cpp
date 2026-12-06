@@ -7,7 +7,9 @@ const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
 const std::int32_t PANEL_MARGIN = 3;
 const std::int32_t PAGE_BUTTON_HEIGHT = 40;
-const std::int32_t PAGE_BUTTON_WIDTH = 80;
+const std::int32_t PAGE_BUTTON_WIDTH = 100;
+const std::int32_t TOOL_BUTTON_WIDTH = 64;
+const std::int32_t SCOPE_HEIGHT = 110;
 
 // 表示メニューの項目 ID
 const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
@@ -22,27 +24,32 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
       _settingsFile(std::move(settingsFile)),
       _settings(sana_gui::EditorSettings::load(_settingsFile)),
       _keyboard(p.getKeyboardState(), MidiKeyboardComponent::Orientation::horizontalKeyboard),
-      _waveButton("Wave", this),
+      _oscillatorButton("Oscillator", this),
       _effectsButton("Effects", this),
+      _layerButton("Layer", this),
       _scope(p.getAudioBufferQueue()),
-      _chipOsc(&p.chipOscParameters),
-      _wavePage(p),
-      _effectsPage(p) {
+      _oscillatorPage(p),
+      _effectsPage(p),
+      _layerPage(p) {
   addAndMakeVisible(_content);
 
   _keyboard.setKeyWidth(KEY_WIDTH);
   _keyboard.setScrollButtonWidth((int)KEY_SCROLL_WIDTH);
   _viewButton.onClick = [this] { showViewMenu(); };
+  // ステップ表・パレットの編集と、パッチ経由のつまみの変更を取り消す
+  _undoButton.onClick = [&p] { p.getPatch().undo(); };
+  _redoButton.onClick = [&p] { p.getPatch().redo(); };
 
-  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_waveButton, &_effectsButton, &_viewButton, &_chipOsc,
-                                                   &_scope, &_wavePage, &_effectsPage}) {
+  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_oscillatorButton, &_effectsButton, &_layerButton,
+                                                   &_viewButton, &_undoButton, &_redoButton, &_scope,
+                                                   &_oscillatorPage, &_effectsPage, &_layerPage}) {
     _content.addAndMakeVisible(c);
   }
 
   _lookAndFeel.applyTheme(_settings.theme);
   setLookAndFeel(&_lookAndFeel);
 
-  showPage(Page::Wave);
+  showPage(Page::Oscillator);
   applySettings(_settings);
 }
 
@@ -77,10 +84,12 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
 
 void EditorGUI::showPage(Page page) {
   _page = page;
-  _waveButton.setToggleState(page == Page::Wave);
+  _oscillatorButton.setToggleState(page == Page::Oscillator);
   _effectsButton.setToggleState(page == Page::Effects);
-  _wavePage.setVisible(page == Page::Wave);
+  _layerButton.setToggleState(page == Page::Layer);
+  _oscillatorPage.setVisible(page == Page::Oscillator);
   _effectsPage.setVisible(page == Page::Effects);
+  _layerPage.setVisible(page == Page::Layer);
 }
 
 void EditorGUI::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
@@ -105,28 +114,28 @@ void EditorGUI::layoutContent() {
   }
   {
     auto area = bounds.removeFromTop(PAGE_BUTTON_HEIGHT);
-    _waveButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
+    _oscillatorButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
     _effectsButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
-    _viewButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH).reduced(2));
+    _layerButton.setBounds(area.removeFromLeft(PAGE_BUTTON_WIDTH));
+    _viewButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
+    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
+    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
   }
-  {
-    auto left = bounds.removeFromLeft((int)((float)bounds.getWidth() * 0.45f));
-    if (_settings.showScope) {
-      _chipOsc.setBounds(left.removeFromTop((int)((float)left.getHeight() * 0.6f)).reduced(PANEL_MARGIN));
-      _scope.setBounds(left.reduced(PANEL_MARGIN));
-    } else {
-      _chipOsc.setBounds(left.reduced(PANEL_MARGIN));
-    }
+  if (_settings.showScope) {
+    _scope.setBounds(bounds.removeFromBottom(SCOPE_HEIGHT).reduced(PANEL_MARGIN));
   }
-  _wavePage.setBounds(bounds);
-  _effectsPage.setBounds(bounds);
+  for (auto* page : std::initializer_list<Component*>{&_oscillatorPage, &_effectsPage, &_layerPage}) {
+    page->setBounds(bounds);
+  }
 }
 
 void EditorGUI::buttonClicked(Button* button) {
-  if (button == &_waveButton.button) {
-    showPage(Page::Wave);
+  if (button == &_oscillatorButton.button) {
+    showPage(Page::Oscillator);
   } else if (button == &_effectsButton.button) {
     showPage(Page::Effects);
+  } else if (button == &_layerButton.button) {
+    showPage(Page::Layer);
   }
 }
 

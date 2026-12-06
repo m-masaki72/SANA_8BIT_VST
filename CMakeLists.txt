@@ -197,6 +197,7 @@ if(SANA_BUILD_TESTS)
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
         Tests/EditorSettingsTests.cpp
+        Tests/PagesTests.cpp
         Tests/StepEditTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp

@@ -16,7 +16,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
   static constexpr int BASE_HEIGHT = 540;  // 鍵盤を除いた高さ
   static constexpr int KEY_HEIGHT = 80;
 
-  enum class Page { Wave, Effects };
+  enum class Page { Oscillator, Effects, Layer };
 
   // settingsFile: 画面の設定を読み書きするファイル（テストでは一時ファイルを渡す）
   explicit EditorGUI(PluginProcessor& p, File settingsFile = sana_gui::EditorSettings::defaultFile());
@@ -31,6 +31,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
 
   Page currentPage() const { return _page; }
   void showPage(Page page);
+  sana_gui::OscillatorPage& oscillatorPage() { return _oscillatorPage; }
 
   // 鍵盤の有無を含めた等倍の大きさ
   static Rectangle<int> baseBounds(const sana_gui::EditorSettings& settings);
@@ -49,20 +50,23 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
   sana_gui::SanaLookAndFeel _lookAndFeel;
   File _settingsFile;
   sana_gui::EditorSettings _settings;
-  Page _page = Page::Wave;
+  Page _page = Page::Oscillator;
 
   Content _content;
   MidiKeyboardComponent _keyboard;
-  PageButton _waveButton;
+  PageButton _oscillatorButton;
   PageButton _effectsButton;
+  PageButton _layerButton;
   TextButton _viewButton{"View"};
+  TextButton _undoButton{"Undo"};
+  TextButton _redoButton{"Redo"};
 
-  // 左の列（どのページでも共通）
+  // 下の帯（どのページでも共通）
   ScopeComponent<float> _scope;
-  ChipOscillatorComponent _chipOsc;
-  // 右側のページ
-  sana_gui::WavePage _wavePage;
+  // ページ
+  sana_gui::OscillatorPage _oscillatorPage;
   sana_gui::EffectsPage _effectsPage;
+  sana_gui::LayerPage _layerPage;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorGUI)
 };

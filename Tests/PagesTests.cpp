@@ -1,0 +1,144 @@
+// エディタの 3 ページ（オシレーター / エフェクト / レイヤー）。表とパレットの編集がパッチに届き、Undo で戻ること
+#include <JuceHeader.h>
+
+#include "DSP/StepTableState.h"
+#include "GUI/Pages.h"
+#include "PluginProcessor.h"
+#include "TestHelpers.h"
+
+using StepTable::RowKind;
+
+namespace {
+bool sameTable(const StepTable::Table& a, const StepTable::Table& b) {
+  return StepTable::toValueTree(a).isEquivalentTo(StepTable::toValueTree(b));
+}
+
+void render(Component& c) {
+  Image img(Image::ARGB, jmax(1, c.getWidth()), jmax(1, c.getHeight()), true);
+  Graphics g(img);
+  c.paintEntireComponent(g, true);
+}
+
+// 行の左下から右上へペンでなぞる
+void drawRamp(sana_gui::StepRowEditor& row) {
+  const auto top = (float)sana_gui::StepRowEditor::MARKER_HEIGHT + 2.0f;
+  const auto bottom = (float)row.getHeight() - 2.0f;
+  row.beginStroke({2.0f, bottom});
+  row.continueStroke({(float)row.getWidth() - 2.0f, top});
+  row.endStroke();
+}
+}  // namespace
+
+class PagesTests : public UnitTest {
+ public:
+  PagesTests() : UnitTest("Pages", "GUI") {}
+
+  void runTest() override {
+    beginTest("Step edits on the oscillator page go to the patch and undo in one step");
+    {
+      PluginProcessor p;
+      sana_gui::OscillatorPage page(p);
+      page.setBounds(0, 0, 960, 390);
+      auto& patch = p.getPatch();
+      const auto before = patch.snapshot().layers[0].table;
+      expect(sameTable(page.stepTable().table(), before));
+
+      drawRamp(page.stepTable().rowEditor(RowKind::Cutoff));
+      const auto edited = patch.snapshot().layers[0].table;
+      expect(!sameTable(edited, before));
+      expect(sameTable(page.stepTable().table(), edited));
+      expect(!edited.row(RowKind::Cutoff).isEmpty());
+
+      expect(patch.undo());
+      page.refreshFromPatch();
+      expect(sameTable(patch.snapshot().layers[0].table, before));
+      expect(sameTable(page.stepTable().table(), before));
+      expect(patch.redo());
+      page.refreshFromPatch();
+      expect(sameTable(page.stepTable().table(), edited));
+    }
+
+    beginTest("Switching to L2 shows and edits layer 2 only");
+    {
+      PluginProcessor p;
+      sana_gui::OscillatorPage page(p);
+      page.setBounds(0, 0, 960, 390);
+      auto& patch = p.getPatch();
+      const auto layer1 = patch.snapshot().layers[0].table;
+
+      page.showLayer(1);
+      expectEquals(page.currentLayer(), 1);
+      expect(sameTable(page.stepTable().table(), patch.snapshot().layers[1].table));
+      drawRamp(page.stepTable().rowEditor(RowKind::Pitch));
+      const auto data = patch.snapshot();
+      expect(!data.layers[1].table.row(RowKind::Pitch).isEmpty());
+      expect(sameTable(data.layers[0].table, layer1));
+
+      page.showLayer(0);
+      expect(sameTable(page.stepTable().table(), layer1));
+      page.showLayer(5);  // 範囲外は端に寄せる
+      expectEquals(page.currentLayer(), 1);
+    }
+
+    beginTest("Palette choices go to the patch; Custom starts from the template");
+    {
+      PluginProcessor p;
+      sana_gui::OscillatorPage page(p);
+      page.setBounds(0, 0, 960, 390);
+      auto& patch = p.getPatch();
+      auto& palette = page.paletteSelector();
+
+      palette.selectShape(1, Wave::Shape::Triangle);
+      expect(patch.snapshot().layers[0].palette.slots[1].shape == Wave::Shape::Triangle);
+      expectEquals(palette.selector(1).getSelectedItemIndex(), (int)Wave::Shape::Triangle);
+
+      palette.selectShape(2, Wave::Shape::Custom);
+      const auto slot = patch.snapshot().layers[0].palette.slots[2];
+      expect(slot.shape == Wave::Shape::Custom);
+      expect(slot.custom == Wave::roughSineTemplate());
+
+      // 同じ形を選び直しても書かない
+      const int undoCount = patch.undoManager().getNumActionsInCurrentTransaction();
+      palette.selectShape(2, Wave::Shape::Custom);
+      expectEquals(patch.undoManager().getNumActionsInCurrentTransaction(), undoCount);
+
+      expect(patch.undo());
+      page.refreshFromPatch();
+      expect(page.paletteSelector().palette().slots[2].shape != Wave::Shape::Custom);
+      expect(page.paletteSelector().palette() == patch.snapshot().layers[0].palette);
+    }
+
+    beginTest("Every page renders and the list panel binds each parameter type");
+    {
+      PluginProcessor p;
+      sana_gui::OscillatorPage osc(p);
+      sana_gui::EffectsPage effects(p);
+      sana_gui::LayerPage layer(p);
+      for (auto* c : std::initializer_list<Component*>{&osc, &effects, &layer}) {
+        c->setBounds(0, 0, 960, 390);
+        render(*c);
+        c->setBounds(0, 0, 960, 500);
+        render(*c);
+      }
+
+      ParameterListPanel panel("TEST", {{p.layer2Parameters.Enable, "On", ""},
+                                                 {p.layer2Parameters.Level, "Level", "%"},
+                                                 {p.layer2Parameters.DetuneSemi, "Semi", ""},
+                                                 {p.layer2Parameters.FilterType, "Filter", ""}});
+      expectEquals(panel.itemCount(), 4);
+      expect(dynamic_cast<SwitchButton*>(&panel.item(0)) != nullptr);
+      expect(dynamic_cast<TextSlider*>(&panel.item(1)) != nullptr);
+      expect(dynamic_cast<TextSlider*>(&panel.item(2)) != nullptr);
+      expect(dynamic_cast<TextSelector*>(&panel.item(3)) != nullptr);
+      panel.setBounds(0, 0, 200, 200);
+      render(panel);
+
+      // ホストからの変更は定期同期でウィジェットに出る
+      sana_test::setParam(p, "L2_LAYER_LEVEL", 25.0f);
+      panel.item(1).syncFromParameter();
+      expectEquals((float)dynamic_cast<TextSlider&>(panel.item(1)).slider.getValue(), 25.0f);
+    }
+  }
+};
+
+static PagesTests pagesTests;

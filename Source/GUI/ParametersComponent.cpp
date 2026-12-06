@@ -428,3 +428,32 @@ void WavePatternsComponent::resized() {
 
   _rangeSliders.setBounds(bounds);
 }
+
+ParameterListPanel::ParameterListPanel(String title, const std::vector<Item>& items, int rows)
+    : BaseComponent(std::move(title)), _rows(rows > 0 ? rows : (int)items.size()) {
+  for (const auto& item : items) {
+    std::unique_ptr<ParameterWidget> widget;
+    if (auto* f = dynamic_cast<AudioParameterFloat*>(item.param)) {
+      widget = std::make_unique<TextSlider>(item.label, item.unit, f);
+    } else if (auto* i = dynamic_cast<AudioParameterInt*>(item.param)) {
+      widget = std::make_unique<TextSlider>(item.label, item.unit, i);
+    } else if (auto* c = dynamic_cast<AudioParameterChoice*>(item.param)) {
+      widget = std::make_unique<TextSelector>(item.label, c);
+    } else if (auto* b = dynamic_cast<AudioParameterBool*>(item.param)) {
+      widget = std::make_unique<SwitchButton>(item.label, b);
+    }
+    jassert(widget != nullptr);
+    if (widget != nullptr) {
+      addParameterWidget(*widget);
+      _items.push_back(std::move(widget));
+    }
+  }
+}
+
+void ParameterListPanel::resized() {
+  const auto compHeight = rowHeight((float)std::max(_rows, 1));
+  auto bounds = contentBounds();
+  for (auto& widget : _items) {
+    widget->setBounds(bounds.removeFromTop(compHeight));
+  }
+}
