@@ -133,35 +133,35 @@ void SimpleVoice::release() {
   }
 }
 
-void SimpleVoice::Layer::release(int smoothSamples) {
-  const float before = volumeGain(smoothSamples);
+void SimpleVoice::Layer::release(int smooth) {
+  const float before = volumeGain(smooth);
   for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
     cursors[(size_t)i].release(row((RowKind)i));
   }
   // リリース点へ飛んで音量が変わっても、段差にせず短くつなぐ
   jumpOffset = before - rowValue(RowKind::Volume) / VOLUME_STEPS;
-  jumpRemaining = exactlyEqual(jumpOffset, 0.0f) ? 0 : smoothSamples;
+  jumpRemaining = exactlyEqual(jumpOffset, 0.0f) ? 0 : smooth;
 
   // ノートオフ後に終わらない音量の行（空、またはリリース後もループする）は、ここで止める
   const auto& volume = row(RowKind::Volume);
   if (volume.isEmpty() || volume.isLoopActive(true)) {
-    startFadeOut(smoothSamples);
+    startFadeOut(smooth);
   }
 }
 
-void SimpleVoice::Layer::startFadeOut(int smoothSamples) {
+void SimpleVoice::Layer::startFadeOut(int smooth) {
   if (fadeRemaining < 0) {
-    fadeRemaining = smoothSamples;
+    fadeRemaining = smooth;
   }
 }
 
-float SimpleVoice::Layer::volumeGain(int smoothSamples) const {
+float SimpleVoice::Layer::volumeGain(int smooth) const {
   float gain = rowValue(RowKind::Volume) / VOLUME_STEPS;
   if (jumpRemaining > 0) {
-    gain += jumpOffset * (float)jumpRemaining / (float)smoothSamples;
+    gain += jumpOffset * (float)jumpRemaining / (float)smooth;
   }
   if (fadeRemaining >= 0) {
-    gain *= (float)fadeRemaining / (float)smoothSamples;
+    gain *= (float)fadeRemaining / (float)smooth;
   }
   return std::max(0.0f, gain);
 }

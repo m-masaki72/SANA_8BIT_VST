@@ -70,11 +70,11 @@ class SimpleVoice : public SynthesiserVoice {
     StepTable::Cursor& cursor(RowKind kind) { return cursors[(size_t)kind]; }
     const StepTable::Cursor& cursor(RowKind kind) const { return cursors[(size_t)kind]; }
     float rowValue(RowKind kind) const { return cursor(kind).value(row(kind), kind); }
-    float volumeGain(int smoothSamples) const;
+    float volumeGain(int smooth) const;
     void clear();
     void start();
-    void release(int smoothSamples);
-    void startFadeOut(int smoothSamples);
+    void release(int smooth);
+    void startFadeOut(int smooth);
   };
 
   void clear();
