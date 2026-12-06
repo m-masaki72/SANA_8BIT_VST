@@ -56,7 +56,7 @@ EVAL_MODEL=claude-opus-5-5 EVAL_EFFORT=medium npm run eval  # モデル・effort
 3 案が互いに 2 項目以上違う案件が 8 割。カテゴリ別の合格数・トークン数・応答時間を表示し、
 案ごとの判定を `eval/results/`（コミットしない）に保存する。system プロンプトや判定を変えたら回し直す。
 
-## 公開（先生の作業）
+## 公開（先生の作業。リリース全体の順番は `docs/RELEASE_V3.md`）
 
 1. `npx wrangler login`
 2. `npx wrangler secret put ANTHROPIC_API_KEY`（キーはここだけに置く）

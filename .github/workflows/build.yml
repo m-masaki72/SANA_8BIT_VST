@@ -238,6 +238,11 @@ jobs:
       contents: write
 
     steps:
+    - name: Checkout release notes
+      uses: actions/checkout@v4
+      with:
+        sparse-checkout: docs/release_notes
+
     - name: Download artifacts
       uses: actions/download-artifact@v4
       with:
@@ -259,5 +264,10 @@ jobs:
         if [ -f artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip ]; then
           files+=(artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip)
         fi
+        # docs/release_notes/<tag>.md があれば本文にし、自動の変更一覧をその後に付ける
+        notes=()
+        if [ -f "docs/release_notes/$TAG.md" ]; then
+          notes=(--notes-file "docs/release_notes/$TAG.md")
+        fi
         gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-          --target "$GITHUB_SHA" --draft --generate-notes --title "$TAG"
+          --target "$GITHUB_SHA" --draft --generate-notes "${notes[@]}" --title "$TAG"
