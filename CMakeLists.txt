@@ -182,6 +182,7 @@ if(SANA_BUILD_TESTS)
         Tests/CircuitTests.cpp
         Tests/ChorusTests.cpp
         Tests/ReverbTests.cpp
+        Tests/PerformanceTests.cpp
         Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
