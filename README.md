@@ -15,6 +15,25 @@ Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 
 > Note: VST2 (`.dll` / `.vst`) and 32-bit builds were provided up to v2.00 and are no longer built.
 
+## What's new in V3
+- **Step tables**: each layer is driven by step rows (volume, arpeggio, pitch, wave, cutoff) over a palette of waveforms, with loop and release points. A few knobs sit beside the table (filter type / resonance, depths, velocity, vibrato): the table is the sound, the knobs shape it.
+- **Two layers** with level, pan and detune, plus poly / mono / portamento voicing and a master volume.
+- **Effects** after the mix: circuit colour (NES-, GameBoy-, PSG- and C64-*style*; an approximation, not an emulation), filter, chorus, echo (ping-pong) and reverb.
+- **Presets**: 20 factory presets (the 12 from v2 plus 8 new ones that show layers and effects) and user presets saved as JSON in `Documents/SANA_8bit_VST/Presets`.
+- **AI bar** (under the preset bar): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. Scope chips limit what the AI may change (layer 1 / layer 2 / effects / layers).
+  - **Prompt** copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
+  - **Generate** sends the request to the SANA AI server (see Privacy). Until the server is published, use Prompt / Paste JSON.
+
+Projects saved with v1 / v2 still open. The old envelope, sweep and wave-pattern settings are converted to step tables, so some sounds may differ slightly; automation recorded on the old envelope knobs may no longer behave the same.
+
+## Privacy (AI Generate)
+Only **Generate** contacts a server. It sends:
+- your request text (up to 200 characters) and the selected scope,
+- the current sound as preset JSON (no audio, no project, no file names),
+- an anonymous random install ID (stored in `ai.settings` next to the editor settings; used only for the daily limit).
+
+The server forwards the request and the sound to Anthropic's Claude API to make the proposals and returns them. It does not store the request text or the sound; it logs only the outcome and token counts. Limits: 100 requests per install and day, plus an overall daily limit. Prompt / Paste JSON and everything else in the plugin work without any network access.
+
 ## Demo
 [![IMAGE ALT TEXT HERE](http://img.youtube.com/vi/sYuJSuVvris/0.jpg)](http://www.youtube.com/watch?v=sYuJSuVvris)
 
