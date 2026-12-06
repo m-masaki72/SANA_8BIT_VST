@@ -433,7 +433,7 @@ juce::var encode(const juce::String& name, const Patch::Data& patch, const Looku
   juce::var result(root);
   root->setProperty("format", FORMAT_NAME);
   root->setProperty("version", FORMAT_VERSION);
-  root->setProperty("name", name.substring(0, NAME_MAX));
+  root->setProperty("name", name.substring(0, PRESET_NAME_MAX));
 
   const auto valueOf = [&](const Key& key, int layer) -> juce::var {
     auto* param = lookup(paramIdFor(key, layer));
@@ -514,7 +514,7 @@ Result decode(const juce::var& json, const Patch::Data& base, const Options& opt
   if (isNumber(version) && (int)version > FORMAT_VERSION) {
     result.rejected.add("version " + version.toString() + " is newer than this plugin (read what is known)");
   }
-  result.name = findProperty(json, "name").toString().substring(0, options.ai ? AI_NAME_MAX : NAME_MAX).trim();
+  result.name = findProperty(json, "name").toString().substring(0, options.ai ? AI_NAME_MAX : PRESET_NAME_MAX).trim();
   result.explanation =
       findProperty(json, "explanation").toString().substring(0, options.ai ? AI_EXPLANATION_MAX : EXPLANATION_MAX).trim();
 

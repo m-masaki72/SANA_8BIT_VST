@@ -44,7 +44,7 @@ namespace PresetFormat {
 
 constexpr const char* FORMAT_NAME = "SANA_8bit_VST preset";
 constexpr int FORMAT_VERSION = 1;
-constexpr int NAME_MAX = 64;
+constexpr int PRESET_NAME_MAX = 64;
 constexpr int EXPLANATION_MAX = 1000;
 
 // AI の出力の上限（§4.2, §4.3）
