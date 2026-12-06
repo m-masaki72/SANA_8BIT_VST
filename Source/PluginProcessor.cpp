@@ -73,6 +73,7 @@ PluginProcessor ::PluginProcessor ()
     LegacyConversion::reserve(layer.table);
   }
   usePatch();
+  presetName = FactoryPresets::getName(0);
   for (auto* p : legacyKnobs()) {
     p->addListener(this);
   }
@@ -134,6 +135,12 @@ int PluginProcessor::getCurrentProgram() {
 
 void PluginProcessor::setCurrentProgram(int index) {
   if (currentProgIndex != index) {
+    loadFactoryPreset(index);
+  }
+}
+
+void PluginProcessor::loadFactoryPreset(int index) {
+  {
     // ファクトリープリセットはつまみの値。全部設定してから、まとめてパッチに変換する（レイヤー 2 は既定に戻す）
     knobBridgeSuspended.store(true);
     resetSoundToDefaults();
@@ -147,7 +154,37 @@ void PluginProcessor::setCurrentProgram(int index) {
     *presetsParameters.ProgramIndex = currentProgIndex = index;
     knobBridgeSuspended.store(false);
     patch.load(knobsPatch(Patch::Data()));
+    presetName = FactoryPresets::getName(index);
+    presetFile = File();
   }
+}
+
+void PluginProcessor::setPresetSource(const String& name, const File& file) {
+  presetName = name;
+  presetFile = file;
+}
+
+var PluginProcessor::presetJson(const String& name) {
+  return PresetFormat::encode(name, patch.snapshot(), [this](const String& id) { return findParameter(id); });
+}
+
+PresetFormat::Result PluginProcessor::applyPreset(const var& json, bool full, const String& undoName) {
+  auto result = PresetFormat::decode(json, patch.snapshot(), full,
+                                     [this](const String& id) { return findParameter(id); });
+  if (!result.ok) {
+    return result;
+  }
+  patch.beginTransaction(undoName);
+  patch.setAll(result.patch);
+  for (const auto& [param, value] : result.params) {
+    if (!exactlyEqual(param->getValue(), value)) {
+      patch.setParameter(*param, value);
+    }
+  }
+  if (full && result.name.isNotEmpty()) {
+    presetName = result.name;
+  }
+  return result;
 }
 
 const String PluginProcessor::getProgramName(int index) { return FactoryPresets::getName(index); }
@@ -295,6 +332,7 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
     group->saveParameters(*xml);
   }
   xml->addChildElement(patch.tree().createXml().release());
+  xml->setAttribute(PRESET_NAME_ATTRIBUTE, presetName);
 
   copyXmlToBinary(*xml, destData);
 }
@@ -325,6 +363,8 @@ void PluginProcessor::setStateInformation(const void* data,
 
     // Preset用のパラメータを更新（変数をローカルintで保存しないとシンセ終了時にフリーズする
     currentProgIndex = presetsParameters.ProgramIndex->get();
+    presetName = xmlState->getStringAttribute(PRESET_NAME_ATTRIBUTE, FactoryPresets::getName(currentProgIndex));
+    presetFile = File();
   }
 }
 

@@ -42,15 +42,15 @@ String getName(int index) {
 var getParams(int index) { return isPositiveAndBelow(index, count()) ? presets()[index]["params"] : var(); }
 }  // namespace FactoryPresets
 
-bool setParameterFromVar(RangedAudioParameter& param, const var& value) {
+bool normalisedFromVar(const RangedAudioParameter& param, const var& value, float& normalised) {
   float plain = 0.0f;
-  if (auto* choice = dynamic_cast<AudioParameterChoice*>(&param)) {
+  if (auto* choice = dynamic_cast<const AudioParameterChoice*>(&param)) {
     const auto index = choice->choices.indexOf(value.toString());
     if (!value.isString() || index < 0) {
       return false;
     }
     plain = (float)index;
-  } else if (dynamic_cast<AudioParameterBool*>(&param) != nullptr) {
+  } else if (dynamic_cast<const AudioParameterBool*>(&param) != nullptr) {
     if (!value.isBool()) {
       return false;
     }
@@ -61,6 +61,31 @@ bool setParameterFromVar(RangedAudioParameter& param, const var& value) {
     }
     plain = param.getNormalisableRange().snapToLegalValue((float)(double)value);
   }
-  param.setValueNotifyingHost(param.convertTo0to1(plain));
+  normalised = param.convertTo0to1(plain);
   return true;
+}
+
+bool setParameterFromVar(RangedAudioParameter& param, const var& value) {
+  float normalised = 0.0f;
+  if (!normalisedFromVar(param, value, normalised)) {
+    return false;
+  }
+  param.setValueNotifyingHost(normalised);
+  return true;
+}
+
+var varFromParameter(const RangedAudioParameter& param) {
+  const float plain = param.convertFrom0to1(param.getValue());
+  if (auto* choice = dynamic_cast<const AudioParameterChoice*>(&param)) {
+    return choice->choices[roundToInt(plain)];
+  }
+  if (dynamic_cast<const AudioParameterBool*>(&param) != nullptr) {
+    return plain >= 0.5f;
+  }
+  if (dynamic_cast<const AudioParameterInt*>(&param) != nullptr) {
+    return roundToInt(plain);
+  }
+  // 人が読める桁に丸める（読み戻して値が変わるなら丸めない）
+  const double r = std::round((double)plain * 10000.0) / 10000.0;
+  return juce::exactlyEqual((float)r, plain) ? r : (double)plain;
 }

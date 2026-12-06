@@ -36,6 +36,8 @@ set(PLUGIN_SOURCES
     Source/PluginProcessor.cpp
     Source/PluginProcessor.h
     Source/EditorGUI.cpp
+    Source/PresetLibrary.cpp
+    Source/PresetLibrary.h
     Source/EditorGUI.h
     Source/BaseAudioProcessor.cpp
     Source/BaseAudioProcessor.h
@@ -66,6 +68,8 @@ set(PLUGIN_SOURCES
     Source/DSP/Handoff.h
     Source/DSP/PatchState.cpp
     Source/DSP/PatchState.h
+    Source/DSP/PresetFormat.cpp
+    Source/DSP/PresetFormat.h
     Source/DSP/SynthParameters.cpp
     Source/DSP/SynthParameters.h
     Source/DSP/Waveforms.cpp
@@ -78,6 +82,8 @@ set(PLUGIN_SOURCES
     Source/GUI/EditorSettings.h
     Source/GUI/Pages.cpp
     Source/GUI/Pages.h
+    Source/GUI/PresetBar.cpp
+    Source/GUI/PresetBar.h
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
@@ -198,6 +204,7 @@ if(SANA_BUILD_TESTS)
         Tests/GuiLogicTests.cpp
         Tests/EditorSettingsTests.cpp
         Tests/PagesTests.cpp
+        Tests/PresetFormatTests.cpp
         Tests/StepEditTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp

@@ -10,6 +10,7 @@
 #include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
 #include "DSP/PatchState.h"
+#include "DSP/PresetFormat.h"
 #include "DSP/SynthParameters.h"
 #include "GUI/ScopeComponent.hpp"
 
@@ -51,6 +52,19 @@ class PluginProcessor : public BaseAudioProcessor,
   Patch::Data patchFromKnobs();
   // 今のつまみからレイヤー 1 を作り直す（Undo の履歴は消す。メッセージスレッドから）
   void usePatch();
+
+  // 音色の名前（ファクトリープリセットの名前か、自作の音色の名前）。状態に保存する。
+  // 自作の音色のファイルは ◀▶ の位置を決めるためだけに持つ（保存しない）
+  String getPresetName() const { return presetName; }
+  File getPresetFile() const { return presetFile; }
+  void setPresetSource(const String& name, const File& file);
+  // ファクトリープリセットを読む（同じ番号でも読み直す。Undo の履歴は消す）
+  void loadFactoryPreset(int index);
+  // 今の音色を共通形式（JSON）の全項目にする
+  var presetJson(const String& name);
+  // 共通形式の JSON を当てる（Undo の 1 操作。メッセージスレッドから）。
+  // full なら書いていない項目は既定値に戻す（プリセット）。そうでなければ差分
+  PresetFormat::Result applyPreset(const var& json, bool full, const String& undoName);
 
   ChipOscillatorParameters chipOscParameters;
   SweepParameters sweepParameters;
@@ -163,6 +177,8 @@ class PluginProcessor : public BaseAudioProcessor,
   void handleAsyncUpdate() override { syncPatchWithKnobs(); }
 
   Patch::State patch;
+  String presetName;
+  File presetFile;
   // voiceEngine に写したパッチ（オーディオスレッドだけが触る）
   const Patch::Data* appliedPatch = nullptr;
 

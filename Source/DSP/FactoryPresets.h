@@ -14,3 +14,7 @@ var getParams(int index);
 // プリセットの値 1 つをパラメータに設定する（ホストに通知する）。
 // 選択肢は名前、Bool は true/false、それ以外は数値（範囲外はクランプ）。解釈できない値は設定せず false を返す
 bool setParameterFromVar(RangedAudioParameter& param, const var& value);
+// 上と同じ解釈で、設定せずに 0..1 の値を返す
+bool normalisedFromVar(const RangedAudioParameter& param, const var& value, float& normalised);
+// パラメータの今の値を、上で読める形（選択肢は名前、Bool は true/false、数値）にする
+var varFromParameter(const RangedAudioParameter& param);
