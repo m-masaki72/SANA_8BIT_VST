@@ -5,7 +5,7 @@ namespace {
 const std::int32_t WAVESAMPLE_LENGTH = 32;
 const std::int32_t WAVEPATTERN_LENGTH = 16;
 const std::int32_t WAVEPATTERN_TYPES = 4;
-const std::int32_t NUM_OF_PRESETS = 12;
+const std::int32_t NUM_OF_PRESETS = 20;  // v2 の 12 個 + V3 の 8 個
 const std::int32_t VOICE_MAX = 8;
 const std::int32_t UP_SAMPLING_FACTOR = 2;
 

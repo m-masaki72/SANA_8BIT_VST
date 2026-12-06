@@ -337,6 +337,16 @@ class ParameterStateTests : public UnitTest {
       expectEquals(p.getProgramName(0), String("Initial Program"));
       for (int i = 0; i < FactoryPresets::count(); ++i) {
         expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
+        if (const auto v3 = FactoryPresets::getPreset(i); v3.isObject()) {
+          // V3 のプリセットは共通形式で、棄却される項目がない
+          expect(i >= 12, "v2 presets keep the params form");
+          const auto result = p.decodePreset(v3, PresetFormat::Options{true, PresetFormat::SCOPE_ALL, false});
+          expect(result.ok);
+          expect(result.rejected.isEmpty(), p.getProgramName(i) + ": " + result.rejected.joinIntoString(", "));
+          expectEquals(result.name, p.getProgramName(i));
+          continue;
+        }
+        expect(i < 12, "preset " + String(i) + " is neither form");
         auto* params = FactoryPresets::getParams(i).getDynamicObject();
         expect(params != nullptr, "preset " + String(i) + " has no params");
         if (params == nullptr) {
@@ -354,6 +364,39 @@ class ParameterStateTests : public UnitTest {
       expect(!setParameterFromVar(*p.findParameter("ECHO_ENABLE"), 1.0));
       expect(setParameterFromVar(*p.findParameter("VOLUME"), 100.0));
       expectWithinAbsoluteError(getParam(p, "VOLUME"), 8.0f, 1e-4f);
+    }
+
+    beginTest("V3 factory presets load layers, effects and step rows, and the next preset resets them");
+    {
+      PluginProcessor p;
+      int gbBass = -1;
+      for (int i = 0; i < p.getNumPrograms(); ++i) {
+        if (p.getProgramName(i) == "GB Bass") {
+          gbBass = i;
+        }
+      }
+      expect(gbBass >= 12);
+      p.setCurrentProgram(gbBass);
+      expectEquals(p.getCurrentProgram(), gbBass);
+      expectEquals(p.getPresetName(), String("GB Bass"));
+      const auto json = p.presetJson("x");
+      expectEquals(json["effects"]["circuit"]["model"].toString(), String("GameBoy"));
+      expect((bool)json["layers"]["L2"]["enable"]);
+      expectEquals((int)json["layers"]["L2"]["detuneSemi"], -12);
+      // 読み込みは Undo 履歴に積まない
+      expect(!p.getPatch().undoManager().canUndo());
+
+      // 演奏の設定（発音モード・基準ピッチ）は変えない
+      setParam(p, "VOICING_TYPE", 1.0f);
+      setParam(p, "PITCH_STANDARD", 442.0f);
+      p.setCurrentProgram(gbBass + 1);
+      expectEquals(getParam(p, "VOICING_TYPE"), 1.0f);
+      expectEquals(getParam(p, "PITCH_STANDARD"), 442.0f);
+
+      p.setCurrentProgram(0);
+      const auto reset = p.presetJson("x");
+      expectEquals(reset["effects"]["circuit"]["model"].toString(), String("None"));
+      expect(!(bool)reset["layers"]["L2"]["enable"]);
     }
   }
 };
