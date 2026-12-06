@@ -107,6 +107,14 @@ AiSession::AiSession(PluginProcessor& processor) : _processor(processor) {}
 
 AiSession::~AiSession() { discard(); }
 
+int AiSession::Proposal::changeCount() const {
+  int count = 0;
+  for (const auto& lines : changes) {
+    count += lines.size();
+  }
+  return count;
+}
+
 AiSession::Proposal AiSession::describe(PresetFormat::Result result) const {
   Proposal proposal;
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
@@ -116,6 +124,7 @@ AiSession::Proposal AiSession::describe(PresetFormat::Result result) const {
     for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
       const auto kind = (StepTable::RowKind)i;
       if (!sameRow(before.table.row(kind), after.table.row(kind))) {
+        proposal.rows.emplace_back(layer, kind);
         lines.add(layerName(layer) + " " + ROW_NAMES[i] + ": " + rowText(before.table.row(kind), kind) + " -> " +
                   rowText(after.table.row(kind), kind));
       }

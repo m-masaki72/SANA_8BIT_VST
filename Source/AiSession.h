@@ -26,6 +26,10 @@ class AiSession {
     PresetFormat::Result result;
     // 区分ごとの「項目: 前 → 後」の行
     std::array<juce::StringArray, SECTION_COUNT> changes;
+    // 変わるステップ行（レイヤー, 行）。AI パネルの小さな線に使う
+    std::vector<std::pair<int, StepTable::RowKind>> rows;
+    // 変わる項目の数（行・パレット・パラメータ）
+    int changeCount() const;
     bool hasChanges(int section) const { return !changes[(size_t)section].isEmpty(); }
     // プレビュー全体（区分ごとの変更と棄却した項目）
     juce::String previewText() const;
@@ -47,6 +51,8 @@ class AiSession {
   const Proposal& proposal(int index) const { return _proposals[(size_t)index]; }
   // 今鳴らしている案（ORIGINAL は元）
   int auditioning() const { return _auditioning; }
+  // 読んだときの元の音（パッチ）
+  const Patch::Data& original() const { return _originalPatch; }
 
   // 案を仮に当てる（ORIGINAL で元に戻す）。Undo の履歴には残さない
   void audition(int index);

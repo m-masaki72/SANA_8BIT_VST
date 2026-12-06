@@ -19,6 +19,31 @@ class PluginProcessor;
 
 namespace sana_gui {
 
+// 提案ごとに、変わるステップ行だけを小さな線で並べる（元の線は薄く、提案の線は強調色）。押すとその案を試し弾き
+class ProposalLines : public Component {
+ public:
+  static constexpr int ROW_HEIGHT = 30;
+  static constexpr int NUMBER_WIDTH = 16;
+  static constexpr int CELL_WIDTH = 50;
+
+  explicit ProposalLines(const AiSession& session) : _session(session) {}
+
+  std::function<void(int index)> onPick;
+  // 1 案の行に出す線の数（入りきらない分は「+n」）
+  int cellsPerRow() const;
+  // 案 index の行の場所（無ければ空）
+  Rectangle<int> proposalBounds(int index) const;
+  int proposalAt(Point<int> position) const;
+
+  void paint(Graphics& g) override;
+  void mouseDown(const MouseEvent& e) override;
+
+ private:
+  const AiSession& _session;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProposalLines)
+};
+
 class AiBar : public Component, private Timer {
  public:
   explicit AiBar(PluginProcessor& processor);
@@ -55,6 +80,7 @@ class AiBar : public Component, private Timer {
   TextEditor& instructionEditor() { return _instruction; }
 
   AiSession& session() { return _session; }
+  ProposalLines& proposalLines() { return _lines; }
   String statusText() const { return _status.getText(); }
 
   void resized() override;
@@ -82,6 +108,7 @@ class AiBar : public Component, private Timer {
   TextButton _allButton{"All"};
   TextButton _original{"Original"};
   std::array<TextButton, 3> _cards;
+  ProposalLines _lines{_session};
   Label _status;
   TextButton _diff{"Diff"};
   TextButton _apply{"Apply"};

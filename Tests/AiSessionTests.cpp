@@ -165,6 +165,35 @@ class AiSessionTests : public UnitTest {
       expect(oddText.contains("[Layer]") && oddText.contains("[Ignored]") && oddText.contains("rise limited"), oddText);
     }
 
+    beginTest("Proposal lines: only the changed rows are drawn, touching one auditions it");
+    {
+      PluginProcessor p;
+      sana_gui::AiBar bar(p);
+      bar.setSize(260, 420);
+      bar.setAll(true);
+      expect(bar.pasteText(ANSWER).isEmpty());
+      auto& session = bar.session();
+      expect(session.proposal(0).rows == std::vector<std::pair<int, RowKind>>{{0, RowKind::Volume}});
+      expect(session.proposal(1).rows.empty());
+      expectEquals(session.proposal(1).changeCount(), 2);
+      expect(session.original().layers[0].table.row(RowKind::Volume).steps != std::vector<int>{15, 12, 9, 6});
+
+      auto& lines = bar.proposalLines();
+      expect(lines.isVisible() && lines.getHeight() >= sana_gui::ProposalLines::ROW_HEIGHT * 3, String(lines.getHeight()));
+      expectGreaterThan(lines.cellsPerRow(), 2);
+      const auto second = lines.proposalBounds(1);
+      expectEquals(lines.proposalAt(second.getCentre()), 1);
+      expect(lines.proposalAt({2, lines.getHeight() + 5}) < 0);
+      lines.onPick(1);
+      expectEquals(session.auditioning(), 1);
+      expectWithinAbsoluteError(getParam(p, "CHORUS_MIX"), 35.0f, 1e-3f);
+      Image img(Image::ARGB, 260, 420, true);
+      Graphics g(img);
+      bar.paintEntireComponent(g, true);
+      bar.discardAll();
+      expect(lines.proposalBounds(0).isEmpty());
+    }
+
     beginTest("The scope chips keep proposals inside the chosen sections");
     {
       PluginProcessor p;

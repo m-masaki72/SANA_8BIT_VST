@@ -101,6 +101,8 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   _discard.setTooltip("Throw all proposals away and go back to the sound before them");
   _discard.onClick = [this] { discardAll(); };
 
+  _lines.onPick = [this](int index) { select(index); };
+  addAndMakeVisible(_lines);
   _status.setMinimumHorizontalScale(0.6f);
   _status.setJustificationType(Justification::topLeft);
   for (auto* c : std::initializer_list<Component*>{&_allButton, &_instruction, &_generate, &_paste, &_prompt, &_original, &_cards[0], &_cards[1], &_cards[2],
@@ -228,6 +230,7 @@ void AiBar::refresh() {
       card.setTooltip({});
     }
   }
+  _lines.repaint();
   const bool selected = active && current != AiSession::ORIGINAL;
   _diff.setEnabled(selected);
   _apply.setEnabled(selected);
@@ -312,7 +315,119 @@ void AiBar::resized() {
     card.setBounds(cards.removeFromLeft(cardWidth).withTrimmedRight(2));
   }
   area.removeFromTop(4);
+  // 案の線（入るだけ。状態欄に 2 行は残す）
+  const int linesHeight = std::min(ProposalLines::ROW_HEIGHT * (int)_cards.size(), std::max(0, area.getHeight() - 36));
+  _lines.setBounds(area.removeFromTop(linesHeight));
+  area.removeFromTop(2);
   _status.setBounds(area);
+}
+
+//==============================================================================
+namespace {
+String shortRowName(StepTable::RowKind kind) {
+  switch (kind) {
+    case StepTable::RowKind::Volume: return "Vol";
+    case StepTable::RowKind::Arpeggio: return "Arp";
+    case StepTable::RowKind::Pitch: return "Pitch";
+    case StepTable::RowKind::Wave: return "Wave";
+    case StepTable::RowKind::Cutoff: return "Cut";
+  }
+  return {};
+}
+
+// 行を r の中に折れ線で描く（縦は行の範囲。空の行は描かない）
+void drawMiniRow(Graphics& g, Rectangle<float> r, const StepTable::Row& row, StepTable::RowKind kind, float thickness) {
+  if (row.steps.empty()) {
+    return;
+  }
+  const auto range = StepTable::rangeOf(kind);
+  const float span = (float)std::max(1, range.max - range.min);
+  const int n = (int)row.steps.size();
+  Path path;
+  for (int i = 0; i < n; ++i) {
+    const float x = r.getX() + r.getWidth() * (n > 1 ? (float)i / (float)(n - 1) : 0.5f);
+    const float y = r.getBottom() - r.getHeight() * (float)(row.steps[(size_t)i] - range.min) / span;
+    if (i == 0) {
+      path.startNewSubPath(x, y);
+    } else {
+      path.lineTo(x, y);
+    }
+  }
+  if (n == 1) {
+    path.lineTo(r.getRight(), path.getCurrentPosition().y);
+  }
+  g.strokePath(path, PathStrokeType(thickness));
+}
+}  // namespace
+
+int ProposalLines::cellsPerRow() const { return std::max(1, (getWidth() - NUMBER_WIDTH) / CELL_WIDTH); }
+
+Rectangle<int> ProposalLines::proposalBounds(int index) const {
+  if (index < 0 || index >= _session.size()) {
+    return {};
+  }
+  return {0, index * ROW_HEIGHT, getWidth(), ROW_HEIGHT};
+}
+
+int ProposalLines::proposalAt(Point<int> position) const {
+  for (int i = 0; i < _session.size(); ++i) {
+    if (proposalBounds(i).contains(position)) {
+      return i;
+    }
+  }
+  return AiSession::ORIGINAL - 1;  // どの案でもない
+}
+
+void ProposalLines::mouseDown(const MouseEvent& e) {
+  const int index = proposalAt(e.getPosition());
+  if (index >= 0 && onPick) {
+    onPick(index);
+  }
+}
+
+void ProposalLines::paint(Graphics& g) {
+  if (!_session.active()) {
+    return;
+  }
+  const auto text = findColour(Label::textColourId);
+  const auto accent = colourOf(*this, accentColourId);
+  const auto outline = colourOf(*this, panelOutlineColourId);
+  const auto& original = _session.original();
+  for (int i = 0; i < _session.size(); ++i) {
+    const auto& proposal = _session.proposal(i);
+    auto row = proposalBounds(i).reduced(0, 1);
+    g.setColour(_session.auditioning() == i ? accent : outline);
+    g.drawRect(row, 1);
+    auto number = row.removeFromLeft(NUMBER_WIDTH);
+    g.setColour(text);
+    g.setFont(FontOptions(12.0f, Font::bold));
+    g.drawText(String(i + 1), number, Justification::centred, false);
+
+    g.setFont(FontOptions(9.0f));
+    if (proposal.rows.empty()) {
+      g.setColour(text.withMultipliedAlpha(0.6f));
+      g.drawText(String(proposal.changeCount()) + " knob changes, no lines", row.reduced(4, 0), Justification::centredLeft, true);
+      continue;
+    }
+    const int cells = cellsPerRow();
+    const int count = (int)proposal.rows.size();
+    const int shown = count > cells ? cells - 1 : count;
+    for (int k = 0; k < shown; ++k) {
+      const auto [layer, kind] = proposal.rows[(size_t)k];
+      auto cell = row.removeFromLeft(CELL_WIDTH).reduced(2, 1);
+      g.setColour(text.withMultipliedAlpha(0.6f));
+      g.drawText("L" + String(layer + 1) + " " + shortRowName(kind), cell.removeFromTop(10), Justification::centredLeft, false);
+      const auto box = cell.toFloat().reduced(1.0f, 2.0f);
+      g.setColour(text.withMultipliedAlpha(0.3f));
+      drawMiniRow(g, box, original.layers[(size_t)layer].table.row(kind), kind, 1.0f);
+      g.setColour(accent);
+      drawMiniRow(g, box, proposal.result.patch.layers[(size_t)layer].table.row(kind), kind, 1.5f);
+    }
+    if (count > shown) {
+      g.setColour(text.withMultipliedAlpha(0.7f));
+      g.drawText("+" + String(count - shown), row.removeFromLeft(CELL_WIDTH), Justification::centred, false);
+    }
+  }
 }
 
 }  // namespace sana_gui
