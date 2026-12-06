@@ -1,5 +1,6 @@
 #include "SignalFlowBar.h"
 
+#include "../DSP/PresetFormat.h"
 #include "../DSP/Waveforms.h"
 #include "../PluginProcessor.h"
 #include "Theme.h"
@@ -62,6 +63,36 @@ String boxTitle(Box box) {
     case Box::Count: break;
   }
   return {};
+}
+
+int aiScopeOf(Box box) {
+  switch (box) {
+    case Box::Layer1: return PresetFormat::SCOPE_LAYER1;
+    case Box::Layer2: return PresetFormat::SCOPE_LAYER2;
+    case Box::Mixer:
+    case Box::Out: return PresetFormat::SCOPE_LAYERS;
+    case Box::Circuit:
+    case Box::Chorus:
+    case Box::Echo:
+    case Box::Reverb: return PresetFormat::SCOPE_EFFECTS;
+    case Box::Count: break;
+  }
+  return PresetFormat::SCOPE_ALL;
+}
+
+String aiTargetName(Box box) {
+  switch (box) {
+    case Box::Layer1: return "Layer 1";
+    case Box::Layer2: return "Layer 2";
+    case Box::Mixer:
+    case Box::Out: return "Mixer & Out";
+    case Box::Circuit:
+    case Box::Chorus:
+    case Box::Echo:
+    case Box::Reverb: return "Effects";
+    case Box::Count: break;
+  }
+  return "Everything";
 }
 
 BoxStatus boxStatus(PluginProcessor& p, Box box) {

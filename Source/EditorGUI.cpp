@@ -10,8 +10,8 @@ const std::int32_t TOP_BAR_HEIGHT = 40;
 const std::int32_t FLOW_BAR_HEIGHT = 64;
 const std::int32_t TOOL_BUTTON_WIDTH = 64;
 const std::int32_t SCOPE_HEIGHT = 80;
-const std::int32_t AI_BAR_HEIGHT = 60;
-const std::int32_t CHARACTER_WIDTH = 300;
+const std::int32_t AI_PANEL_WIDTH = 260;
+const std::int32_t CHARACTER_HEIGHT = 120;
 
 // 表示メニューの項目 ID
 const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
@@ -69,9 +69,9 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     }
     _character.repaint();
   };
-  _aiBar.onScopeChanged = [this](int scope) {
+  _aiBar.onAllChanged = [this](bool all) {
     auto settings = _settings;
-    settings.aiScope = scope;
+    settings.aiAll = all;
     applySettings(settings);
   };
 
@@ -113,7 +113,7 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
   }
   _scope.setVisible(_settings.showScope);
   _character.setVisible(_settings.showCharacter);
-  _aiBar.setScope(_settings.aiScope);
+  _aiBar.setAll(_settings.aiAll);
   _keyboard.setVisible(_settings.showKeyboard);
 
   const auto base = baseBounds(_settings);
@@ -132,6 +132,7 @@ void EditorGUI::showBox(Box box) {
   }
   _box = box;
   _flowBar.setSelected(box);
+  _aiBar.setTarget(sana_gui::aiScopeOf(box), sana_gui::aiTargetName(box));
   const bool layer = box == Box::Layer1 || box == Box::Layer2;
   if (layer) {
     _oscillatorPage.showLayer(box == Box::Layer1 ? 0 : 1);
@@ -171,18 +172,18 @@ void EditorGUI::layoutContent() {
     _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
     _presetBar.setBounds(area.reduced(4, 4));
   }
-  _flowBar.setBounds(bounds.removeFromTop(FLOW_BAR_HEIGHT));
-  _aiBar.setBounds(bounds.removeFromTop(AI_BAR_HEIGHT).reduced(PANEL_MARGIN, 0));
-  // 下の帯: スコープと、その右にキャラクター（どちらかがあれば帯を取る）
-  if (_settings.showScope || _settings.showCharacter) {
-    auto strip = bounds.removeFromBottom(SCOPE_HEIGHT);
+  // 右: AI パネル（下にキャラクター）。左: 通り道の帯・箱の画面・スコープ
+  {
+    auto right = bounds.removeFromRight(AI_PANEL_WIDTH).reduced(PANEL_MARGIN);
     if (_settings.showCharacter) {
-      _character.setBounds(_settings.showScope ? strip.removeFromRight(CHARACTER_WIDTH)
-                                               : strip.removeFromLeft(CHARACTER_WIDTH));
+      _character.setBounds(right.removeFromBottom(CHARACTER_HEIGHT));
+      right.removeFromBottom(PANEL_MARGIN);
     }
-    if (_settings.showScope) {
-      _scope.setBounds(strip.reduced(PANEL_MARGIN));
-    }
+    _aiBar.setBounds(right);
+  }
+  _flowBar.setBounds(bounds.removeFromTop(FLOW_BAR_HEIGHT));
+  if (_settings.showScope) {
+    _scope.setBounds(bounds.removeFromBottom(SCOPE_HEIGHT).reduced(PANEL_MARGIN));
   }
   _oscillatorPage.setBounds(bounds);
   for (auto& page : _boxPages) {

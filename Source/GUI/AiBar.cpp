@@ -8,17 +8,15 @@
 namespace sana_gui {
 
 namespace {
-const int GAP = 6;
-const int TOOL_WIDTH = 78;
-const int CHIP_WIDTH = 44;
-const int CARD_WIDTH = 34;
-const int ACTION_WIDTH = 60;
+const int CAPTION_HEIGHT = 14;
+const int REQUEST_HEIGHT = 52;
+const int BUTTON_HEIGHT = 26;
+const int TOOL_HEIGHT = 22;
+const int ALL_WIDTH = 44;
+const int CAPTION_WIDTH = 56;
 const int PREVIEW_LINES_MAX = 40;
 const int POLL_MS = 100;
 
-const char* const CHIP_NAMES[] = {"L1", "L2", "FX", "Mix"};
-const char* const CHIP_TIPS[] = {"Layer 1 oscillator", "Layer 2 oscillator", "Effects",
-                                 "Layer mixer, voicing and master"};
 const char* const SECTION_MARKS[AiSession::SECTION_COUNT] = {"Osc", "FX", "Mix"};
 
 String marksOf(const AiSession::Proposal& proposal) {
@@ -29,6 +27,17 @@ String marksOf(const AiSession::Proposal& proposal) {
     }
   }
   return marks.isEmpty() ? String() : "[" + marks.joinIntoString("/") + "]";
+}
+
+// Request の欄の例（相手ごとに替える）
+String hintFor(int scope) {
+  switch (scope) {
+    case PresetFormat::SCOPE_LAYER1:
+    case PresetFormat::SCOPE_LAYER2: return "e.g. a fat bass with a short decay";
+    case PresetFormat::SCOPE_EFFECTS: return "e.g. more space, like a big hall";
+    case PresetFormat::SCOPE_LAYERS: return "e.g. thicker, with layer 2 an octave up";
+    default: return "e.g. a bright lead for a boss battle";
+  }
 }
 
 String cutLines(const String& text, int maxLines) {
@@ -44,8 +53,8 @@ String cutLines(const String& text, int maxLines) {
 }  // namespace
 
 AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(processor) {
-  _instruction.setTextToShowWhenEmpty("Describe the sound you want (e.g. a fat bass with a short decay)",
-                                      colourOf(*this, panelOutlineColourId));
+  _instruction.setMultiLine(true, true);
+  _instruction.setReturnKeyStartsNewLine(false);
   _instruction.setInputRestrictions(AiClient::INSTRUCTION_MAX);
   _instruction.onReturnKey = [this] { generate(_instruction.getText()); };
   _generate.setTooltip("Ask the SANA AI server for 3 proposals. It receives this request and the current sound's "
@@ -64,22 +73,14 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
     SystemClipboard::copyTextToClipboard(promptText());
     _status.setText("Prompt copied. Paste it into an AI chat and add your request at the end.", dontSendNotification);
   };
-  for (int i = 0; i < (int)_chips.size(); ++i) {
-    auto& chip = _chips[(size_t)i];
-    chip.setButtonText(CHIP_NAMES[i]);
-    chip.setTooltip("Scope: " + String(CHIP_TIPS[i]));
-    chip.setClickingTogglesState(false);
-    chip.onClick = [this, i] {
-      const int next = _scope ^ (1 << i);
-      if (next != 0) {  // 1 つは残す
-        setScope(next);
-        if (onScopeChanged) {
-          onScopeChanged(_scope);
-        }
-      }
-    };
-    addAndMakeVisible(chip);
-  }
+  _allButton.setTooltip("Let the AI change everything, not only the open box");
+  _allButton.setClickingTogglesState(false);
+  _allButton.onClick = [this] {
+    setAll(!_all);
+    if (onAllChanged) {
+      onAllChanged(_all);
+    }
+  };
   _original.setTooltip("Listen to the sound before the proposals");
   _original.onClick = [this] { select(AiSession::ORIGINAL); };
   for (int i = 0; i < (int)_cards.size(); ++i) {
@@ -101,25 +102,37 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   _discard.onClick = [this] { discardAll(); };
 
   _status.setMinimumHorizontalScale(0.6f);
-  for (auto* c : std::initializer_list<Component*>{&_instruction, &_generate, &_paste, &_prompt, &_original, &_cards[0], &_cards[1], &_cards[2],
+  _status.setJustificationType(Justification::topLeft);
+  for (auto* c : std::initializer_list<Component*>{&_allButton, &_instruction, &_generate, &_paste, &_prompt, &_original, &_cards[0], &_cards[1], &_cards[2],
                                                    &_status, &_diff, &_apply, &_discard}) {
     addAndMakeVisible(c);
   }
-  setScope(_scope);
+  updateTarget();
   refresh();
 }
 
 AiBar::~AiBar() { stopTimer(); }
 
-void AiBar::setScope(int scope) {
-  _scope = jlimit(1, (int)PresetFormat::SCOPE_ALL, scope);
-  for (int i = 0; i < (int)_chips.size(); ++i) {
-    _chips[(size_t)i].setToggleState((_scope & (1 << i)) != 0, dontSendNotification);
-  }
+void AiBar::setTarget(int scope, const String& name) {
+  _target = jlimit(1, (int)PresetFormat::SCOPE_ALL, scope);
+  _targetName = name;
+  updateTarget();
+}
+
+void AiBar::setAll(bool all) {
+  _all = all;
+  updateTarget();
+}
+
+void AiBar::updateTarget() {
+  _allButton.setToggleState(_all, dontSendNotification);
+  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, panelOutlineColourId));
+  _instruction.repaint();
+  repaint();
 }
 
 String AiBar::pasteText(const String& text) {
-  const auto problem = _session.loadText(text, _scope);
+  const auto problem = _session.loadText(text, scope());
   if (problem.isEmpty() && _session.size() > 0) {
     select(0);
   }
@@ -150,7 +163,7 @@ void AiBar::discardAll() {
   refresh();
 }
 
-String AiBar::promptText() { return AiPrompt::build(_processor, _scope); }
+String AiBar::promptText() { return AiPrompt::build(_processor, scope()); }
 
 bool AiBar::generate(const String& instruction) {
   if (instruction.trim().isEmpty()) {
@@ -161,7 +174,7 @@ bool AiBar::generate(const String& instruction) {
     _status.setText("The AI server isn't set up yet. Use Prompt and Paste JSON.", dontSendNotification);
     return false;
   }
-  const auto body = AiClient::requestBody(AiClient::installId(_installIdFile), instruction, _scope,
+  const auto body = AiClient::requestBody(AiClient::installId(_installIdFile), instruction, scope(),
                                           _processor.presetJson(_processor.getPresetName()));
   if (!_client->start(body)) {
     return false;
@@ -252,32 +265,54 @@ void AiBar::showMessage(const String& title, const String& text) {
 void AiBar::paint(Graphics& g) {
   g.setColour(colourOf(*this, panelOutlineColourId));
   g.drawRect(getLocalBounds(), 1);
+
+  const auto text = findColour(Label::textColourId);
+  auto caption = [&](Rectangle<int> r, const String& name) {
+    g.setColour(text.withMultipliedAlpha(0.6f));
+    g.setFont(Font(FontOptions(11.0f, Font::bold)));
+    g.drawText(name, r, Justification::centredLeft, false);
+  };
+  auto target = _targetRow;
+  caption(target.removeFromLeft(CAPTION_WIDTH), "TARGET");
+  g.setColour(colourOf(*this, accentColourId));
+  g.setFont(Font(FontOptions(14.0f, Font::bold)));
+  g.drawFittedText(targetName(), target.withTrimmedRight(4), Justification::centredLeft, 1);
+  caption(_requestCaption, "REQUEST");
+  caption(_proposalCaption, "PROPOSALS");
 }
 
 void AiBar::resized() {
-  // 上の段: 指示文 [Generate] [Paste JSON] [Prompt] | 変更範囲。下の段: [Orig][1][2][3] 状態 [Diff][Apply][Discard]
-  auto bounds = getLocalBounds().reduced(4, 3);
-  auto top = bounds.removeFromTop(bounds.getHeight() / 2).withTrimmedBottom(1);
-  auto area = bounds.withTrimmedTop(1);
-  for (auto it = _chips.rbegin(); it != _chips.rend(); ++it) {
-    it->setBounds(top.removeFromRight(CHIP_WIDTH));
-  }
-  top.removeFromRight(GAP);
-  _prompt.setBounds(top.removeFromRight(TOOL_WIDTH));
-  top.removeFromRight(2);
-  _paste.setBounds(top.removeFromRight(TOOL_WIDTH));
-  top.removeFromRight(GAP);
-  _generate.setBounds(top.removeFromRight(TOOL_WIDTH));
-  top.removeFromRight(2);
-  _instruction.setBounds(top);
-  _original.setBounds(area.removeFromLeft(CARD_WIDTH + 10));
+  // 縦に: Target [All] / Request / [Generate] / Proposals [Original][1][2][3] / 状態 / [Diff][Apply][Discard] /
+  // [Paste JSON][Prompt]
+  auto area = getLocalBounds().reduced(6, 4);
+  _targetRow = area.removeFromTop(BUTTON_HEIGHT - 4);
+  _allButton.setBounds(_targetRow.removeFromRight(ALL_WIDTH));
+  area.removeFromTop(2);
+  _requestCaption = area.removeFromTop(CAPTION_HEIGHT);
+  _instruction.setBounds(area.removeFromTop(REQUEST_HEIGHT));
+  area.removeFromTop(4);
+  _generate.setBounds(area.removeFromTop(BUTTON_HEIGHT));
+
+  auto tools = area.removeFromBottom(TOOL_HEIGHT);
+  _paste.setBounds(tools.removeFromLeft(tools.getWidth() / 2).withTrimmedRight(2));
+  _prompt.setBounds(tools.withTrimmedLeft(2));
+  area.removeFromBottom(6);
+  auto actions = area.removeFromBottom(BUTTON_HEIGHT);
+  const int third = actions.getWidth() / 3;
+  _diff.setBounds(actions.removeFromLeft(third).withTrimmedRight(2));
+  _apply.setBounds(actions.removeFromLeft(third).withTrimmedRight(2));
+  _discard.setBounds(actions);
+
+  area.removeFromTop(6);
+  _proposalCaption = area.removeFromTop(CAPTION_HEIGHT);
+  auto cards = area.removeFromTop(BUTTON_HEIGHT);
+  _original.setBounds(cards.removeFromLeft(cards.getWidth() * 2 / 5).withTrimmedRight(2));
+  const int cardWidth = cards.getWidth() / (int)_cards.size();
   for (auto& card : _cards) {
-    card.setBounds(area.removeFromLeft(CARD_WIDTH));
+    card.setBounds(cards.removeFromLeft(cardWidth).withTrimmedRight(2));
   }
-  _discard.setBounds(area.removeFromRight(ACTION_WIDTH));
-  _apply.setBounds(area.removeFromRight(ACTION_WIDTH));
-  _diff.setBounds(area.removeFromRight(ACTION_WIDTH));
-  _status.setBounds(area.reduced(GAP, 0));
+  area.removeFromTop(4);
+  _status.setBounds(area);
 }
 
 }  // namespace sana_gui

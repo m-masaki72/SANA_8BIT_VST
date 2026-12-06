@@ -29,6 +29,10 @@ enum class Box { Layer1, Layer2, Mixer, Circuit, Chorus, Echo, Reverb, Out, Coun
 constexpr int BOX_COUNT = (int)Box::Count;
 
 String boxTitle(Box box);
+// AI の相手: 箱 → 変更範囲（PresetFormat::Scope）と表示名
+//   L1 → layer 1、L2 → layer 2、MIXER・OUT → layers（ミキサー・ボイシング・マスター）、エフェクトの箱 → effects
+int aiScopeOf(Box box);
+String aiTargetName(Box box);
 
 // 箱に出す一言と、その箱が音に効いているか
 struct BoxStatus {

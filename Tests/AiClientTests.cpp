@@ -220,7 +220,7 @@ class AiClientTests : public UnitTest {
       sana_gui::AiBar bar(p);
       bar.setInstallIdFile(temp.file);
       bar.setClient(std::make_unique<AiClient>(TEST_URL, server.transport()));
-      bar.setScope(PresetFormat::SCOPE_EFFECTS);
+      bar.setTarget(PresetFormat::SCOPE_EFFECTS, "Effects");
 
       expect(!bar.generate("   "));
       expect(bar.statusText().contains("Write the sound"));

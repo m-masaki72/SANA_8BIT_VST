@@ -9,7 +9,7 @@ constexpr int PANEL_MARGIN = 3;
 constexpr int PALETTE_WIDTH = 132;
 constexpr int PALETTE_LABEL_WIDTH = 20;
 constexpr int PALETTE_ROW_HEIGHT = 24;
-constexpr int KNOBS_WIDTH = 270;
+constexpr int KNOBS_WIDTH = 230;
 constexpr int KNOB_ROWS = 7;
 
 const char* const SLOT_NAMES[Wave::PALETTE_SIZE] = {"A", "B", "C", "D"};

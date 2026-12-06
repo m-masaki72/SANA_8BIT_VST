@@ -182,7 +182,8 @@ class AiSessionTests : public UnitTest {
       PluginProcessor p;
       const auto original = stateOf(p);
       sana_gui::AiBar bar(p);
-      bar.setSize(900, 34);
+      bar.setSize(260, 420);
+      bar.setAll(true);  // 答えは layer 1 とエフェクトをまたぐ
       expect(bar.pasteText(ANSWER).isEmpty());
       expectEquals(bar.session().auditioning(), 0);
       expect(bar.statusText().contains("Bright"), bar.statusText());
@@ -198,18 +199,26 @@ class AiSessionTests : public UnitTest {
       expect(!bar.session().active());
     }
 
-    beginTest("The scope chips keep at least one section");
+    beginTest("The target follows setTarget, All widens it to everything");
     {
       PluginProcessor p;
       sana_gui::AiBar bar(p);
-      int reported = 0;
-      bar.onScopeChanged = [&reported](int scope) { reported = scope; };
-      bar.setScope(PresetFormat::SCOPE_EFFECTS);
+      bool reported = false;
+      bar.onAllChanged = [&reported](bool all) { reported = all; };
+      expectEquals(bar.scope(), (int)PresetFormat::SCOPE_LAYER1);
+      bar.setTarget(PresetFormat::SCOPE_EFFECTS, "Effects");
       expectEquals(bar.scope(), (int)PresetFormat::SCOPE_EFFECTS);
-      bar.setScope(0);
+      expectEquals(bar.targetName(), String("Effects"));
+      bar.setTarget(0, "x");
       expectEquals(bar.scope(), 1);
-      bar.setScope(99);
+      bar.setTarget(99, "x");
       expectEquals(bar.scope(), (int)PresetFormat::SCOPE_ALL);
+      bar.setTarget(PresetFormat::SCOPE_LAYER2, "Layer 2");
+      bar.setAll(true);
+      expectEquals(bar.scope(), (int)PresetFormat::SCOPE_ALL);
+      bar.setAll(false);
+      expectEquals(bar.scope(), (int)PresetFormat::SCOPE_LAYER2);
+      expect(!reported);
     }
 
     beginTest("The paste prompt holds the scope, the current sound and the response schema");
@@ -238,15 +247,31 @@ class AiSessionTests : public UnitTest {
       const auto original = stateOf(p);
       {
         EditorGUI editor(p, temp.file);
-        editor.aiBar().setScope(PresetFormat::SCOPE_LAYER1);
-        editor.aiBar().onScopeChanged(PresetFormat::SCOPE_LAYER1 | PresetFormat::SCOPE_EFFECTS);
-        expectEquals(editor.settings().aiScope, PresetFormat::SCOPE_LAYER1 | PresetFormat::SCOPE_EFFECTS);
+        using sana_gui::Box;
+        expect(!editor.aiBar().all());
+        expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_LAYER1);  // 最初は L1 の箱
+        const std::pair<Box, int> expected[] = {{Box::Layer1, PresetFormat::SCOPE_LAYER1},
+                                                {Box::Layer2, PresetFormat::SCOPE_LAYER2},
+                                                {Box::Mixer, PresetFormat::SCOPE_LAYERS},
+                                                {Box::Circuit, PresetFormat::SCOPE_EFFECTS},
+                                                {Box::Chorus, PresetFormat::SCOPE_EFFECTS},
+                                                {Box::Echo, PresetFormat::SCOPE_EFFECTS},
+                                                {Box::Reverb, PresetFormat::SCOPE_EFFECTS},
+                                                {Box::Out, PresetFormat::SCOPE_LAYERS}};
+        for (const auto& [box, scope] : expected) {
+          editor.showBox(box);
+          expectEquals(editor.aiBar().scope(), scope);
+          expectEquals(editor.aiBar().targetName(), sana_gui::aiTargetName(box));
+        }
+        editor.aiBar().setAll(true);
+        editor.aiBar().onAllChanged(true);
+        expect(editor.settings().aiAll);
       }
-      expectEquals(sana_gui::EditorSettings::load(temp.file).aiScope,
-                   PresetFormat::SCOPE_LAYER1 | PresetFormat::SCOPE_EFFECTS);
+      expect(sana_gui::EditorSettings::load(temp.file).aiAll);
       {
         EditorGUI editor(p, temp.file);
-        expectEquals(editor.aiBar().scope(), PresetFormat::SCOPE_LAYER1 | PresetFormat::SCOPE_EFFECTS);
+        expect(editor.aiBar().all());
+        expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_ALL);
         p.applyPreset(JSON::parse(R"({"effects": {"chorus": {"mix": 12}}})"), false, "Edit");
         const auto edited = stateOf(p);
         editor.aiBar().pasteText(ANSWER);
@@ -298,16 +323,15 @@ class AiSessionTests : public UnitTest {
       }
     }
 
-    beginTest("Settings keep the AI scope inside 1..15");
+    beginTest("Settings keep the AI All switch (old aiScope values are ignored)");
     {
       sana_gui::EditorSettings s;
-      s.aiScope = 6;
-      expectEquals(sana_gui::EditorSettings::fromXml(s.toXml().get()).aiScope, 6);
-      auto xml = s.toXml();
-      xml->setAttribute("aiScope", 0);
-      expectEquals(sana_gui::EditorSettings::fromXml(xml.get()).aiScope, 15);
-      xml->setAttribute("aiScope", 40);
-      expectEquals(sana_gui::EditorSettings::fromXml(xml.get()).aiScope, 15);
+      expect(!s.aiAll);
+      s.aiAll = true;
+      expect(sana_gui::EditorSettings::fromXml(s.toXml().get()).aiAll);
+      auto xml = sana_gui::EditorSettings().toXml();
+      xml->setAttribute("aiScope", 15);
+      expect(!sana_gui::EditorSettings::fromXml(xml.get()).aiAll);
     }
   }
 };

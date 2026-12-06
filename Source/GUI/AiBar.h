@@ -1,8 +1,8 @@
 /*
   ==============================================================================
     AiBar.h
-    AI バー（§3）: JSON 貼付・貼り付け用プロンプトのコピー・変更範囲のチップ・
-    案の聴き比べ [元][1][2][3]・差分プレビュー・適用・全部破棄。
+    右の AI パネル（GUI 計画 §6・G3）: Target（開いている箱。All で全部）・Request・Generate・
+    Proposals の聴き比べ [Original][1][2][3]・差分プレビュー・適用・全部破棄。下に小さく Paste JSON / Prompt。
     指示文 + [Generate] は SANA AI サーバーへ送る（AiClient、ステップ 6）。届いた答えは JSON 貼付と同じ道を通る。
   ==============================================================================
 */
@@ -13,6 +13,7 @@
 
 #include "../AiClient.h"
 #include "../AiSession.h"
+#include "../DSP/PresetFormat.h"
 
 class PluginProcessor;
 
@@ -23,10 +24,14 @@ class AiBar : public Component, private Timer {
   explicit AiBar(PluginProcessor& processor);
   ~AiBar() override;
 
-  // 変更範囲（PresetFormat::Scope の組み合わせ）。チップを押すと onScopeChanged で知らせる
-  void setScope(int scope);
-  int scope() const { return _scope; }
-  std::function<void(int)> onScopeChanged;
+  // 相手（Target）: 開いている箱の変更範囲（PresetFormat::Scope）と表示名。All がオンなら全部を変えてよい
+  void setTarget(int scope, const String& name);
+  void setAll(bool all);
+  bool all() const { return _all; }
+  int scope() const { return _all ? (int)PresetFormat::SCOPE_ALL : _target; }
+  String targetName() const { return _all ? String("Everything") : _targetName; }
+  // All のボタンを押したとき
+  std::function<void(bool)> onAllChanged;
 
   // キャラクター用の出来事: 生成を始めた・案を選んだ（text = 説明）・生成に失敗した（text = AiClient の code）
   enum class Event { Started, Selected, Failed };
@@ -57,12 +62,16 @@ class AiBar : public Component, private Timer {
 
  private:
   void refresh();
+  void updateTarget();
   void timerCallback() override { pollClient(); }
   void showMessage(const String& title, const String& text);
 
   PluginProcessor& _processor;
   AiSession _session;
-  int _scope = 15;
+  int _target = PresetFormat::SCOPE_LAYER1;
+  String _targetName{"Layer 1"};
+  bool _all = false;
+  Rectangle<int> _targetRow, _requestCaption, _proposalCaption;
   std::unique_ptr<AiClient> _client = std::make_unique<AiClient>();
   File _installIdFile = AiClient::defaultInstallIdFile();
 
@@ -70,8 +79,8 @@ class AiBar : public Component, private Timer {
   TextButton _generate{"Generate"};
   TextButton _paste{"Paste JSON"};
   TextButton _prompt{"Prompt"};
-  std::array<TextButton, 4> _chips;
-  TextButton _original{"Orig"};
+  TextButton _allButton{"All"};
+  TextButton _original{"Original"};
   std::array<TextButton, 3> _cards;
   Label _status;
   TextButton _diff{"Diff"};
