@@ -38,6 +38,10 @@ set(PLUGIN_SOURCES
     Source/EditorGUI.cpp
     Source/PresetLibrary.cpp
     Source/PresetLibrary.h
+    Source/AiPrompt.cpp
+    Source/AiPrompt.h
+    Source/AiSession.cpp
+    Source/AiSession.h
     Source/EditorGUI.h
     Source/BaseAudioProcessor.cpp
     Source/BaseAudioProcessor.h
@@ -84,6 +88,8 @@ set(PLUGIN_SOURCES
     Source/GUI/Pages.h
     Source/GUI/PresetBar.cpp
     Source/GUI/PresetBar.h
+    Source/GUI/AiBar.cpp
+    Source/GUI/AiBar.h
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
@@ -206,6 +212,7 @@ if(SANA_BUILD_TESTS)
         Tests/PagesTests.cpp
         Tests/PresetFormatTests.cpp
         Tests/AiPatchTests.cpp
+        Tests/AiSessionTests.cpp
         Tests/StepEditTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp

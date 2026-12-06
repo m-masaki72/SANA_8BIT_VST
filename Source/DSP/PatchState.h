@@ -78,6 +78,8 @@ class State : private juce::ValueTree::Listener {
   void setLayerPalette(int layer, const Wave::Palette& palette);
   void setAll(const Data& data);
   void setParameter(juce::RangedAudioParameter& parameter, float normalisedValue);
+  // 試聴（AI の案の聴き比べ）: Undo の履歴に残さず中身を差し替える。履歴は消さない
+  void preview(const Data& data);
 
   // 取り消し・やり直し（1 操作ぶん）。オーディオスレッドへは最後に 1 回だけ渡す
   bool undo();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "GUI/AiBar.h"
 #include "GUI/EditorSettings.h"
 #include "GUI/Pages.h"
 #include "GUI/PresetBar.h"
@@ -34,6 +35,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
   void showPage(Page page);
   sana_gui::OscillatorPage& oscillatorPage() { return _oscillatorPage; }
   sana_gui::PresetBar& presetBar() { return _presetBar; }
+  sana_gui::AiBar& aiBar() { return _aiBar; }
 
   // 鍵盤の有無を含めた等倍の大きさ
   static Rectangle<int> baseBounds(const sana_gui::EditorSettings& settings);
@@ -63,6 +65,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
   TextButton _undoButton{"Undo"};
   TextButton _redoButton{"Redo"};
   sana_gui::PresetBar _presetBar;
+  sana_gui::AiBar _aiBar;
 
   // 下の帯（どのページでも共通）
   ScopeComponent<float> _scope;
