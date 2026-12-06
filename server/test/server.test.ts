@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { type CreateMessage, handleGenerate, LIMIT_MESSAGE, type LogRecord, MAX_TOKENS, MODEL, type StreamParams, SYSTEM_TEXT } from "../src/generate";
+import { type CreateMessage, handleGenerate, LIMIT_MESSAGE, type LogRecord, MAX_TOKENS, MODEL, OUTPUT_ATTEMPTS, type StreamParams, SYSTEM_TEXT } from "../src/generate";
 import { type CounterStorage, DailyLimits, GLOBAL_PER_DAY, PER_INSTALL_PER_DAY } from "../src/limits";
 import { SYSTEM_PROMPT, scopeText, userMessage } from "../src/prompt";
 import { checkOutput, INSTRUCTION_MAX, OUTPUT_SCHEMA } from "../src/validate";
@@ -258,8 +258,21 @@ describe("the output is only ever a sound diff", () => {
   });
 
   it("refuses an answer that is not JSON", async () => {
-    const { post } = setup(async () => message("Sure! Here is your sound: ..."));
+    const { post, calls } = setup(async () => message("Sure! Here is your sound: ..."));
     expect((await post(request())).status).toBe(502);
+    expect(calls).toHaveLength(OUTPUT_ATTEMPTS);
+  });
+
+  it("asks again once when the answer does not match the schema, and counts it as one use", async () => {
+    let n = 0;
+    const { post, calls, logs, storage } = setup(async () => message(n++ === 0 ? '{"proposals": [' : JSON.stringify(ANSWER)));
+    const response = await post(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(ANSWER);
+    expect(calls).toHaveLength(2);
+    expect(logs.map((l) => l.outcome)).toEqual(["bad_output", "ok"]);
+    expect(storage.map.get("global")).toBe(1);
+    expect(storage.map.get(`id:${ID}`)).toBe(1);
   });
 
   it("reads JSON wrapped in a code fence or a sentence", () => {
