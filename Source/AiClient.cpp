@@ -21,7 +21,7 @@ class AiClient::Worker : public juce::Thread {
   Worker(AiClient& owner, juce::String body) : Thread("SANA AI request"), _owner(owner), _body(std::move(body)) {}
 
   void run() override {
-    const auto response = _owner._transport ? _owner._transport(_owner._endpoint, _body) : _owner.send(_body);
+    const auto response = _owner.post(_body);
     auto result = interpret(response);
     {
       const std::lock_guard<std::mutex> guard(_owner._lock);
@@ -40,8 +40,8 @@ class AiClient::Worker : public juce::Thread {
   juce::String _body;
 };
 
-AiClient::AiClient(juce::String endpoint, Transport transport)
-    : _endpoint(std::move(endpoint)), _transport(std::move(transport)) {}
+AiClient::AiClient(juce::String endpoint, Transport transport, juce::String secret)
+    : _endpoint(std::move(endpoint)), _transport(std::move(transport)), _secret(std::move(secret)) {}
 
 AiClient::~AiClient() {
   {
@@ -85,9 +85,34 @@ std::optional<AiClient::Result> AiClient::take() {
 
 bool AiClient::waitForResult(int timeoutMs) { return _worker != nullptr && _worker->done.wait(timeoutMs); }
 
-AiClient::Response AiClient::send(const juce::String& body) {
+juce::String AiClient::headersFor(const juce::String& secret, juce::int64 time, const juce::String& body) {
+  juce::String headers("Content-Type: application/json");
+  if (secret.isNotEmpty()) {
+    headers << "\r\n" << AiSignature::TIME_HEADER << ": " << time << "\r\n"
+            << AiSignature::SIGNATURE_HEADER << ": " << AiSignature::sign(secret, time, body);
+  }
+  return headers;
+}
+
+AiClient::Response AiClient::post(const juce::String& body) {
+  const auto sendWith = [this, &body](juce::int64 time) {
+    const auto headers = headersFor(_secret, time, body);
+    return _transport ? _transport(_endpoint, body, headers) : send(body, headers);
+  };
+  auto response = sendWith(juce::Time::currentTimeMillis() / 1000);
+  if (response.status == 401 && _secret.isNotEmpty()) {
+    const auto error = juce::JSON::parse(response.body).getProperty("error", {});
+    const auto serverTime = error.getProperty("time", {});
+    if (error.getProperty("code", {}).toString() == "clock" && (serverTime.isInt() || serverTime.isInt64() || serverTime.isDouble())) {
+      response = sendWith(static_cast<juce::int64>(serverTime));
+    }
+  }
+  return response;
+}
+
+AiClient::Response AiClient::send(const juce::String& body, const juce::String& headers) {
   auto stream = std::make_unique<juce::WebInputStream>(juce::URL(_endpoint).withPOSTData(body), true);
-  stream->withExtraHeaders("Content-Type: application/json")
+  stream->withExtraHeaders(headers)
       .withConnectionTimeout(TIMEOUT_MS)
       .withNumRedirectsToFollow(0);
   juce::WebInputStream* raw = nullptr;
@@ -151,6 +176,9 @@ AiClient::Result AiClient::interpret(const Response& response) {
   } else if (code == "refused") {
     result.error = "The AI couldn't make this sound. Try another request.";
     result.code = "refused";
+  } else if (response.status == 401) {
+    result.error = juce::String("This build of SANA can't use the AI server.") + FALLBACK;
+    result.code = "failed";
   } else if (code == "bad_request") {
     result.error = "The AI server refused the request: " + error.getProperty("message", {}).toString();
     result.code = "bad_request";

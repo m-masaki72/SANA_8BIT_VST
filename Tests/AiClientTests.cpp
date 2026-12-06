@@ -4,13 +4,18 @@
 
 #include "AiClient.h"
 #include "AiPrompt.h"
+#include "AiSignature.h"
 #include "DSP/PresetFormat.h"
 #include "GUI/AiBar.h"
 #include "PluginProcessor.h"
 #include "TestHelpers.h"
 
+#include <cstring>
+#include <string>
+
 namespace {
 const char* const TEST_URL = "https://example.invalid/v1/generate";
+const char* const TEST_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const char* const ANSWER = R"({"proposals": [
     {"name": "Bright", "explanation": "brighter", "effects": {"reverb": {"mix": 10}}},
     {"name": "Soft", "explanation": "soft", "effects": {"chorus": {"mix": 35}}},
@@ -28,12 +33,14 @@ struct MockServer {
   AiClient::Response response{200, ANSWER};
   String url;
   String body;
+  String headers;
   int calls = 0;
 
   AiClient::Transport transport() {
-    return [this](const String& u, const String& b) {
+    return [this](const String& u, const String& b, const String& h) {
       url = u;
       body = b;
+      headers = h;
       ++calls;
       return response;
     };
@@ -99,6 +106,76 @@ class AiClientTests : public UnitTest {
       expect(renewed != id);
     }
 
+    beginTest("SHA-256 and HMAC-SHA256 match the standard vectors and the server's signature");
+    {
+      const auto hex = [](const std::array<std::uint8_t, 32>& d) { return String::toHexString(d.data(), 32, 0); };
+      expectEquals(hex(AiSignature::sha256("", 0)),
+                   String("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+      expectEquals(hex(AiSignature::sha256("abc", 3)),
+                   String("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+      const char* twoBlocks = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";  // 56 バイト: 長さが次のブロックに回る
+      expectEquals(hex(AiSignature::sha256(twoBlocks, std::strlen(twoBlocks))),
+                   String("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
+      const std::string million(1000000, 'a');
+      expectEquals(hex(AiSignature::sha256(million.data(), million.size())),
+                   String("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
+      // RFC 4231 テストケース 2
+      expectEquals(hex(AiSignature::hmacSha256(MemoryBlock("Jefe", 4), MemoryBlock("what do ya want for nothing?", 28))),
+                   String("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
+      // server/test/signature.test.ts と同じ値（ずれたらプラグインとサーバーの署名が合わない）
+      expectEquals(AiSignature::sign(TEST_SECRET, 1796558400, String::fromUTF8(u8"{\"instruction\": \"やわらかいパッド\"}")),
+                   String("1abef870dd7b9e32b77e482e3ddb1488181ffdcb55a81b588e0026eb89f20694"));
+    }
+
+    beginTest("Signed requests carry the time and the signature, and resend once with the server's clock");
+    {
+      MockServer server;
+      AiClient client(TEST_URL, server.transport(), TEST_SECRET);
+      expect(client.start("{}"));
+      expect(client.waitForResult(5000));
+      const auto headers = StringArray::fromLines(server.headers);
+      expectEquals(headers.size(), 3);
+      expectEquals(headers[0], String("Content-Type: application/json"));
+      const auto time = headers[1].fromFirstOccurrenceOf("X-Sana-Time: ", false, false).getLargeIntValue();
+      expect(std::abs(time - Time::currentTimeMillis() / 1000) < 60);
+      expectEquals(headers[2], "X-Sana-Signature: " + AiSignature::sign(TEST_SECRET, time, "{}"));
+
+      MockServer unsigned_;
+      AiClient plain(TEST_URL, unsigned_.transport(), {});
+      expect(plain.start("{}"));
+      expect(plain.waitForResult(5000));
+      expectEquals(unsigned_.headers, String("Content-Type: application/json"));
+
+      StringArray sent;
+      AiClient skewed(TEST_URL,
+                      [&sent](const String&, const String&, const String& h) -> AiClient::Response {
+                        sent.add(h);
+                        if (sent.size() == 1)
+                          return {401, R"({"error": {"code": "clock", "message": "x", "time": 1796558400}})"};
+                        return {200, ANSWER};
+                      },
+                      TEST_SECRET);
+      expect(skewed.start("{}"));
+      expect(skewed.waitForResult(5000));
+      expectEquals(sent.size(), 2);
+      expect(sent[1].contains("X-Sana-Time: 1796558400\r\nX-Sana-Signature: " + AiSignature::sign(TEST_SECRET, 1796558400, "{}")));
+      const auto ok = skewed.take();
+      expect(ok.has_value() && ok->ok);
+
+      sent.clear();
+      AiClient refused(TEST_URL,
+                       [&sent](const String&, const String&, const String& h) -> AiClient::Response {
+                         sent.add(h);
+                         return {401, R"({"error": {"code": "unauthorized", "message": "x"}})"};
+                       },
+                       TEST_SECRET);
+      expect(refused.start("{}"));
+      expect(refused.waitForResult(5000));
+      expectEquals(sent.size(), 1);
+      const auto no = refused.take();
+      expect(no.has_value() && !no->ok && no->error.contains("can't use the AI server") && no->error.contains("Paste JSON"));
+    }
+
     beginTest("The client sends on a background thread and hands the answer over once");
     {
       MockServer server;
@@ -123,7 +200,7 @@ class AiClientTests : public UnitTest {
     {
       WaitableEvent release;
       {
-        AiClient client(TEST_URL, [&release](const String&, const String&) {
+        AiClient client(TEST_URL, [&release](const String&, const String&, const String&) {
           release.wait(2000);
           return AiClient::Response{200, ANSWER};
         });
