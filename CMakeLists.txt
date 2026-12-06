@@ -41,8 +41,8 @@ set(PLUGIN_SOURCES
     Source/BaseAudioProcessor.h
     Source/DSP/AmpEnvelope.cpp
     Source/DSP/AmpEnvelope.h
-    Source/DSP/ColorEnvelope.cpp
-    Source/DSP/ColorEnvelope.h
+    Source/DSP/LegacyConversion.cpp
+    Source/DSP/LegacyConversion.h
     Source/DSP/FactoryPresets.cpp
     Source/DSP/FactoryPresets.h
     Source/DSP/DspUtils.h
@@ -58,6 +58,7 @@ set(PLUGIN_SOURCES
     Source/DSP/SynthParameters.cpp
     Source/DSP/SynthParameters.h
     Source/DSP/Waveforms.cpp
+    Source/DSP/VoiceEngine.h
     Source/DSP/Waveforms.h
     Source/GUI/ComponentUtil.hpp
     Source/GUI/ParametersComponent.cpp
@@ -165,6 +166,7 @@ if(SANA_BUILD_TESTS)
         Tests/StepTableTests.cpp
         Tests/StateVariableFilterTests.cpp
         Tests/StepTableStateTests.cpp
+        Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
         Tests/ProcessorTests.cpp

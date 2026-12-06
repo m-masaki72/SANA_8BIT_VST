@@ -165,6 +165,12 @@ struct Table {
   }
 };
 
+// 波形パレット: Wave 行の A〜D に当てる波形（WaveIndex）。自作の枠はステップ 4 で足す
+constexpr int PALETTE_SIZE = 4;
+struct WavePalette {
+  std::array<int, PALETTE_SIZE> waves{};
+};
+
 // 1 行ぶんの再生位置。ボイスごと・行ごとに持つ。行のデータは参照で受け取り、ここには持たない
 class Cursor {
  public:
@@ -236,6 +242,17 @@ class Cursor {
     }
     const bool holdingAtRelease = !_released && _index == row.releasePoint;
     return !holdingAtRelease && row.stopsAt(_index, _released);
+  }
+
+  // 再生中に行が差し替わって短くなったら、位置を行の中へ戻す（オーディオスレッドでブロックの頭に呼ぶ）
+  void fit(const Row& row) {
+    if (row.isEmpty()) {
+      _index = 0;
+      _phase = 0.0;
+    } else if (_index > row.lastIndex()) {
+      _index = row.lastIndex();
+      _phase = 0.0;
+    }
   }
 
   bool isReleased() const { return _released; }

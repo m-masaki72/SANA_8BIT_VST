@@ -21,9 +21,9 @@
               file="Source/GUI/ScopeComponent.hpp" xcodeResource="0"/>
       </GROUP>
       <GROUP id="{97C69670-A71D-517E-1589-B4DF8AAE0D93}" name="DSP">
-        <FILE id="Y6zGFW" name="ColorEnvelope.cpp" compile="1" resource="0"
-              file="Source/DSP/ColorEnvelope.cpp"/>
-        <FILE id="Oysa8U" name="ColorEnvelope.h" compile="0" resource="0" file="Source/DSP/ColorEnvelope.h"/>
+        <FILE id="LGCV01" name="LegacyConversion.cpp" compile="1" resource="0" file="Source/DSP/LegacyConversion.cpp"/>
+        <FILE id="LGCV02" name="LegacyConversion.h" compile="0" resource="0" file="Source/DSP/LegacyConversion.h"/>
+        <FILE id="VENG01" name="VoiceEngine.h" compile="0" resource="0" file="Source/DSP/VoiceEngine.h"/>
         <FILE id="LQAmtS" name="AmpEnvelope.cpp" compile="1" resource="0" file="Source/DSP/AmpEnvelope.cpp"/>
         <FILE id="kOw8q1" name="AmpEnvelope.h" compile="0" resource="0" file="Source/DSP/AmpEnvelope.h"/>
         <FILE id="MYHPO6" name="DspUtils.h" compile="0" resource="0" file="Source/DSP/DspUtils.h"/>

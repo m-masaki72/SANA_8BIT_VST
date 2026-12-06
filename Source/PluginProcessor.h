@@ -3,6 +3,8 @@
 #include <JuceHeader.h>
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
+#include "DSP/LegacyConversion.h"
+#include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
 #include "DSP/SynthParameters.h"
 #include "GUI/ScopeComponent.hpp"
@@ -55,6 +57,7 @@ class PluginProcessor : public BaseAudioProcessor {
   void initEffecters(dsp::ProcessSpec& spec);
   void processFilters(dsp::ProcessContextReplacing<float>& context);
   void processEcho(float* samples, int numSamples);
+  void updateVoiceEngine();
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
   Synthesiser polySynth;
@@ -106,6 +109,12 @@ class PluginProcessor : public BaseAudioProcessor {
   // MIDI エコー（全ボイスを混ぜた後にかける）。上限ぶんを prepareToPlay で確保し、オーディオスレッドでは確保しない
   EchoBuffer echo{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX};
   bool wasEchoEnabled = false;
+
+  // ボイスが読むステップ表と波形パレット。画面がステップ表になるまで（V3 ステップ 4）は、
+  // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern）から変換して作る
+  VoiceEngine voiceEngine;
+  LegacyConversion::Knobs convertedKnobs;
+  bool hasConvertedKnobs = false;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor )
 };

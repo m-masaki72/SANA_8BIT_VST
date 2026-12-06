@@ -55,6 +55,7 @@ PluginProcessor ::PluginProcessor ()
   for (auto* group : allParameterGroups()) {
     group->addAllParameters(*this);
   }
+  LegacyConversion::reserve(voiceEngine.table);
 }
 
 PluginProcessor ::~PluginProcessor () {}
@@ -155,6 +156,7 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   }
 
   // 波形生成
+  updateVoiceEngine();
   activeSynth.renderNextBlock(upSampleBuffer, upMidi, 0, upNumSamples);
   // 非アクティブ側はリリース中のボイスだけを鳴らす（アクティブなボイスが無ければ何もしない）
   inactiveSynth.renderNextBlock(upSampleBuffer, emptyMidi, 0, upNumSamples);
@@ -266,10 +268,25 @@ std::int32_t PluginProcessor::getNumActiveVoices() const {
 }
 
 void PluginProcessor::addVoice(Synthesiser& target) {
-  target.addVoice(new SimpleVoice(&chipOscParameters, &sweepParameters,
-                                  &vibratoParameters, &voicingParameters,
-                                  &optionsParameters,
-                                  &waveformMemoryParameters, &wavePatternParameters));
+  target.addVoice(new SimpleVoice(&voiceEngine, &vibratoParameters, &voicingParameters,
+                                  &optionsParameters, &waveformMemoryParameters));
+}
+
+// ボイスが読む表を、今のつまみから作り直す（つまみが変わったブロックだけ。メモリは確保しない）
+void PluginProcessor::updateVoiceEngine() {
+  if (auto* host = getPlayHead()) {
+    if (const auto position = host->getPosition()) {
+      if (const auto bpm = position->getBpm(); bpm.hasValue() && *bpm > 0.0) {
+        voiceEngine.bpm = *bpm;
+      }
+    }
+  }
+  const auto knobs = LegacyConversion::read(chipOscParameters, sweepParameters, wavePatternParameters);
+  if (!hasConvertedKnobs || knobs != convertedKnobs) {
+    LegacyConversion::convert(knobs, voiceEngine.table, voiceEngine.palette);
+    convertedKnobs = knobs;
+    hasConvertedKnobs = true;
+  }
 }
 
 void PluginProcessor::processEcho(float* samples, int numSamples) {
