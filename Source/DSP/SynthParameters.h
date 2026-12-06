@@ -288,3 +288,17 @@ class CircuitParameters : public SynthParametersBase {
 
   ParameterList getParameters() override;
 };
+
+// エフェクト「コーラス」（V3）。量 0（既定）では処理しない
+class ChorusParameters : public SynthParametersBase {
+ public:
+  AudioParameterFloat* Rate;    // Hz
+  AudioParameterFloat* Depth;   // %
+  AudioParameterFloat* Detune;  // セント
+  AudioParameterFloat* Width;   // %
+  AudioParameterFloat* Mix;     // %
+
+  ChorusParameters();
+
+  ParameterList getParameters() override;
+};
