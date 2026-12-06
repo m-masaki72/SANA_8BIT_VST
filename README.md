@@ -32,7 +32,7 @@ Only **Generate** contacts a server. It sends:
 - the current sound as preset JSON (no audio, no project, no file names),
 - an anonymous random install ID (stored in `ai.settings` next to the editor settings; used only for the daily limit).
 
-The server forwards the request and the sound to Anthropic's Claude API to make the proposals and returns them. It does not store the request text or the sound; it logs only the outcome and token counts. Limits: 100 requests per install and day, plus an overall daily limit. Prompt / Paste JSON and everything else in the plugin work without any network access.
+The server forwards the request and the sound to Anthropic's Claude API to make the proposals and returns them. It does not store the request text or the sound; it logs only the outcome and token counts. Limits: 30 requests per install and day, plus an overall daily limit. Prompt / Paste JSON and everything else in the plugin work without any network access.
 
 ## Demo
 [![IMAGE ALT TEXT HERE](http://img.youtube.com/vi/sYuJSuVvris/0.jpg)](http://www.youtube.com/watch?v=sYuJSuVvris)
