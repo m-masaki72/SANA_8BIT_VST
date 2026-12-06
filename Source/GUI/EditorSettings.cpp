@@ -9,11 +9,12 @@ const Identifier THEME("theme");
 const Identifier SHOW_SCOPE("showScope");
 const Identifier SHOW_KEYBOARD("showKeyboard");
 const Identifier AI_SCOPE("aiScope");
+const Identifier SHOW_CHARACTER("showCharacter");
 }  // namespace
 
 bool EditorSettings::operator==(const EditorSettings& other) const {
   return juce::exactlyEqual(scale, other.scale) && theme == other.theme && showScope == other.showScope &&
-         showKeyboard == other.showKeyboard &&
+         showKeyboard == other.showKeyboard && showCharacter == other.showCharacter &&
          aiScope == other.aiScope;
 }
 
@@ -24,6 +25,7 @@ std::unique_ptr<XmlElement> EditorSettings::toXml() const {
   xml->setAttribute(SHOW_SCOPE, showScope);
   xml->setAttribute(SHOW_KEYBOARD, showKeyboard);
   xml->setAttribute(AI_SCOPE, aiScope);
+  xml->setAttribute(SHOW_CHARACTER, showCharacter);
   return xml;
 }
 
@@ -37,6 +39,7 @@ EditorSettings EditorSettings::fromXml(const XmlElement* xml) {
   s.theme = themeFromName(xml->getStringAttribute(THEME));
   s.showScope = xml->getBoolAttribute(SHOW_SCOPE, true);
   s.showKeyboard = xml->getBoolAttribute(SHOW_KEYBOARD, true);
+  s.showCharacter = xml->getBoolAttribute(SHOW_CHARACTER, true);
   const int scope = xml->getIntAttribute(AI_SCOPE, 15);
   s.aiScope = (scope >= 1 && scope <= 15) ? scope : 15;
   return s;

@@ -11,6 +11,7 @@ const std::int32_t PAGE_BUTTON_WIDTH = 100;
 const std::int32_t TOOL_BUTTON_WIDTH = 64;
 const std::int32_t SCOPE_HEIGHT = 110;
 const std::int32_t AI_BAR_HEIGHT = 60;
+const std::int32_t CHARACTER_WIDTH = 300;
 
 // 表示メニューの項目 ID
 const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
@@ -18,6 +19,7 @@ const int MENU_SCALE_BASE = 1;
 const int MENU_THEME_BASE = 100;
 const int MENU_SHOW_SCOPE = 200;
 const int MENU_SHOW_KEYBOARD = 201;
+const int MENU_SHOW_CHARACTER = 202;
 }  // namespace
 
 EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
@@ -31,6 +33,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
       _presetBar(p),
       _aiBar(p),
       _scope(p.getAudioBufferQueue()),
+      _character(p.getPlayMonitor(), sana_gui::CharacterLines::builtIn()),
       _oscillatorPage(p),
       _effectsPage(p),
       _layerPage(p) {
@@ -53,6 +56,16 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     p.getPatch().redo();
   };
   _aiBar.setInstallIdFile(_settingsFile.getSiblingFile("ai.settings"));
+  _aiBar.onAiEvent = [this](sana_gui::AiBar::Event event, const String& text) {
+    const double now = _character.now();
+    auto& brain = _character.brain();
+    switch (event) {
+      case sana_gui::AiBar::Event::Started: brain.aiStarted(now); break;
+      case sana_gui::AiBar::Event::Selected: brain.explain(now, text); break;
+      case sana_gui::AiBar::Event::Failed: brain.aiFailed(now, text == "limit"); break;
+    }
+    _character.repaint();
+  };
   _aiBar.onScopeChanged = [this](int scope) {
     auto settings = _settings;
     settings.aiScope = scope;
@@ -60,7 +73,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   };
 
   for (auto* c : std::initializer_list<Component*>{&_keyboard, &_oscillatorButton, &_effectsButton, &_layerButton,
-                                                   &_viewButton, &_undoButton, &_redoButton, &_presetBar, &_aiBar, &_scope,
+                                                   &_viewButton, &_undoButton, &_redoButton, &_presetBar, &_aiBar, &_scope, &_character,
                                                    &_oscillatorPage, &_effectsPage, &_layerPage}) {
     _content.addAndMakeVisible(c);
   }
@@ -89,6 +102,7 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
     sendLookAndFeelChange();
   }
   _scope.setVisible(_settings.showScope);
+  _character.setVisible(_settings.showCharacter);
   _aiBar.setScope(_settings.aiScope);
   _keyboard.setVisible(_settings.showKeyboard);
 
@@ -143,8 +157,16 @@ void EditorGUI::layoutContent() {
     _presetBar.setBounds(area.reduced(4, 4));
   }
   _aiBar.setBounds(bounds.removeFromTop(AI_BAR_HEIGHT).reduced(PANEL_MARGIN, 0));
-  if (_settings.showScope) {
-    _scope.setBounds(bounds.removeFromBottom(SCOPE_HEIGHT).reduced(PANEL_MARGIN));
+  // 下の帯: スコープと、その右にキャラクター（どちらかがあれば帯を取る）
+  if (_settings.showScope || _settings.showCharacter) {
+    auto strip = bounds.removeFromBottom(SCOPE_HEIGHT);
+    if (_settings.showCharacter) {
+      _character.setBounds(_settings.showScope ? strip.removeFromRight(CHARACTER_WIDTH)
+                                               : strip.removeFromLeft(CHARACTER_WIDTH));
+    }
+    if (_settings.showScope) {
+      _scope.setBounds(strip.reduced(PANEL_MARGIN));
+    }
   }
   for (auto* page : std::initializer_list<Component*>{&_oscillatorPage, &_effectsPage, &_layerPage}) {
     page->setBounds(bounds);
@@ -178,6 +200,7 @@ void EditorGUI::showViewMenu() {
   menu.addSubMenu("Theme", themeMenu);
   menu.addItem(MENU_SHOW_SCOPE, "Show scope", true, _settings.showScope);
   menu.addItem(MENU_SHOW_KEYBOARD, "Show keyboard", true, _settings.showKeyboard);
+  menu.addItem(MENU_SHOW_CHARACTER, "Show character", true, _settings.showCharacter);
 
   menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_viewButton),
                      [safe = Component::SafePointer<EditorGUI>(this)](int result) {
@@ -193,6 +216,8 @@ void EditorGUI::showViewMenu() {
                          s.showScope = !s.showScope;
                        } else if (result == MENU_SHOW_KEYBOARD) {
                          s.showKeyboard = !s.showKeyboard;
+                       } else if (result == MENU_SHOW_CHARACTER) {
+                         s.showCharacter = !s.showCharacter;
                        }
                        safe->applySettings(s);
                      });

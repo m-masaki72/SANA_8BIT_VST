@@ -129,6 +129,7 @@ AiClient::Result AiClient::interpret(const Response& response) {
   Result result;
   if (response.status == 0) {
     result.error = juce::String("Can't reach the AI server.") + FALLBACK;
+    result.code = "network";
     return result;
   }
   const auto json = juce::JSON::parse(response.body);
@@ -138,6 +139,7 @@ AiClient::Result AiClient::interpret(const Response& response) {
       result.json = response.body;
     } else {
       result.error = juce::String("The AI server's answer can't be read.") + FALLBACK;
+      result.code = "failed";
     }
     return result;
   }
@@ -145,12 +147,16 @@ AiClient::Result AiClient::interpret(const Response& response) {
   const auto code = error.getProperty("code", {}).toString();
   if (code == "limit_install" || code == "limit_global") {
     result.error = "Today's AI limit is reached. Prompt and Paste JSON still work.";
+    result.code = "limit";
   } else if (code == "refused") {
     result.error = "The AI couldn't make this sound. Try another request.";
+    result.code = "refused";
   } else if (code == "bad_request") {
     result.error = "The AI server refused the request: " + error.getProperty("message", {}).toString();
+    result.code = "bad_request";
   } else {
     result.error = "The AI server failed (" + juce::String(response.status) + ")." + FALLBACK;
+    result.code = "failed";
   }
   return result;
 }
