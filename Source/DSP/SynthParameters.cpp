@@ -301,3 +301,17 @@ ParameterList LayerParameters::getParameters() {
   return {Enable,        Level,          DetuneSemi,    DetuneCent, Pan,        FilterType, Resonance,
           VelocitySense, CutoffKeytrack, ArpeggioDepth, PitchDepth, CutoffDepth};
 }
+
+//-----------------------------------------------------------------------------------------
+
+CircuitParameters::CircuitParameters() {
+  Model = new AudioParameterChoice("CIRCUIT_TYPE", "Circuit-Type", CIRCUIT_MODELS, 0);
+  LowCut = new AudioParameterFloat("CIRCUIT_LOWCUT", "Circuit-LowCut", {0.0f, 2000.0f, 0.1f, 0.3f}, 0.0f);
+  HiCut = new AudioParameterFloat("CIRCUIT_HICUT", "Circuit-HiCut", {1000.0f, 20000.0f, 1.0f, 0.4f}, 20000.0f);
+  Drive = new AudioParameterFloat("CIRCUIT_DRIVE", "Circuit-Drive", {0.0f, 100.0f, 0.1f}, 0.0f);
+  Bits = new AudioParameterInt("CIRCUIT_BITS", "Circuit-Bits", 1, 16, 16);
+  Rate = new AudioParameterFloat("CIRCUIT_RATE", "Circuit-Rate", {1000.0f, 48000.0f, 1.0f, 0.4f}, 48000.0f);
+  Mix = new AudioParameterFloat("CIRCUIT_MIX", "Circuit-Mix", {0.0f, 100.0f, 0.1f}, 100.0f);
+}
+
+ParameterList CircuitParameters::getParameters() { return {Model, LowCut, HiCut, Drive, Bits, Rate, Mix}; }

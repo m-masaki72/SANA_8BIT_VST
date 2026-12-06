@@ -69,11 +69,11 @@ PluginProcessor ::PluginProcessor ()
 
 PluginProcessor ::~PluginProcessor () {}
 
-std::array<SynthParametersBase*, 13> PluginProcessor::allParameterGroups() {
+std::array<SynthParametersBase*, 14> PluginProcessor::allParameterGroups() {
   return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
           &voicingParameters,  &optionsParameters,  &midiEchoParameters,       &waveformMemoryParameters,
           &filterParameters,   &wavePatternParameters, &layer1Parameters,      &layer2Parameters,
-          &vibrato2Parameters};
+          &vibrato2Parameters, &circuitParameters};
 }
 
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
@@ -129,6 +129,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
   initEffecters(spec);
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
+  circuit.prepare(sampleRate);
 
   for (auto& e : echo) {
     e.setSampleRate((int)sampleRate);
@@ -183,6 +184,9 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   // エフェクトセクション（ステレオ）
   dsp::AudioBlock<float> audioBlock(internalBuffer);
   dsp::ProcessContextReplacing<float> context(audioBlock);
+
+  // 回路（機種の出力回路の癖。既定値では何もしない）
+  circuit.process(internalBuffer, numSamples, circuitSettings());
 
   // エコー（ボイスを混ぜた後。遅延した写しの足し算なので、ボイスごとにかけた v2 とほぼ同じ音）
   processEcho(internalBuffer, numSamples);
@@ -271,7 +275,7 @@ void PluginProcessor::resetSoundToDefaults() {
   auto reset = [](RangedAudioParameter* p) { p->setValueNotifyingHost(p->getDefaultValue()); };
   for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters,
                                                                   &layer1Parameters, &layer2Parameters,
-                                                                  &vibrato2Parameters}) {
+                                                                  &vibrato2Parameters, &circuitParameters}) {
     for (auto* p : group->getParameters()) {
       reset(p);
     }
@@ -374,6 +378,18 @@ void PluginProcessor::updateVoiceEngine() {
     convertedKnobs = knobs;
     hasConvertedKnobs = true;
   }
+}
+
+Circuit::Settings PluginProcessor::circuitSettings() const {
+  Circuit::Settings s;
+  s.model = (Circuit::Model)circuitParameters.Model->getIndex();
+  s.lowCutHz = circuitParameters.LowCut->get();
+  s.hiCutHz = circuitParameters.HiCut->get();
+  s.drive = circuitParameters.Drive->get() / 100.0f;
+  s.bits = circuitParameters.Bits->get();
+  s.rateHz = circuitParameters.Rate->get();
+  s.mix = circuitParameters.Mix->get() / 100.0f;
+  return s;
 }
 
 void PluginProcessor::processEcho(AudioBuffer<float>& stereo, int numSamples) {

@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
+#include "DSP/Circuit.h"
 #include "DSP/LegacyConversion.h"
 #include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
@@ -62,6 +63,7 @@ class PluginProcessor : public BaseAudioProcessor {
   std::array<LayerParameters*, LAYER_COUNT> layerParameters() { return {&layer1Parameters, &layer2Parameters}; }
   // レイヤー 2 のビブラート（レイヤー 1 は vibratoParameters。v1/v2 のビブラートはレイヤー 1 だけ）
   VibratoParameters vibrato2Parameters;
+  CircuitParameters circuitParameters;
 
  private:
   void resetSoundToDefaults();
@@ -71,6 +73,7 @@ class PluginProcessor : public BaseAudioProcessor {
   void initEffecters(dsp::ProcessSpec& spec);
   void processFilters(dsp::ProcessContextReplacing<float>& context);
   void processEcho(AudioBuffer<float>& stereo, int numSamples);
+  Circuit::Settings circuitSettings() const;
   void updateVoiceEngine();
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
@@ -105,7 +108,7 @@ class PluginProcessor : public BaseAudioProcessor {
   };
 
   // 登録・保存・読込で共通の並び順（ステートXMLの属性順にもなる）
-  std::array<SynthParametersBase*, 13> allParameterGroups();
+  std::array<SynthParametersBase*, 14> allParameterGroups();
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;
@@ -128,6 +131,9 @@ class PluginProcessor : public BaseAudioProcessor {
   std::array<EchoBuffer, 2> echo{EchoBuffer{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX},
                                  EchoBuffer{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX}};
   bool wasEchoEnabled = false;
+
+  // エフェクト「回路」（混ぜた後、エコーの前）
+  Circuit::Processor circuit;
 
   // ボイスが読むステップ表と波形パレット。画面がステップ表になるまで（V3 ステップ 4）は、
   // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern）から変換して作る

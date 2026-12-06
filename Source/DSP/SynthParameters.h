@@ -64,6 +64,8 @@ const StringArray SWEEP_SWITCH {SANA_SWEEP_TYPES(SANA_NAME_ENTRY)};
 const StringArray VOICING_SWITCH {SANA_VOICING_TYPES(SANA_NAME_ENTRY)};
 // レイヤーのフィルタの種類（StateVariableFilter::Type と同じ並び）
 const StringArray LAYER_FILTER_TYPES {"LowPass", "HighPass", "BandPass"};
+// エフェクト「回路」の機種（Circuit::Model と同じ並び）
+const StringArray CIRCUIT_MODELS {"None", "NES", "GameBoy", "PSG", "C64"};
 #undef SANA_ENUM_ENTRY
 #undef SANA_NAME_ENTRY
 }
@@ -269,4 +271,20 @@ class LayerParameters : public SynthParametersBase {
   ParameterList getParameters() override;
 
   static String idPrefix(int layerIndex) { return layerIndex == 0 ? String() : "L" + String(layerIndex + 1) + "_"; }
+};
+
+// エフェクト「回路」（V3）。既定値では何もしない
+class CircuitParameters : public SynthParametersBase {
+ public:
+  AudioParameterChoice* Model;   // CIRCUIT_MODELS
+  AudioParameterFloat* LowCut;   // Hz（0 でなし）
+  AudioParameterFloat* HiCut;    // Hz（20000 でなし）
+  AudioParameterFloat* Drive;    // %（DAC の非線形）
+  AudioParameterInt* Bits;       // 16 でなし
+  AudioParameterFloat* Rate;     // Hz（48000 でなし）
+  AudioParameterFloat* Mix;      // %
+
+  CircuitParameters();
+
+  ParameterList getParameters() override;
 };
