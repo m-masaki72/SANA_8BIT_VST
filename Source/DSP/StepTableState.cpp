@@ -105,40 +105,4 @@ Table fromValueTree(const juce::ValueTree& tree) {
   return table;
 }
 
-Handoff::Handoff() { publish(std::make_unique<Table>()); }
-
-Handoff::~Handoff() = default;
-
-void Handoff::publish(std::unique_ptr<Table> table) {
-  jassert(table != nullptr);
-  const juce::ScopedLock sl(_publishLock);
-  _current.store(table.get());
-  _retained.push_back(std::move(table));
-  collectGarbage();
-}
-
-const Table* Handoff::acquire() {
-  // 使う表を _inUse に書いてから、それがまだ最新か確かめる。
-  // publish 側はその後で _inUse を読むので、使っている表を解放することはない
-  Table* p = _current.load();
-  for (;;) {
-    _inUse.store(p);
-    Table* again = _current.load();
-    if (again == p) {
-      return p;
-    }
-    p = again;
-  }
-}
-
-void Handoff::collectGarbage() {
-  const Table* current = _current.load();
-  const Table* inUse = _inUse.load();
-  _retained.erase(std::remove_if(_retained.begin(), _retained.end(),
-                                 [&](const std::unique_ptr<Table>& t) {
-                                   return t.get() != current && t.get() != inUse;
-                                 }),
-                  _retained.end());
-}
-
 }  // namespace StepTable

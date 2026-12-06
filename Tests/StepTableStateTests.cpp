@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "TestHelpers.h"
+#include "DSP/Handoff.h"
 #include "DSP/StepTableState.h"
 #include "DSP/WavePalette.h"
 
@@ -100,7 +101,7 @@ class StepTableStateTests : public UnitTest {
 
     beginTest("Handoff gives the latest table and frees only unused ones");
     {
-      Handoff h;
+      Handoff<Table> h;
       const Table* first = h.acquire();
       expect(first != nullptr);
       expect(first->row(RowKind::Volume).isEmpty());
@@ -122,7 +123,7 @@ class StepTableStateTests : public UnitTest {
 
     beginTest("Handoff survives concurrent publish and acquire");
     {
-      Handoff h;
+      Handoff<Table> h;
       std::atomic<bool> stop{false};
       std::atomic<int> badReads{0};
       std::thread audio([&] {
