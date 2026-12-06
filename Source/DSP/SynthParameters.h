@@ -62,6 +62,8 @@ const StringArray OSC_WAVE_TYPES {SANA_WAVE_TYPES(SANA_NAME_ENTRY)};
 const StringArray OSC_COLOR_TYPES {SANA_COLOR_TYPES(SANA_NAME_ENTRY)};
 const StringArray SWEEP_SWITCH {SANA_SWEEP_TYPES(SANA_NAME_ENTRY)};
 const StringArray VOICING_SWITCH {SANA_VOICING_TYPES(SANA_NAME_ENTRY)};
+// レイヤーのフィルタの種類（StateVariableFilter::Type と同じ並び）
+const StringArray LAYER_FILTER_TYPES {"LowPass", "HighPass", "BandPass"};
 #undef SANA_ENUM_ENTRY
 #undef SANA_NAME_ENTRY
 }
@@ -144,9 +146,11 @@ class VoicingParameters : public SynthParametersBase {
  public:
   AudioParameterChoice* VoicingSwitch;
   AudioParameterFloat* StepTime;
+  AudioParameterFloat* StepSpeed;  // ステップ表の再生速度の倍率 %（両レイヤー共通）
 
   VoicingParameters(AudioParameterChoice* sweepSwitch,
-                    AudioParameterFloat* stepTime);
+                    AudioParameterFloat* stepTime,
+                    AudioParameterFloat* stepSpeed);
 
   ParameterList getParameters() override;
 
@@ -250,6 +254,15 @@ class LayerParameters : public SynthParametersBase {
   AudioParameterInt* DetuneSemi;    // 半音
   AudioParameterFloat* DetuneCent;  // セント
   AudioParameterFloat* Pan;         // -100（左）〜 100（右）
+
+  // 音源のつまみ（オシレーター段）
+  AudioParameterChoice* FilterType;     // LAYER_FILTER_TYPES
+  AudioParameterFloat* Resonance;       // %
+  AudioParameterFloat* VelocitySense;   // %（100 で v2 と同じ、0 で常に最大）
+  AudioParameterFloat* CutoffKeytrack;  // %（100 で音程と同じだけ Cutoff が動く。基準は C4）
+  AudioParameterFloat* ArpeggioDepth;   // %（Arpeggio 行の効き）
+  AudioParameterFloat* PitchDepth;      // %（Pitch 行の効き）
+  AudioParameterFloat* CutoffDepth;     // %（Cutoff 行の効き。0 で全開）
 
   explicit LayerParameters(int layerIndex);
 

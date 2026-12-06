@@ -30,16 +30,15 @@ inline float wrapAngle(float a) {
 }
 }  // namespace
 
-SimpleVoice::SimpleVoice(const VoiceEngine* engine, VibratoParameters* vibratoParams,
+SimpleVoice::SimpleVoice(const VoiceEngine* engine, std::array<VibratoParameters*, ENGINE_LAYERS> vibratoParams,
                          VoicingParameters* voicingParams, OptionsParameters* optionsParams)
     : _engine(engine),
-      _vibratoParamsPtr(vibratoParams),
       _voicingParamsPtr(voicingParams),
       _optionsParamsPtr(optionsParams),
-      vibratoEnv(vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f),
       portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f) {
   for (size_t i = 0; i < layers.size(); ++i) {
     layers[i].engine = &engine->layers[i];
+    layers[i].vibratoParams = vibratoParams[i];
   }
   clear();
 }
@@ -70,8 +69,7 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   }
   clear();
 
-  velocity = std::max(0.01f, velocity);
-  level = velocity * 0.8f;
+  noteVelocity = std::max(0.01f, velocity);
 
   pitchBend = ((float)currentPitchWheelPosition - 8192.0f) / 8192.0f;
   noteNumber = midiNoteNumber;
@@ -82,25 +80,39 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   float cyclesPerSample = (float)cyclesPerSecond / (float)getSampleRate();
   angleDelta = cyclesPerSample * TWO_PI;
 
-  vibratoEnv.attackStart();
   portaEnv.attackStart();
   // 無効なレイヤーは処理しない（すべて無効なら次のブロックの頭で止める）
   for (auto& l : layers) {
     if (l.engine->enabled) {
-      l.start();
+      l.start(midiNoteNumber);
     }
   }
   isHeld = true;
 }
 
-void SimpleVoice::Layer::start() {
+void SimpleVoice::Layer::start(int note) {
   active = true;
   for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
     cursors[(size_t)i].start(row((RowKind)i));
   }
+  const float keytrack = engine->cutoffKeytrack;
+  keytrackFactor = exactlyEqual(keytrack, 0.0f)
+                       ? 1.0f
+                       : std::exp2((float)(note - FIXED_ARPEGGIO_BASE_NOTE) * keytrack / 12.0f);
   filter.reset();
   filterHz = -1.0f;
-  cutoffSmoother.reset(StateVariableFilter::cutoffToHz(rowValue(RowKind::Cutoff)));
+  filterResonance = -1.0f;
+  cutoffSmoother.reset(cutoffHz());
+  vibratoEnv.attackStart();
+}
+
+float SimpleVoice::Layer::cutoffHz() const {
+  float cutoff = rowValue(RowKind::Cutoff);
+  const float depth = engine->cutoffDepth;
+  if (!exactlyEqual(depth, 1.0f)) {
+    cutoff = 100.0f + (cutoff - 100.0f) * depth;
+  }
+  return StateVariableFilter::cutoffToHz(cutoff) * keytrackFactor;
 }
 
 /// キーリリースだとallowTailOff == true
@@ -195,13 +207,6 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
   // 現状のパラメータを取得しておく
   // NOTE: 適宜取得すると何度も取得関数が走るため重くなる
   const auto sampleRate = (float)getSampleRate();
-  const auto isVibratoEnabled = _vibratoParamsPtr->VibratoEnable->get();
-  const auto isInVibratoDelay =
-    (_vibratoParamsPtr->VibratoAttackDeleySwitch->get() == false) &&
-     (vibratoEnv.getState() == AmpEnvelope::AMPENV_STATE::ATTACK);
-  const auto vibratoSpeed = _vibratoParamsPtr->VibratoSpeed->get();
-  const auto vibratoAmount = _vibratoParamsPtr->VibratoAmount->get();
-  const auto vibratoStep = (vibratoSpeed / sampleRate) * TWO_PI;
   const auto pitchBendRange = _optionsParamsPtr->PitchBendRange->get();
   const auto isPortaMode = (_voicingParamsPtr->VoicingSwitch->getIndex() == VOICING_PORTAMENTO);
 
@@ -218,22 +223,27 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
       const auto& r = l.row((RowKind)i);
       l.cursors[(size_t)i].fit(r);
-      l.stepsPerSample[(size_t)i] = 1.0 / (r.length.seconds(_engine->bpm) * (double)sampleRate);
+      l.stepsPerSample[(size_t)i] = 1.0 / (r.length.seconds(_engine->bpm) * (double)sampleRate) * _engine->stepSpeed;
     }
     l.useFilter = !l.row(RowKind::Cutoff).isEmpty();
+    l.filter.setType(l.engine->filterType);
     l.fixedArpeggio = l.row(RowKind::Arpeggio).mode == (int)StepTable::ArpeggioMode::Fixed;
+
+    // ベロシティ感度: 1 で v2 と同じ（ベロシティ × 0.8）、0 で常に 0.8
+    const float sense = l.engine->velocitySense;
+    l.velocityLevel = (exactlyEqual(sense, 1.0f) ? noteVelocity : 1.0f - sense + sense * noteVelocity) * 0.8f;
+
+    // ビブラート（「遅れ」がオンならアタックの間は揺らさない）
+    const auto* vib = l.vibratoParams;
+    const bool inDelay = !vib->VibratoAttackDeleySwitch->get() &&
+                         l.vibratoEnv.getState() == AmpEnvelope::AMPENV_STATE::ATTACK;
+    l.vibratoOn = vib->VibratoEnable->get() && !inDelay;
+    l.vibratoAmount = vib->VibratoAmount->get();
+    l.vibratoStep = (vib->VibratoSpeed->get() / sampleRate) * TWO_PI;
   }
   const bool stereo = outputBuffer.getNumChannels() >= 2;
 
   while (--numSamples >= 0) {
-    // Vibratoのモジュレーション影響度計算（レイヤー 1 だけ）
-    float modulationFactor = 0.0f;
-    if (isVibratoEnabled && !isInVibratoDelay) {
-      modulationFactor = layers[0].waveForms.sine(vibratoAngle) * vibratoAmount * vibratoEnv.getValue();
-    }
-    // pow(2, 0) == 1 なので、ビブラートが掛かっていない時は pow を省く
-    const auto pitchModulationFactor =
-        (modulationFactor != 0.0f) ? fastExp2(modulationFactor * (1.0f / 12.0f)) : 1.0f;
     const float portaAmount = (isPortaMode && portaAngleDelta > 0.0f) ? 1.0f - portaEnv.getValue() : 0.0f;
 
     float outL = 0.0f;
@@ -256,20 +266,27 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
         continue;
       }
 
-      // Arpeggio（半音）と Pitch（セント）
-      float semitones = l.rowValue(RowKind::Arpeggio);
+      // Arpeggio（半音）と Pitch（セント）。深さは行の値にだけかける（固定モードの基準はそのまま）
+      float semitones = l.rowValue(RowKind::Arpeggio) * l.engine->arpeggioDepth;
       if (l.fixedArpeggio) {
         semitones += (float)(FIXED_ARPEGGIO_BASE_NOTE - noteNumber);
       }
-      const float cents = semitones * 100.0f + l.rowValue(RowKind::Pitch);
+      const float cents = semitones * 100.0f + l.rowValue(RowKind::Pitch) * l.engine->pitchDepth;
       if (!exactlyEqual(cents, l.tableCents)) {
         l.tableCents = cents;
         l.tableFactor = fastExp2(cents * (1.0f / 1200.0f));
       }
 
+      // ビブラート。pow(2, 0) == 1 なので、掛かっていない時は pow を省く
+      float modulation = 0.0f;
+      if (l.vibratoOn) {
+        modulation = l.waveForms.sine(l.vibratoAngle) * l.vibratoAmount * l.vibratoEnv.getValue();
+      }
+      const float vibratoFactor = (modulation != 0.0f) ? fastExp2(modulation * (1.0f / 12.0f)) : 1.0f;
+
       // このサンプルで進める角度（ノイズのクロックにも使う）
       const float detune = l.engine->detuneFactor;
-      auto delta = angleDelta * pitchBendFactor * (li == 0 ? pitchModulationFactor : 1.0f) * l.tableFactor * detune;
+      auto delta = angleDelta * pitchBendFactor * vibratoFactor * l.tableFactor * detune;
       // ポルタメントを反映
       if (portaAmount > 0.0f) {
         delta -= (angleDelta - portaAngleDelta) * portaAmount * detune;
@@ -283,15 +300,17 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
       }
 
       if (l.useFilter) {
-        const float hz = l.cutoffSmoother.next(StateVariableFilter::cutoffToHz(l.rowValue(RowKind::Cutoff)));
-        if (!exactlyEqual(hz, l.filterHz)) {
+        const float hz = l.cutoffSmoother.next(l.cutoffHz());
+        const float resonance = l.engine->resonance;
+        if (!exactlyEqual(hz, l.filterHz) || !exactlyEqual(resonance, l.filterResonance)) {
           l.filterHz = hz;
-          l.filter.setCoefficients(hz, 0.0f, sampleRate);
+          l.filterResonance = resonance;
+          l.filter.setCoefficients(hz, resonance, sampleRate);
         }
         currentSample = l.filter.process(currentSample);
       }
 
-      currentSample *= l.volumeGain(smoothSamples) * level;
+      currentSample *= l.volumeGain(smoothSamples) * l.velocityLevel;
       currentSample *= l.engine->level;
       outL += currentSample * l.engine->gainL;
       outR += currentSample * l.engine->gainR;
@@ -307,6 +326,8 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
       if (l.fadeRemaining > 0) {
         --l.fadeRemaining;
       }
+      l.vibratoAngle = wrapAngle(l.vibratoAngle + l.vibratoStep);
+      l.vibratoEnv.cycle(sampleRate);
     }
 
     if (!anyLayerActive()) {
@@ -323,8 +344,6 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     }
     ++startSample;
 
-    vibratoAngle = wrapAngle(vibratoAngle + vibratoStep);
-    vibratoEnv.cycle(sampleRate);
     portaEnv.cycle(sampleRate);
   }
 }
@@ -337,14 +356,15 @@ void SimpleVoice::Layer::clear() {
   fadeRemaining = -1;
   tableCents = 0.0f;
   tableFactor = 1.0f;
+  vibratoAngle = 0.0f;
+  keytrackFactor = 1.0f;
   waveForms.init();
 }
 
 void SimpleVoice::clear() {
-  vibratoAngle = 0.0f;
   angleDelta = 0.0f;
   // portaAngleDelta = 0.0f; // portaはリセットしない
-  level = 0.0f;
+  noteVelocity = 0.0f;
   pitchBend = 0.0f;
   isHeld = false;
   for (auto& l : layers) {
@@ -360,6 +380,8 @@ void SimpleVoice::endVoice() {
 
 
 void SimpleVoice::updateEnvParams() {
-  vibratoEnv.setParameters(_vibratoParamsPtr->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f);
+  for (auto& l : layers) {
+    l.vibratoEnv.setParameters(l.vibratoParams->VibratoAttackTime->get(), 0.1f, 1.0f, 0.1f);
+  }
   portaEnv.setParameters(_voicingParamsPtr->StepTime->get(), 0.0f, 1.0f, 0.0f);
 }

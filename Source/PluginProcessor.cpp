@@ -36,7 +36,8 @@ PluginProcessor ::PluginProcessor ()
         new AudioParameterFloat("VIBRATO_ATTACKTIME", "Vibrato-AttackTime", {0.0f, 15.0f, MIN_DELTA}, 0.0f)),
       voicingParameters(
         new AudioParameterChoice("VOICING_TYPE", "Voicing-Type", VOICING_SWITCH, 0),
-        new AudioParameterFloat("STEP_TIME", "Step-Time", {0.0f, 3.0f, MIN_DELTA}, 0.5f)),
+        new AudioParameterFloat("STEP_TIME", "Step-Time", {0.0f, 3.0f, MIN_DELTA}, 0.5f),
+        new AudioParameterFloat("STEP_SPEED", "Step-Speed", {25.0f, 400.0f, 0.1f, 0.5f}, 100.0f)),
       optionsParameters(
         new AudioParameterInt("PITCH_BEND_RANGE", "Pitch-Bend-Range", 0, 24, 2),
         new AudioParameterInt("PITCH_STANDARD", "Pitch-Standard", 400, 500, 440)),
@@ -51,6 +52,12 @@ PluginProcessor ::PluginProcessor ()
         new AudioParameterFloat("FILTER_HICUT-FREQ", "Filter-Hicut-Freq", 40.0f, 20000.0f, 20000.0f),
         new AudioParameterFloat("FILTER_LOWCUT-FREQ", "Filter-Lowcut-Freq", 40.0f, 20000.0f, 40.0f)),
       wavePatternParameters(),
+      vibrato2Parameters(
+        new AudioParameterBool("L2_VIBRATO_ENABLE", "Layer2-Vibrato-Enable", false),
+        new AudioParameterBool("L2_VIBRATO_ATTACK-DELEY-SWITCH", "Layer2-Vibrato-Attack-Deley-Switch", true),
+        new AudioParameterFloat("L2_VIBRATO_DEPTH", "Layer2-Vibrato-Depth", {0.0f, 12.0f, MIN_DELTA}, 0.5f),
+        new AudioParameterFloat("L2_VIBRATO_SPEED", "Layer2-Vibrato-Speed", {0.0f, 20.0f, MIN_DELTA}, 4.f),
+        new AudioParameterFloat("L2_VIBRATO_ATTACKTIME", "Layer2-Vibrato-AttackTime", {0.0f, 15.0f, MIN_DELTA}, 0.0f)),
       scopeDataCollector(scopeDataQueue) {
   for (auto* group : allParameterGroups()) {
     group->addAllParameters(*this);
@@ -62,10 +69,11 @@ PluginProcessor ::PluginProcessor ()
 
 PluginProcessor ::~PluginProcessor () {}
 
-std::array<SynthParametersBase*, 12> PluginProcessor::allParameterGroups() {
+std::array<SynthParametersBase*, 13> PluginProcessor::allParameterGroups() {
   return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
           &voicingParameters,  &optionsParameters,  &midiEchoParameters,       &waveformMemoryParameters,
-          &filterParameters,   &wavePatternParameters, &layer1Parameters,      &layer2Parameters};
+          &filterParameters,   &wavePatternParameters, &layer1Parameters,      &layer2Parameters,
+          &vibrato2Parameters};
 }
 
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
@@ -262,11 +270,13 @@ void PluginProcessor::setStateInformation(const void* data,
 void PluginProcessor::resetSoundToDefaults() {
   auto reset = [](RangedAudioParameter* p) { p->setValueNotifyingHost(p->getDefaultValue()); };
   for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters,
-                                                                  &layer1Parameters, &layer2Parameters}) {
+                                                                  &layer1Parameters, &layer2Parameters,
+                                                                  &vibrato2Parameters}) {
     for (auto* p : group->getParameters()) {
       reset(p);
     }
   }
+  reset(voicingParameters.StepSpeed);
   reset(midiEchoParameters.IsEchoEnable);
   reset(filterParameters.HicutEnable);
   reset(filterParameters.LowcutEnable);
@@ -293,7 +303,8 @@ std::int32_t PluginProcessor::getNumActiveVoices() const {
 }
 
 void PluginProcessor::addVoice(Synthesiser& target) {
-  target.addVoice(new SimpleVoice(&voiceEngine, &vibratoParameters, &voicingParameters, &optionsParameters));
+  target.addVoice(new SimpleVoice(&voiceEngine, {&vibratoParameters, &vibrato2Parameters}, &voicingParameters,
+                                  &optionsParameters));
 }
 
 Patch::Data PluginProcessor::patchFromKnobs() {
@@ -327,7 +338,15 @@ void PluginProcessor::updateVoiceEngine() {
     const float cents = (float)params->DetuneSemi->get() * 100.0f + params->DetuneCent->get();
     layer.detuneFactor = exactlyEqual(cents, 0.0f) ? 1.0f : std::exp2(cents / 1200.0f);
     layer.setPan(params->Pan->get() / 100.0f);
+    layer.filterType = (StateVariableFilter::Type)params->FilterType->getIndex();
+    layer.resonance = params->Resonance->get() / 100.0f;
+    layer.velocitySense = params->VelocitySense->get() / 100.0f;
+    layer.cutoffKeytrack = params->CutoffKeytrack->get() / 100.0f;
+    layer.arpeggioDepth = params->ArpeggioDepth->get() / 100.0f;
+    layer.pitchDepth = params->PitchDepth->get() / 100.0f;
+    layer.cutoffDepth = params->CutoffDepth->get() / 100.0f;
   }
+  voiceEngine.stepSpeed = (double)voicingParameters.StepSpeed->get() / 100.0;
 
   // 表とパレット: パッチで鳴らす時は両レイヤーともパッチから。
   // つまみから鳴らす時は、レイヤー 1 をつまみから変換し、レイヤー 2 はパッチの値を使う
