@@ -72,6 +72,7 @@ class EditorGUI : public AudioProcessorEditor, public Button::Listener {
   // 下の帯（どのページでも共通）
   ScopeComponent<float> _scope;
   sana_gui::CharacterView _character;
+  bool _voiceAvailable = false;  // Standalone のときだけ声を出せる
   // ページ
   sana_gui::OscillatorPage _oscillatorPage;
   sana_gui::EffectsPage _effectsPage;

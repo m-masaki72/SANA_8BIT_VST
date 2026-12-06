@@ -75,6 +75,7 @@ set(PLUGIN_SOURCES
     Source/DSP/PatchState.cpp
     Source/DSP/PatchState.h
     Source/DSP/PlayMonitor.h
+    Source/DSP/CharacterVoice.h
     Source/DSP/PresetFormat.cpp
     Source/DSP/PresetFormat.h
     Source/DSP/SynthParameters.cpp

@@ -66,6 +66,9 @@ class CharacterBrain {
   String speech(double now) const;
   // 最後に話した出来事（テスト用。AI の説明なら "explain"）
   const String& lastEvent() const { return _lastEvent; }
+  // 話した回数と最後のセリフ（声を鳴らすため。回数が変わったら新しく話した）
+  int spoken() const { return _spoken; }
+  const String& lastLine() const { return _lastLine; }
 
   // 押している鍵から和音を判定する: 1 = メジャー、-1 = マイナー、0 = どちらでもない（3 音未満を含む）
   static int chordQuality(const std::bitset<128>& held);
@@ -93,6 +96,7 @@ class CharacterBrain {
   std::uint32_t _lastChord = 0;  // 最後に反応した和音（音名の集合）
   String _lastEvent;
   String _lastLine;
+  int _spoken = 0;
 };
 
 // キャラクターの絵と吹き出し。見えている間だけ 30 fps のタイマーで PlayMonitor を読み、CharacterBrain を進める。
@@ -113,6 +117,8 @@ class CharacterView : public Component, private Timer {
   double now() const { return _clock(); }
   // 見えている間だけ動く（テスト用）
   bool running() const { return isTimerRunning(); }
+  // 新しく話したとき（tick の中から）。声を鳴らすのに使う
+  std::function<void(const String&)> onSpeak;
 
   // ポーズとコマ（0..）の絵。'.' = 透明、'o' = 枠、'b' = 体、'e' = 目、'm' = 口、'c' = ほお
   static StringArray sprite(Pose pose, int frame);
@@ -128,6 +134,7 @@ class CharacterView : public Component, private Timer {
   CharacterBrain _brain;
   std::function<double()> _clock = [] { return Time::getMillisecondCounterHiRes(); };
   double _now = 0.0;
+  int _heard = 0;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CharacterView)
 };

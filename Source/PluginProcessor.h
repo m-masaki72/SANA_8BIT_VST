@@ -4,6 +4,7 @@
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
 #include "DSP/Circuit.h"
+#include "DSP/CharacterVoice.h"
 #include "DSP/Chorus.h"
 #include "DSP/ReverbFx.h"
 #include "DSP/LegacyConversion.h"
@@ -47,6 +48,9 @@ class PluginProcessor : public BaseAudioProcessor,
   AudioBufferQueue<float>& getAudioBufferQueue() { return scopeDataQueue; }
   // キャラクターが見る演奏の様子（押している鍵・音の数・ピーク）
   PlayMonitor& getPlayMonitor() { return playMonitor; }
+  // キャラクターのピコピコ声（Standalone のときだけ出力に足す）
+  CharacterVoice& getCharacterVoice() { return characterVoice; }
+  bool voiceEnabled() const { return wrapperType == wrapperType_Standalone; }
 
   // ステップ表と波形パレット（Undo・保存の対象）。音はいつもパッチから鳴らす。
   // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern・波形メモリ）を動かすと、レイヤー 1 をつまみから作り直す
@@ -151,6 +155,7 @@ class PluginProcessor : public BaseAudioProcessor,
   // MIDIキーボードの状態を同期するためのステートオブジェクト
   MidiKeyboardState keyboardState;
   PlayMonitor playMonitor;
+  CharacterVoice characterVoice;
 
   // スコープパネルに波形を表示するためのデータバッファ
   AudioBufferQueue<float> scopeDataQueue;

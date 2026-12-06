@@ -216,6 +216,7 @@ bool CharacterBrain::say(double now, const String& event, Pose reaction, bool fo
 
 void CharacterBrain::speak(double now, const String& text, Pose reaction) {
   _speech = _lastLine = text;
+  ++_spoken;
   _speechUntil = now + jmin(SPEECH_MAX_MS, SPEECH_BASE_MS + SPEECH_PER_CHAR_MS * text.length());
   _lastLineAt = now;
   _reaction = reaction;
@@ -353,6 +354,12 @@ void CharacterView::visibilityChanged() {
 void CharacterView::tick() {
   _now = _clock();
   _brain.update(_now, _monitor.take());
+  if (_brain.spoken() != _heard) {
+    _heard = _brain.spoken();
+    if (onSpeak) {
+      onSpeak(_brain.lastLine());
+    }
+  }
   repaint();
 }
 

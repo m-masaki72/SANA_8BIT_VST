@@ -57,6 +57,7 @@
         <FILE id="STPS02" name="StepTableState.h" compile="0" resource="0" file="Source/DSP/StepTableState.h"/>
         <FILE id="HNDF01" name="Handoff.h" compile="0" resource="0" file="Source/DSP/Handoff.h"/>
         <FILE id="PLMN01" name="PlayMonitor.h" compile="0" resource="0" file="Source/DSP/PlayMonitor.h"/>
+        <FILE id="CHVC01" name="CharacterVoice.h" compile="0" resource="0" file="Source/DSP/CharacterVoice.h"/>
         <FILE id="PTCH01" name="PatchState.cpp" compile="1" resource="0" file="Source/DSP/PatchState.cpp"/>
         <FILE id="PTCH02" name="PatchState.h" compile="0" resource="0" file="Source/DSP/PatchState.h"/>
         <FILE id="PRFM01" name="PresetFormat.cpp" compile="1" resource="0" file="Source/DSP/PresetFormat.cpp"/>
