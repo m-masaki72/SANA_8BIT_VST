@@ -41,7 +41,7 @@ export default {
     return handleGenerate(request, {
       createMessage: streamWith(client),
       limiter: { consume: (id, day) => limits.consume(id, day), refund: (id, day) => limits.refund(id, day) },
-      appSecret: env.SANA_APP_SECRET,
+      appSecret: env.SANA_APP_SECRET?.trim(), // パイプで登録すると改行が付くことがある
     });
   },
 } satisfies ExportedHandler<Env>;
