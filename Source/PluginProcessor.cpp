@@ -45,7 +45,8 @@ PluginProcessor ::PluginProcessor ()
         new AudioParameterBool("ECHO_ENABLE", "Echo-Enable", false),
         new AudioParameterFloat("ECHO_DURATION", "Echo-Duration", {0.01f, ECHO_DURATION_MAX, MIN_DELTA}, 0.1f),
         new AudioParameterInt("ECHO_REPEAT", "Echo-Repeat", 1, ECHO_REPEAT_MAX, 1),
-        new AudioParameterFloat("ECHO_VOLUMEOFFSET", "Echo-VolumeOffset", 0.0f, 200.0f, 50.0f)),
+        new AudioParameterFloat("ECHO_VOLUMEOFFSET", "Echo-VolumeOffset", 0.0f, 200.0f, 50.0f),
+        new AudioParameterBool("ECHO_PINGPONG", "Echo-PingPong", false)),
       filterParameters(
         new AudioParameterBool("HICUT_ENABLE", "Filter-Hicut-Enable", false),
         new AudioParameterBool("LOWCUT_ENABLE", "Filter-Lowcut-Enable", false),
@@ -419,6 +420,33 @@ void PluginProcessor::processEcho(AudioBuffer<float>& stereo, int numSamples) {
   }
   wasEchoEnabled = true;
   const auto amp = midiEchoParameters.VolumeOffset->get() / 100.0f;
+  const bool pingPong = midiEchoParameters.PingPong->get();
+  if (pingPong != wasPingPong) {  // 切り替えたら残りを捨てる（持ち方が変わるので）
+    for (auto& e : echo) {
+      e.clear();
+    }
+    wasPingPong = pingPong;
+  }
+  if (pingPong) {
+    // 左右を混ぜた音を 1 本に溜め、繰り返しを 左 → 右 → 左 … と交互に返す
+    auto& e = echo[0];
+    e.updateParam(midiEchoParameters.EchoDuration->get(), midiEchoParameters.EchoRepeat->get());
+    const auto repeats = e.getEchoCount();
+    auto* left = stereo.getWritePointer(0);
+    auto* right = stereo.getWritePointer(1);
+    for (int i = 0; i < numSamples; ++i) {
+      float sumL = 0.0f;
+      float sumR = 0.0f;
+      for (int r = 0; r < repeats; ++r) {
+        ((r & 1) == 0 ? sumL : sumR) += e.getSample(r);
+      }
+      e.addSample(0.5f * (left[i] + right[i]), amp);
+      e.cycle();
+      left[i] += sumL;
+      right[i] += sumR;
+    }
+    return;
+  }
   for (int ch = 0; ch < INTERNAL_CHANNELS; ++ch) {
     auto& e = echo[(size_t)ch];
     e.updateParam(midiEchoParameters.EchoDuration->get(), midiEchoParameters.EchoRepeat->get());

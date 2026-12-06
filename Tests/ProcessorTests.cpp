@@ -70,6 +70,27 @@ class ProcessorTests : public UnitTest {
       expect(allFinite(out));
     }
 
+    beginTest("Ping-pong echo alternates left and right");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_PINGPONG", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.2f);
+      setParam(f.processor, "ECHO_REPEAT", 2.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      const auto out = f.render(f.seconds(0.7), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69)});
+      // 元の音は左右とも鳴る
+      expectGreaterThan(rms(out, 0, f.seconds(0.02), f.seconds(0.08)), 0.005f);
+      expectGreaterThan(rms(out, 1, f.seconds(0.02), f.seconds(0.08)), 0.005f);
+      // 1 回目（0.2s）は左だけ、2 回目（0.4s）は右だけ
+      expectGreaterThan(rms(out, 0, f.seconds(0.22), f.seconds(0.28)), 0.005f);
+      expectLessThan(rms(out, 1, f.seconds(0.22), f.seconds(0.28)), 1e-4f);
+      expectLessThan(rms(out, 0, f.seconds(0.42), f.seconds(0.48)), 1e-4f);
+      expectGreaterThan(rms(out, 1, f.seconds(0.42), f.seconds(0.48)), 0.002f);
+      expect(allFinite(out));
+    }
+
     beginTest("Echo keeps sounding after a new note takes the only voice");
     {
       Fixture f;
