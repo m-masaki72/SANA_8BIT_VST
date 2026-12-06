@@ -151,9 +151,30 @@ void PluginProcessor::loadFactoryPreset(int index) {
         jassertquiet(applied);  // ファクトリープリセットの ID と値はテストで確認している
       }
     }
+    // V3 のプリセットは共通形式の JSON。全部を既定値から作る（Undo 履歴には積まない。v2 のプリセットと同じ）
+    const auto v3 = FactoryPresets::getPreset(index);
+    PresetFormat::Result decoded;
+    if (v3.isObject()) {
+      decoded = decodePreset(v3, PresetFormat::Options{true, PresetFormat::SCOPE_ALL, false});
+      jassert(decoded.ok && decoded.rejected.isEmpty());  // テストで確認している
+      // 演奏の設定は v2 のプリセットと同じく変えない
+      const std::initializer_list<const AudioProcessorParameter*> keep{
+          voicingParameters.VoicingSwitch, voicingParameters.StepTime, optionsParameters.PitchBendRange,
+          optionsParameters.PitchStandard};
+      for (const auto& [param, value] : decoded.params) {
+        if (std::find(keep.begin(), keep.end(), param) == keep.end()) {
+          param->setValueNotifyingHost(value);
+        }
+      }
+    }
     *presetsParameters.ProgramIndex = currentProgIndex = index;
     knobBridgeSuspended.store(false);
-    patch.load(knobsPatch(Patch::Data()));
+    if (v3.isObject()) {
+      convertedKnobs = readKnobs();  // プリセットのパッチが正（既定に戻したつまみは写さない）
+      patch.load(decoded.patch);
+    } else {
+      patch.load(knobsPatch(Patch::Data()));
+    }
     presetName = FactoryPresets::getName(index);
     presetFile = File();
   }
