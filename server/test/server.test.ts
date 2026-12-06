@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { type CreateMessage, handleGenerate, LIMIT_MESSAGE, type LogRecord, MAX_TOKENS, MODEL, type StreamParams } from "../src/generate";
+import { type CreateMessage, handleGenerate, LIMIT_MESSAGE, type LogRecord, MAX_TOKENS, MODEL, type StreamParams, SYSTEM_TEXT } from "../src/generate";
 import { type CounterStorage, DailyLimits, GLOBAL_PER_DAY, PER_INSTALL_PER_DAY } from "../src/limits";
 import { SYSTEM_PROMPT, scopeText, userMessage } from "../src/prompt";
-import { INSTRUCTION_MAX } from "../src/validate";
+import { checkOutput, INSTRUCTION_MAX, OUTPUT_SCHEMA } from "../src/validate";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OTHER_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -95,13 +95,13 @@ describe("valid requests", () => {
     expect(params.model).toBe(MODEL);
     expect(params.max_tokens).toBe(MAX_TOKENS);
     expect(params.system).toEqual([
-      { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral", ttl: "1h" } },
+      { type: "text", text: SYSTEM_TEXT, cache_control: { type: "ephemeral", ttl: "1h" } },
     ]);
-    const config = params.output_config as { effort: string; format: { type: string; schema: Record<string, unknown> } };
-    expect(config.effort).toBe("low");
-    expect(config.format.type).toBe("json_schema");
-    expect(config.format.schema.$schema).toBeUndefined();
-    expect(config.format.schema.required).toEqual(["proposals"]);
+    // スキーマは system に載せる（構造化出力は省略できる項目が 24 個までで通らない）
+    expect(SYSTEM_TEXT.startsWith(SYSTEM_PROMPT)).toBe(true);
+    expect(SYSTEM_TEXT).toContain(JSON.stringify(OUTPUT_SCHEMA));
+    expect(OUTPUT_SCHEMA.$schema).toBeUndefined();
+    expect(params.output_config).toEqual({ effort: "low" });
     expect(params.messages).toEqual([{ role: "user", content: userMessage(["effects"], PRESET, "a soft pad") }]);
   });
 
@@ -260,6 +260,15 @@ describe("the output is only ever a sound diff", () => {
   it("refuses an answer that is not JSON", async () => {
     const { post } = setup(async () => message("Sure! Here is your sound: ..."));
     expect((await post(request())).status).toBe(502);
+  });
+
+  it("reads JSON wrapped in a code fence or a sentence", () => {
+    const answer = { proposals: [{ name: "Pad", explanation: "Softer" }] };
+    for (const text of ["```json\n" + JSON.stringify(answer) + "\n```", `Here you go: ${JSON.stringify(answer)} Enjoy`]) {
+      const result = checkOutput(text);
+      expect(result.ok).toBe(true);
+    }
+    expect(checkOutput("no braces at all").ok).toBe(false);
   });
 
   it("refuses values outside the choices", async () => {

@@ -17,7 +17,7 @@ const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const presetValidator = new Validator(presetSchema as object, "2020-12", false);
 const responseValidator = new Validator(responseSchema as object, "2020-12", false);
 
-// Claude API の構造化出力へ渡すスキーマ（$schema は API の対象外なので外す）
+// system に載せる応答のスキーマ（$schema は外す）
 export const OUTPUT_SCHEMA: Record<string, unknown> = (() => {
   const { $schema: _unused, ...rest } = responseSchema as Record<string, unknown>;
   return rest;
@@ -84,10 +84,17 @@ function cut(text: unknown, max: number): unknown {
 
 // AI の出力を検証する。スキーマに合わなければ拒否し、合えば文字数と案の数を上限で切る
 // （構造化出力は minLength/maxLength を強制しないため）
+// JSON の前後に文やコードフェンスが付いていても、最初の { から最後の } までを読む
+export function extractJson(text: string): string {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text;
+}
+
 export function checkOutput(text: string): Checked<{ proposals: Record<string, unknown>[] }> {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(extractJson(text));
   } catch {
     return { ok: false, message: "the output is not JSON" };
   }
