@@ -56,7 +56,7 @@ class PluginProcessor : public BaseAudioProcessor {
   static float clippingFunction(float inputValue);
   void initEffecters(dsp::ProcessSpec& spec);
   void processFilters(dsp::ProcessContextReplacing<float>& context);
-  void processEcho(float* samples, int numSamples);
+  void processEcho(AudioBuffer<float>& stereo, int numSamples);
   void updateVoiceEngine();
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
@@ -69,7 +69,11 @@ class PluginProcessor : public BaseAudioProcessor {
   std::int32_t currentProgIndex = 0;
 
   // アップサンプリング用の作業バッファ（オーディオスレッドで確保しないようメンバに持つ）
+  // 内部はステレオ（L/R）。出力のチャンネル数に関わらず 2ch で処理する
+  static constexpr int INTERNAL_CHANNELS = 2;
   AudioBuffer<float> upSampleBuffer;
+  // ダウンサンプリング後からエフェクトまでの作業バッファ
+  AudioBuffer<float> internalBuffer;
   MidiBuffer upMidi;
 
   // Hi-cut / Low-cut 共通。有効化した瞬間に状態をリセットし、係数は周波数が変わった時だけ作り直す
@@ -107,7 +111,8 @@ class PluginProcessor : public BaseAudioProcessor {
   ScopeDataCollector<float> scopeDataCollector;
 
   // MIDI エコー（全ボイスを混ぜた後にかける）。上限ぶんを prepareToPlay で確保し、オーディオスレッドでは確保しない
-  EchoBuffer echo{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX};
+  std::array<EchoBuffer, 2> echo{EchoBuffer{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX},
+                                 EchoBuffer{44100, 0.1f, 1, ECHO_DURATION_MAX, ECHO_REPEAT_MAX}};
   bool wasEchoEnabled = false;
 
   // ボイスが読むステップ表と波形パレット。画面がステップ表になるまで（V3 ステップ 4）は、
