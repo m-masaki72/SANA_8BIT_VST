@@ -315,3 +315,15 @@ CircuitParameters::CircuitParameters() {
 }
 
 ParameterList CircuitParameters::getParameters() { return {Model, LowCut, HiCut, Drive, Bits, Rate, Mix}; }
+
+//-----------------------------------------------------------------------------------------
+
+ChorusParameters::ChorusParameters() {
+  Rate = new AudioParameterFloat("CHORUS_RATE", "Chorus-Rate", {0.05f, 8.0f, 0.01f, 0.4f}, 0.8f);
+  Depth = new AudioParameterFloat("CHORUS_DEPTH", "Chorus-Depth", {0.0f, 100.0f, 0.1f}, 30.0f);
+  Detune = new AudioParameterFloat("CHORUS_DETUNE", "Chorus-Detune", {0.0f, 50.0f, 0.1f}, 0.0f);
+  Width = new AudioParameterFloat("CHORUS_WIDTH", "Chorus-Width", {0.0f, 100.0f, 0.1f}, 70.0f);
+  Mix = new AudioParameterFloat("CHORUS_MIX", "Chorus-Mix", {0.0f, 100.0f, 0.1f}, 0.0f);
+}
+
+ParameterList ChorusParameters::getParameters() { return {Rate, Depth, Detune, Width, Mix}; }

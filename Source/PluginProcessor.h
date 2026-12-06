@@ -4,6 +4,7 @@
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
 #include "DSP/Circuit.h"
+#include "DSP/Chorus.h"
 #include "DSP/LegacyConversion.h"
 #include "DSP/VoiceEngine.h"
 #include "DSP/MIDIEcho.h"
@@ -64,6 +65,7 @@ class PluginProcessor : public BaseAudioProcessor {
   // レイヤー 2 のビブラート（レイヤー 1 は vibratoParameters。v1/v2 のビブラートはレイヤー 1 だけ）
   VibratoParameters vibrato2Parameters;
   CircuitParameters circuitParameters;
+  ChorusParameters chorusParameters;
 
  private:
   void resetSoundToDefaults();
@@ -74,6 +76,7 @@ class PluginProcessor : public BaseAudioProcessor {
   void processFilters(dsp::ProcessContextReplacing<float>& context);
   void processEcho(AudioBuffer<float>& stereo, int numSamples);
   Circuit::Settings circuitSettings() const;
+  Chorus::Settings chorusSettings() const;
   void updateVoiceEngine();
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
@@ -108,7 +111,7 @@ class PluginProcessor : public BaseAudioProcessor {
   };
 
   // 登録・保存・読込で共通の並び順（ステートXMLの属性順にもなる）
-  std::array<SynthParametersBase*, 14> allParameterGroups();
+  std::array<SynthParametersBase*, 15> allParameterGroups();
 
   //アンチエイリアスフィルタ用
   antiAliasFilter antiAliasFilter;
@@ -134,6 +137,8 @@ class PluginProcessor : public BaseAudioProcessor {
 
   // エフェクト「回路」（混ぜた後、エコーの前）
   Circuit::Processor circuit;
+  // エフェクト「コーラス」（回路の後、エコーの前）
+  Chorus chorus;
 
   // ボイスが読むステップ表と波形パレット。画面がステップ表になるまで（V3 ステップ 4）は、
   // v2 のつまみ（ADSR・Sweep・Color・Wave Pattern）から変換して作る

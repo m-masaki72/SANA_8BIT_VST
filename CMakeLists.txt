@@ -41,6 +41,8 @@ set(PLUGIN_SOURCES
     Source/BaseAudioProcessor.h
     Source/DSP/AmpEnvelope.cpp
     Source/DSP/AmpEnvelope.h
+    Source/DSP/Chorus.cpp
+    Source/DSP/Chorus.h
     Source/DSP/Circuit.cpp
     Source/DSP/Circuit.h
     Source/DSP/LegacyConversion.cpp
@@ -176,6 +178,7 @@ if(SANA_BUILD_TESTS)
         Tests/PatchStateTests.cpp
         Tests/LayerTests.cpp
         Tests/CircuitTests.cpp
+        Tests/ChorusTests.cpp
         Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp

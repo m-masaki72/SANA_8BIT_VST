@@ -69,11 +69,11 @@ PluginProcessor ::PluginProcessor ()
 
 PluginProcessor ::~PluginProcessor () {}
 
-std::array<SynthParametersBase*, 14> PluginProcessor::allParameterGroups() {
+std::array<SynthParametersBase*, 15> PluginProcessor::allParameterGroups() {
   return {&presetsParameters,  &chipOscParameters,  &sweepParameters,          &vibratoParameters,
           &voicingParameters,  &optionsParameters,  &midiEchoParameters,       &waveformMemoryParameters,
           &filterParameters,   &wavePatternParameters, &layer1Parameters,      &layer2Parameters,
-          &vibrato2Parameters, &circuitParameters};
+          &vibrato2Parameters, &circuitParameters, &chorusParameters};
 }
 
 int PluginProcessor::getNumPrograms() { return NUM_OF_PRESETS; }
@@ -130,6 +130,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
   circuit.prepare(sampleRate);
+  chorus.prepare(sampleRate);
 
   for (auto& e : echo) {
     e.setSampleRate((int)sampleRate);
@@ -187,6 +188,8 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
 
   // 回路（機種の出力回路の癖。既定値では何もしない）
   circuit.process(internalBuffer, numSamples, circuitSettings());
+  // コーラス（量 0 では何もしない）
+  chorus.process(internalBuffer, numSamples, chorusSettings());
 
   // エコー（ボイスを混ぜた後。遅延した写しの足し算なので、ボイスごとにかけた v2 とほぼ同じ音）
   processEcho(internalBuffer, numSamples);
@@ -275,7 +278,7 @@ void PluginProcessor::resetSoundToDefaults() {
   auto reset = [](RangedAudioParameter* p) { p->setValueNotifyingHost(p->getDefaultValue()); };
   for (auto* group : std::initializer_list<SynthParametersBase*>{&chipOscParameters, &sweepParameters, &vibratoParameters,
                                                                   &layer1Parameters, &layer2Parameters,
-                                                                  &vibrato2Parameters, &circuitParameters}) {
+                                                                  &vibrato2Parameters, &circuitParameters, &chorusParameters}) {
     for (auto* p : group->getParameters()) {
       reset(p);
     }
@@ -389,6 +392,16 @@ Circuit::Settings PluginProcessor::circuitSettings() const {
   s.bits = circuitParameters.Bits->get();
   s.rateHz = circuitParameters.Rate->get();
   s.mix = circuitParameters.Mix->get() / 100.0f;
+  return s;
+}
+
+Chorus::Settings PluginProcessor::chorusSettings() const {
+  Chorus::Settings s;
+  s.rateHz = chorusParameters.Rate->get();
+  s.depth = chorusParameters.Depth->get() / 100.0f;
+  s.detuneCents = chorusParameters.Detune->get();
+  s.width = chorusParameters.Width->get() / 100.0f;
+  s.mix = chorusParameters.Mix->get() / 100.0f;
   return s;
 }
 
