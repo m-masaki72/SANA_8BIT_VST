@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SANA_8bit_VST VERSION 2.0.0)
+project(SANA_8bit_VST VERSION 3.0.0)
 
 # C++ standard
 set(CMAKE_CXX_STANDARD 17)

@@ -5,7 +5,7 @@
               buildVST3="1" buildAU="1" buildAUv3="0" buildRTAS="0" buildAAX="0"
               enableIAA="0" pluginCharacteristicsValue="pluginIsSynth,pluginWantsMidiIn"
               id="j6lCat" reportAppUsage="0" bundleIdentifier="com.MasakiMori.SANA"
-              pluginManufacturer="MasakiMori" version="2.00" pluginVSTCategory="kPlugCategSynth"
+              pluginManufacturer="MasakiMori" version="3.0.0" pluginVSTCategory="kPlugCategSynth"
               splashScreenColour="Dark" jucerFormatVersion="1" displaySplashScreen="1"
               pluginVST3Category="Instrument">
   <MAINGROUP id="IZtsAI" name="SANA_8bit_VST">
