@@ -280,7 +280,7 @@ void LineEditor::paint(Graphics& g) {
   g.drawRect(getLocalBounds(), 1);
 
   g.setColour(line);
-  g.setFont(Font(FontOptions(14.0f, Font::bold)));
+  g.setFont(dotFont(14.0f));
   g.drawText("L" + String(_layer + 1) + "  " + SequenceList::rowName(_kind), _header.reduced(6, 0),
              Justification::centredLeft, false);
 

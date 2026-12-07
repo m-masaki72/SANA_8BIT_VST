@@ -1,5 +1,7 @@
 #include "Theme.h"
 
+#include "BinaryData.h"
+
 namespace sana_gui {
 
 namespace {
@@ -173,6 +175,18 @@ Colour colourOf(const Component& component, int colourId) {
   }
   static const Theme fallback = themeOf(DEFAULT_THEME);
   return themeColour(fallback, colourId);
+}
+
+DotTypeface::DotTypeface()
+    : typeface(Typeface::createSystemTypefaceFor(BinaryData::DotGothic16Regular_ttf,
+                                                 (size_t)BinaryData::DotGothic16Regular_ttfSize)) {}
+
+Font dotFont(float height) {
+  SharedResourcePointer<DotTypeface> dot;
+  if (dot->typeface == nullptr) {
+    return Font(FontOptions(height, Font::bold));
+  }
+  return Font(FontOptions(dot->typeface).withHeight(height));
 }
 
 void SanaLookAndFeel::applyTheme(ThemeId id) {

@@ -46,6 +46,21 @@ class GuiLogicTests : public UnitTest {
                sana_gui::themeName(id));
       }
       expect(sana_gui::layerColourId(0) == sana_gui::layer1AccentColourId);
+    }
+
+    beginTest("The embedded dot font loads and has Latin and Japanese glyphs");
+    {
+      const auto font = sana_gui::dotFont(16.0f);
+      expect(font.getTypefaceName().containsIgnoreCase("DotGothic16"), font.getTypefaceName());
+      expectWithinAbsoluteError(font.getHeight(), 16.0f, 0.01f);
+      expectGreaterThan(GlyphArrangement::getStringWidth(font, "A1"), 0.0f);
+      GlyphArrangement japanese;
+      japanese.addLineOfText(font, String(CharPointer_UTF8("\xe3\x81\x82\xe3\x82\xa2\xe9\x9f\xb3")), 0.0f, 0.0f);
+      expectEquals(japanese.getNumGlyphs(), 3);
+      for (int i = 0; i < japanese.getNumGlyphs(); ++i) {
+        expect(!japanese.getGlyph(i).isWhitespace());
+        expectGreaterThan(japanese.getGlyph(i).getBounds().getWidth(), 0.0f);
+      }
       expect(sana_gui::layerColourId(1) == sana_gui::layer2AccentColourId);
     }
 

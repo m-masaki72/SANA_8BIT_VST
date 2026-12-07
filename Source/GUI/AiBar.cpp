@@ -272,13 +272,13 @@ void AiBar::paint(Graphics& g) {
   const auto text = findColour(Label::textColourId);
   auto caption = [&](Rectangle<int> r, const String& name) {
     g.setColour(text.withMultipliedAlpha(0.6f));
-    g.setFont(Font(FontOptions(11.0f, Font::bold)));
+    g.setFont(dotFont(11.0f));
     g.drawText(name, r, Justification::centredLeft, false);
   };
   auto target = _targetRow;
   caption(target.removeFromLeft(CAPTION_WIDTH), "TARGET");
   g.setColour(colourOf(*this, accentColourId));
-  g.setFont(Font(FontOptions(14.0f, Font::bold)));
+  g.setFont(dotFont(14.0f));
   g.drawFittedText(targetName(), target.withTrimmedRight(4), Justification::centredLeft, 1);
   caption(_requestCaption, "REQUEST");
   caption(_proposalCaption, "PROPOSALS");
@@ -400,7 +400,7 @@ void ProposalLines::paint(Graphics& g) {
     g.drawRect(row, 1);
     auto number = row.removeFromLeft(NUMBER_WIDTH);
     g.setColour(text);
-    g.setFont(FontOptions(12.0f, Font::bold));
+    g.setFont(dotFont(12.0f));
     g.drawText(String(i + 1), number, Justification::centred, false);
 
     g.setFont(FontOptions(9.0f));

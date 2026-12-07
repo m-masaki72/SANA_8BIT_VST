@@ -127,6 +127,7 @@
     </GROUP>
     <GROUP id="{5A4E0C11-0000-4000-8000-00000000C0DE}" name="Resources">
       <FILE id="LNJS01" name="lines.json" compile="0" resource="1" file="Resources/character/lines.json"/>
+      <FILE id="DGFT01" name="DotGothic16-Regular.ttf" compile="0" resource="1" file="Resources/fonts/DotGothic16-Regular.ttf"/>
     </GROUP>
   </MAINGROUP>
   <LIVE_SETTINGS>

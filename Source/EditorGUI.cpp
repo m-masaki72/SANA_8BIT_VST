@@ -151,7 +151,7 @@ void EditorGUI::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gu
 void EditorGUI::Content::paint(Graphics& g) {
   g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId));
   g.setColour(sana_gui::colourOf(*this, sana_gui::versionTextColourId));
-  g.setFont(Font(FontOptions(32.0f, Font::bold)));
+  g.setFont(sana_gui::dotFont(32.0f));
   g.drawFittedText(String("Version ") + JucePlugin_VersionString, getLocalBounds(), Justification::topRight, 1);
 }
 

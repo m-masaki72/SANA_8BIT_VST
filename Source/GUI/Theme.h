@@ -74,6 +74,15 @@ Colour themeColour(const Theme& theme, int colourId);
 // 部品の色を引く。SanaLookAndFeel の外（テストで単独に作った部品など）では既定テーマの色
 Colour colourOf(const Component& component, int colourId);
 
+// 埋め込みのドット絵フォント（DotGothic16、SIL OFL 1.1。Resources/fonts）。共有して 1 回だけ読む
+struct DotTypeface {
+  DotTypeface();
+  Typeface::Ptr typeface;
+};
+
+// 見出し・数値・キャラクターのせりふの字（本文は今のフォント）
+Font dotFont(float height);
+
 class SanaLookAndFeel : public LookAndFeel_V4 {
  public:
   explicit SanaLookAndFeel(ThemeId id = DEFAULT_THEME) { applyTheme(id); }
@@ -84,6 +93,8 @@ class SanaLookAndFeel : public LookAndFeel_V4 {
 
  private:
   ThemeId _theme = DEFAULT_THEME;
+  // エディタが開いている間フォントを持っておく（描くたびに読み直さない）
+  SharedResourcePointer<DotTypeface> _dot;
 };
 
 }  // namespace sana_gui

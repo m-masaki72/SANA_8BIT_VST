@@ -51,7 +51,7 @@ component vst3 /Library/Audio/Plug-Ins/VST3 "$(stage vst3 "$DIST/VST3/$NAME.vst3
 component au /Library/Audio/Plug-Ins/Components "$(stage au "$DIST/AU/$NAME.component")" "$HERE/scripts/au"
 component standalone /Applications "$(stage standalone "$DIST/Standalone/$NAME.app")"
 component resources "/Library/Application Support/$NAME" \
-  "$(stage resources "$DIST/WAVE_FORM_SAMPLES" "$DIST/LICENSE" "$DIST/README.md" "$HERE/uninstall.sh")"
+  "$(stage resources "$DIST/WAVE_FORM_SAMPLES" "$DIST/LICENSE" "$DIST/THIRD_PARTY_NOTICES.txt" "$DIST/README.md" "$HERE/uninstall.sh")"
 
 cp "$DIST/LICENSE" "$WORK/resources/LICENSE.txt"
 sed "s/@VERSION@/$VERSION/g" "$HERE/distribution.xml" > "$WORK/distribution.xml"

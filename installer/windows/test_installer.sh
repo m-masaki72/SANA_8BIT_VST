@@ -52,6 +52,7 @@ check "Standalone installed"             test -f "$APP_DIR/$NAME.exe"
 check "Standalone matches build output"  cmp -s "$APP_DIR/$NAME.exe" "$DIST/Standalone/$NAME.exe"
 check "wave samples installed"           test -n "$(ls "$APP_DIR/WAVE_FORM_SAMPLES"/*.wfm 2>/dev/null)"
 check "LICENSE installed"                test -f "$APP_DIR/LICENSE"
+check "third-party notices installed"    test -f "$APP_DIR/THIRD_PARTY_NOTICES.txt"
 check "uninstaller installed"            test -f "$APP_DIR/unins000.exe"
 check "uninstall registry entry exists"  reg_exists
 check "start menu shortcut exists"       test -f "/c/ProgramData/Microsoft/Windows/Start Menu/Programs/SANA 8bit VST/SANA 8bit VST.lnk"

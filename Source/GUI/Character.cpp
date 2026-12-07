@@ -397,7 +397,7 @@ void CharacterView::paint(Graphics& g) {
   }
   if (pose == Pose::Sleeping) {
     g.setColour(text);
-    g.setFont(Font(FontOptions(12.0f, Font::bold)));
+    g.setFont(dotFont(12.0f));
     g.drawText(frame == 0 ? "z" : "Z", spriteArea.getRight() - pixel * 3, spriteArea.getY(), pixel * 3, pixel * 3,
                Justification::centred);
   }
@@ -421,7 +421,7 @@ void CharacterView::paint(Graphics& g) {
   g.setColour(outline);
   g.strokePath(path, PathStrokeType(1.0f));
   g.setColour(text);
-  g.setFont(Font(FontOptions(13.0f)));
+  g.setFont(dotFont(13.0f));
   g.drawFittedText(speech, bubble.reduced(8.0f, 4.0f).toNearestInt(), Justification::centredLeft, 5, 0.8f);
 }
 

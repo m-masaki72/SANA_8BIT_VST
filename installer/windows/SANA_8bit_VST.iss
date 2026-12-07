@@ -57,6 +57,7 @@ Source: "{#DistDir}\VST3\{#ProductName}.vst3\*"; DestDir: "{commoncf64}\VST3\{#P
 Source: "{#DistDir}\Standalone\{#ProductName}.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 Source: "{#DistDir}\WAVE_FORM_SAMPLES\*"; DestDir: "{app}\WAVE_FORM_SAMPLES"; Components: samples; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#DistDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#DistDir}\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

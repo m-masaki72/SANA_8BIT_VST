@@ -125,14 +125,14 @@ void SequenceList::paint(Graphics& g) {
   g.drawRect(getLocalBounds(), 1);
 
   g.setColour(text.withMultipliedAlpha(0.6f));
-  g.setFont(Font(FontOptions(11.0f, Font::bold)));
+  g.setFont(dotFont(11.0f));
   g.drawText("SEQUENCE", getLocalBounds().removeFromTop(CAPTION_HEIGHT).reduced(6, 0), Justification::centredLeft,
              false);
 
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
     const auto line = colourOf(*this, layerColourId(layer));
     g.setColour(layer == _layer ? line : line.withMultipliedAlpha(0.6f));
-    g.setFont(Font(FontOptions(12.0f, Font::bold)));
+    g.setFont(dotFont(12.0f));
     g.drawText("L" + String(layer + 1), _headers[(size_t)layer].reduced(6, 0), Justification::centredLeft, false);
 
     for (const auto kind : ORDER) {

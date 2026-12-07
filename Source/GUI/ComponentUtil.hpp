@@ -20,7 +20,7 @@ inline void paintPanelHeader(Graphics& g, const Component& panel, const String& 
     g.drawRoundedRectangle(x, y, width, height, 8.0f, 2.0f);
   }
   {  // ヘッダー描画
-    g.setFont(Font(FontOptions(24.0f, Font::bold)));
+    g.setFont(dotFont(24.0f));
     auto x = 20.f, y = 0.0f;
     // 旧 Font::getStringWidth と同じく整数に丸めた幅を使う（見た目を変えない）
     auto width = (float)roundToInt(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)), height = HEADER_HEIGHT;

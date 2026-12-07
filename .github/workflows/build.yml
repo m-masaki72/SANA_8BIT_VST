@@ -103,7 +103,7 @@ jobs:
         cp -r "$art"/VST3/*.vst3 dist/VST3/
         cp "$art"/Standalone/*.exe dist/Standalone/
         cp -r PreBuilds/WAVE_FORM_SAMPLES dist/
-        cp LICENSE README.md dist/
+        cp LICENSE README.md THIRD_PARTY_NOTICES.txt dist/
 
     - name: Upload Windows artifacts
       uses: actions/upload-artifact@v4
@@ -201,7 +201,7 @@ jobs:
         cp -R "$art"/AU/*.component dist/AU/
         cp -R "$art"/Standalone/*.app dist/Standalone/
         cp -R PreBuilds/WAVE_FORM_SAMPLES dist/
-        cp LICENSE README.md dist/
+        cp LICENSE README.md THIRD_PARTY_NOTICES.txt dist/
 
     # .app/.component の実行属性・シンボリックリンクを保つため zip で固めてからアップロード
     - name: Zip macOS bundles

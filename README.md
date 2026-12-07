@@ -112,6 +112,8 @@ The legacy Projucer project (`SANA_8BIT_VST.jucer`) is kept for reference.
 ## Licence
 [GPL3.0](./LICENSE)
 
+The headings and the character's lines use the embedded font [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) (Copyright 2020 The DotGothic16 Project Authors), licensed under the [SIL Open Font License 1.1](./Resources/fonts/OFL.txt); see `THIRD_PARTY_NOTICES.txt`, which is installed with the plug-in.
+
 This plugin is built with [JUCE](https://juce.com) 8, whose open-source edition is licensed under AGPLv3. Combining GPLv3 code with AGPLv3 code is permitted by section 13 of both licences; the JUCE portions remain under AGPLv3.
 
 ## Author

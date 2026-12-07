@@ -279,7 +279,7 @@ void SignalFlowBar::paintLayerCard(Graphics& g, int layer) {
     }
   }
   g.setColour(text.withMultipliedAlpha(alpha));
-  g.setFont(Font(FontOptions(14.0f, Font::bold)));
+  g.setFont(dotFont(14.0f));
   g.drawText(boxTitle(box), _power[(size_t)layer].getRight(), _bounds[(size_t)box].getY(), CARD_TITLE_WIDTH,
              _bounds[(size_t)box].getHeight(), Justification::centredLeft, false);
 
@@ -308,7 +308,7 @@ void SignalFlowBar::paintLayerCard(Graphics& g, int layer) {
   g.setColour(accent.withMultipliedAlpha(on ? 0.85f : 0.35f));
   g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * _levels[(size_t)layer] / 100.0f), 2.0f);
   g.setColour(text.withMultipliedAlpha(alpha));
-  g.setFont(Font(FontOptions(11.0f, Font::bold)));
+  g.setFont(dotFont(11.0f));
   g.drawText(on ? String(roundToInt(_levels[(size_t)layer])) + "%" : String("OFF"), bar, Justification::centred, false);
 }
 
@@ -366,7 +366,7 @@ void SignalFlowBar::paint(Graphics& g) {
       paintLayerCard(g, box == Box::Layer1 ? 0 : 1);
     } else {
       auto inner = r.reduced(4.0f, 6.0f);
-      g.setFont(Font(FontOptions(14.0f, Font::bold)));
+      g.setFont(dotFont(14.0f));
       g.drawFittedText(boxTitle(box), inner.removeFromTop(inner.getHeight() * 0.55f).toNearestInt(),
                        Justification::centredBottom, 1);
       g.setFont(Font(FontOptions(11.0f)));
