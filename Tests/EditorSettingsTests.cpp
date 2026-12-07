@@ -39,8 +39,42 @@ class EditorSettingsTests : public UnitTest {
       s.theme = ThemeId::GameBoy;
       s.showScope = false;
       s.showKeyboard = false;
+      s.setMoreOpen(0, true);
+      s.setMoreOpen(4, true);
       const auto xml = s.toXml();
       expect(EditorSettings::fromXml(xml.get()) == s);
+      expect(s.moreOpen(0) && s.moreOpen(4) && !s.moreOpen(1));
+      s.setMoreOpen(0, false);
+      expect(!s.moreOpen(0) && s.moreOpen(4));
+      s.setMoreOpen(99, true);
+      s.setMoreOpen(-1, true);
+      expect(!s.moreOpen(99) && !s.moreOpen(-1));
+    }
+
+    beginTest("The More toggle is remembered per box and survives reopening the editor");
+    {
+      TempSettingsFile tmp;
+      PluginProcessor p;
+      {
+        EditorGUI editor(p, tmp.file());
+        editor.showBox(sana_gui::Box::Chorus);
+        auto* chorus = editor.boxPage(sana_gui::Box::Chorus);
+        expect(chorus != nullptr && !chorus->expanded());
+        chorus->moreButton().onClick();
+        editor.showBox(sana_gui::Box::Layer2);
+        editor.oscillatorPage().moreButton().onClick();
+        expect(editor.oscillatorPage().expanded());
+        editor.showBox(sana_gui::Box::Layer1);
+        expect(!editor.oscillatorPage().expanded(), "L1 keeps its own state");
+      }
+      const auto saved = EditorSettings::load(tmp.file());
+      expect(saved.moreOpen((int)sana_gui::Box::Chorus) && saved.moreOpen((int)sana_gui::Box::Layer2));
+      expect(!saved.moreOpen((int)sana_gui::Box::Layer1) && !saved.moreOpen((int)sana_gui::Box::Reverb));
+      EditorGUI editor(p, tmp.file());
+      expect(editor.boxPage(sana_gui::Box::Chorus)->expanded());
+      expect(!editor.boxPage(sana_gui::Box::Reverb)->expanded());
+      editor.showBox(sana_gui::Box::Layer2);
+      expect(editor.oscillatorPage().expanded());
     }
 
     beginTest("Out of range, missing or broken values fall back safely");
@@ -57,6 +91,8 @@ class EditorSettingsTests : public UnitTest {
       expectEquals(EditorSettings::fromXml(&xml).scale, EditorSettings::MIN_SCALE);
       xml.setAttribute("scale", "nan");
       expectEquals(EditorSettings::fromXml(&xml).scale, 1.0f);
+      xml.setAttribute("moreBoxes", -1);
+      expectEquals(EditorSettings::fromXml(&xml).moreBoxes, 0xffff);
 
       XmlElement other("SOMETHING_ELSE");
       other.setAttribute("scale", 2.0);

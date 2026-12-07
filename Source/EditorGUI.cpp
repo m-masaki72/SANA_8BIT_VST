@@ -77,6 +77,12 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
 
   _flowBar.onSelect = [this](Box box) { showBox(box); };
   _oscillatorPage.onLayerSelected = [this](int layer) { showBox(layer == 0 ? Box::Layer1 : Box::Layer2); };
+  // 「▸ More」の開閉は箱ごとに設定へ覚える（L1・L2 は同じ画面だが別々に覚える）
+  _oscillatorPage.onExpandedChanged = [this](bool expanded) {
+    auto settings = _settings;
+    settings.setMoreOpen((int)_box, expanded);
+    applySettings(settings);
+  };
 
   for (auto* c : std::initializer_list<Component*>{&_keyboard, &_viewButton, &_undoButton, &_redoButton, &_presetBar,
                                                    &_flowBar, &_aiBar, &_scope, &_character, &_oscillatorPage}) {
@@ -85,6 +91,12 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {
     _boxPages[(size_t)i] = sana_gui::makeBoxPage(p, (Box)i);
     if (_boxPages[(size_t)i] != nullptr) {
+      _boxPages[(size_t)i]->setExpanded(_settings.moreOpen(i));
+      _boxPages[(size_t)i]->onExpandedChanged = [this, i](bool expanded) {
+        auto settings = _settings;
+        settings.setMoreOpen(i, expanded);
+        applySettings(settings);
+      };
       _content.addChildComponent(*_boxPages[(size_t)i]);
     }
   }
@@ -137,6 +149,7 @@ void EditorGUI::showBox(Box box) {
   const bool layer = box == Box::Layer1 || box == Box::Layer2;
   if (layer) {
     _oscillatorPage.showLayer(box == Box::Layer1 ? 0 : 1);
+    _oscillatorPage.setExpanded(_settings.moreOpen((int)box));
   }
   _oscillatorPage.setVisible(layer);
   for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {

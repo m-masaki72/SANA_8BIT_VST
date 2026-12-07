@@ -132,12 +132,30 @@ ParameterListPanel::ParameterListPanel(String title, const std::vector<Item>& it
       _items.push_back(std::move(widget));
     }
   }
+  _basic = itemCount();
+}
+
+void ParameterListPanel::setBasicCount(int basic) {
+  _basic = jlimit(0, itemCount(), basic);
+  updateShown();
+}
+
+void ParameterListPanel::setExpanded(bool expanded) {
+  _expanded = expanded;
+  updateShown();
+}
+
+void ParameterListPanel::updateShown() {
+  for (int i = 0; i < itemCount(); ++i) {
+    _items[(size_t)i]->setVisible(i < shownCount());
+  }
+  resized();
 }
 
 void ParameterListPanel::resized() {
   const auto compHeight = rowHeight((float)std::max(_rows, 1));
   auto bounds = contentBounds();
-  for (auto& widget : _items) {
-    widget->setBounds(bounds.removeFromTop(compHeight));
+  for (int i = 0; i < shownCount(); ++i) {
+    _items[(size_t)i]->setBounds(bounds.removeFromTop(compHeight));
   }
 }

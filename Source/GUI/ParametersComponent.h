@@ -114,7 +114,17 @@ class ParameterListPanel : public BaseComponent {
   int itemCount() const { return (int)_items.size(); }
   ParameterWidget& item(int index) { return *_items[(size_t)index]; }
 
+  // 先頭の basic 個だけいつも出し、残りは「▸ More」で開いたときだけ出す（既定は全部いつも出す）
+  void setBasicCount(int basic);
+  void setExpanded(bool expanded);
+  bool hasMore() const { return _basic < itemCount(); }
+  int shownCount() const { return _expanded ? itemCount() : _basic; }
+
  private:
+  void updateShown();
+
   std::vector<std::unique_ptr<ParameterWidget>> _items;
   int _rows;
+  int _basic = 0;
+  bool _expanded = false;
 };

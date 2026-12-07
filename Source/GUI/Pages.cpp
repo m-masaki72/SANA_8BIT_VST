@@ -76,6 +76,23 @@ void PaletteSelector::resized() {
 }
 
 //==============================================================================
+MoreButton::MoreButton() {
+  setExpanded(false);
+  setTooltip("Show or hide the less common controls");
+  onClick = [this] {
+    setExpanded(!_expanded);
+    if (onExpandedChanged) {
+      onExpandedChanged(_expanded);
+    }
+  };
+}
+
+void MoreButton::setExpanded(bool expanded) {
+  _expanded = expanded;
+  setButtonText(String::fromUTF8(expanded ? "\xe2\x96\xbe Less" : "\xe2\x96\xb8 More"));
+}
+
+//==============================================================================
 OscillatorPage::OscillatorPage(PluginProcessor& p)
     : _patch(p.getPatch()), _tree(p.getPatch().tree()), _sequence(p.getPlayMonitor()) {
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
@@ -129,10 +146,26 @@ OscillatorPage::OscillatorPage(PluginProcessor& p)
   addAndMakeVisible(_presets);
   addChildComponent(_table);
   addChildComponent(_backToLine);
-  addAndMakeVisible(_palette);
+  addChildComponent(_palette);
+  _more.onExpandedChanged = [this](bool expanded) {
+    setExpanded(expanded);
+    if (onExpandedChanged) {
+      onExpandedChanged(expanded);
+    }
+  };
+  addAndMakeVisible(_more);
 
   _tree.addListener(this);
   showLayer(0);
+}
+
+void OscillatorPage::setExpanded(bool expanded) {
+  _more.setExpanded(expanded);
+  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
+    _knobs[(size_t)i]->setVisible(expanded && i == _layer);
+  }
+  _palette.setVisible(expanded);
+  resized();
 }
 
 OscillatorPage::~OscillatorPage() {
@@ -143,7 +176,7 @@ OscillatorPage::~OscillatorPage() {
 void OscillatorPage::showLayer(int layer) {
   _layer = jlimit(0, Patch::LAYER_COUNT - 1, layer);
   for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
-    _knobs[(size_t)i]->setVisible(i == _layer);
+    _knobs[(size_t)i]->setVisible(expanded() && i == _layer);
     _vibrato[(size_t)i]->setVisible(i == _layer);
   }
   _sequence.setSelected(_layer, _sequence.selectedRow());
@@ -257,16 +290,23 @@ void OscillatorPage::pickPreset(int index) {
 void OscillatorPage::resized() {
   auto area = getLocalBounds();
   {
+    // 右の列: 開いていれば上に音源のつまみ、下にビブラート。閉じていればビブラートだけ。いちばん下に ▸ More
     auto right = area.removeFromRight(KNOBS_WIDTH);
-    const auto knobsHeight = (int)((float)right.getHeight() * 0.6f);
+    _more.setBounds(right.removeFromBottom(MoreButton::HEIGHT + PANEL_MARGIN)
+                        .removeFromRight(MoreButton::WIDTH + PANEL_MARGIN)
+                        .withTrimmedRight(PANEL_MARGIN)
+                        .withTrimmedBottom(PANEL_MARGIN));
+    const auto knobsHeight = expanded() ? (int)((float)right.getHeight() * 0.6f) : 0;
     for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
       _knobs[(size_t)i]->setBounds(right.withHeight(knobsHeight).reduced(PANEL_MARGIN));
       _vibrato[(size_t)i]->setBounds(right.withTrimmedTop(knobsHeight).reduced(PANEL_MARGIN));
     }
   }
-  // 左の列: 上に SEQUENCE の一覧、下に波形パレット
+  // 左の列: 上に SEQUENCE の一覧、下に波形パレット（開いているときだけ）
   auto left = area.removeFromLeft(SEQUENCE_WIDTH);
-  _palette.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE + PANEL_MARGIN * 2).reduced(PANEL_MARGIN));
+  if (expanded()) {
+    _palette.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE + PANEL_MARGIN * 2).reduced(PANEL_MARGIN));
+  }
   _backToLine.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT).reduced(PANEL_MARGIN, 1));
   _sequence.setBounds(left.reduced(PANEL_MARGIN));
   _presets.setBounds(area.removeFromTop(TileStrip::STRIP_HEIGHT + PANEL_MARGIN).withTrimmedTop(PANEL_MARGIN).reduced(PANEL_MARGIN, 0));
@@ -276,29 +316,78 @@ void OscillatorPage::resized() {
 
 
 //==============================================================================
-PanelPage::PanelPage(std::vector<std::unique_ptr<Component>> panels) : _panels(std::move(panels)) {
+PanelPage::PanelPage(std::vector<std::unique_ptr<Component>> panels, std::vector<bool> advanced)
+    : _panels(std::move(panels)), _advanced(std::move(advanced)) {
+  _advanced.resize(_panels.size(), false);
   for (auto& panel : _panels) {
     addAndMakeVisible(*panel);
   }
+  _more.onExpandedChanged = [this](bool expanded) {
+    setExpanded(expanded);
+    if (onExpandedChanged) {
+      onExpandedChanged(expanded);
+    }
+  };
+  addChildComponent(_more);
+  setExpanded(false);
+}
+
+bool PanelPage::hasMore() const {
+  for (size_t i = 0; i < _panels.size(); ++i) {
+    if (_advanced[i]) {
+      return true;
+    }
+    if (auto* list = dynamic_cast<ParameterListPanel*>(_panels[i].get()); list != nullptr && list->hasMore()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void PanelPage::setExpanded(bool expanded) {
+  _more.setExpanded(expanded);
+  _more.setVisible(hasMore());
+  for (size_t i = 0; i < _panels.size(); ++i) {
+    _panels[i]->setVisible(expanded || !_advanced[i]);
+    if (auto* list = dynamic_cast<ParameterListPanel*>(_panels[i].get())) {
+      list->setExpanded(expanded);
+    }
+  }
+  resized();
 }
 
 void PanelPage::resized() {
   auto area = getLocalBounds();
-  if (_panels.empty()) {
+  _more.setBounds(area.getRight() - MoreButton::WIDTH - PANEL_MARGIN * 2, area.getBottom() - MoreButton::HEIGHT - PANEL_MARGIN * 2,
+                  MoreButton::WIDTH, MoreButton::HEIGHT);
+  int shown = 0;
+  for (auto& panel : _panels) {
+    shown += panel->isVisible() ? 1 : 0;
+  }
+  if (shown == 0) {
     return;
   }
-  const int width = std::min(COLUMN_MAX, area.getWidth() / (int)_panels.size());
+  const int width = std::min(COLUMN_MAX, area.getWidth() / shown);
   for (auto& panel : _panels) {
-    panel->setBounds(area.removeFromLeft(width).reduced(PANEL_MARGIN));
+    if (panel->isVisible()) {
+      panel->setBounds(area.removeFromLeft(width).reduced(PANEL_MARGIN));
+    }
   }
 }
 
 std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box) {
   using Items = std::vector<ParameterListPanel::Item>;
   std::vector<std::unique_ptr<Component>> panels;
+  std::vector<bool> advanced;
   if (auto types = makeEffectTypeStrip(p, box)) {
     panels.push_back(std::move(types));
   }
+  // 先頭の basic 個のつまみだけいつも出すリスト
+  auto list = [](String title, const Items& items, int basic) {
+    auto panel = std::make_unique<ParameterListPanel>(std::move(title), items, KNOB_ROWS);
+    panel->setBasicCount(basic);
+    return panel;
+  };
   switch (box) {
     case Box::Layer1:
     case Box::Layer2:
@@ -319,42 +408,47 @@ std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box) {
                                                                   {p.voicingParameters.StepTime, "Porta", "sec"},
                                                                   {p.voicingParameters.StepSpeed, "Speed", "%"}},
                                                             KNOB_ROWS));
+      advanced.resize(panels.size() - 1, false);
+      advanced.push_back(true);  // VOICING は ▸ More で
       break;
     case Box::Circuit:
-      panels.push_back(std::make_unique<ParameterListPanel>("CIRCUIT", Items{{p.circuitParameters.Model, "Model", ""},
-                                                                             {p.circuitParameters.LowCut, "LowCut", "Hz"},
-                                                                             {p.circuitParameters.HiCut, "HiCut", "Hz"},
-                                                                             {p.circuitParameters.Drive, "Drive", "%"},
-                                                                             {p.circuitParameters.Bits, "Bits", "bit"},
-                                                                             {p.circuitParameters.Rate, "Rate", "Hz"},
-                                                                             {p.circuitParameters.Mix, "Mix", "%"}},
-                                                            KNOB_ROWS));
+      panels.push_back(list("CIRCUIT",
+                            Items{{p.circuitParameters.Model, "Model", ""},
+                                  {p.circuitParameters.Drive, "Drive", "%"},
+                                  {p.circuitParameters.Mix, "Mix", "%"},
+                                  {p.circuitParameters.LowCut, "LowCut", "Hz"},
+                                  {p.circuitParameters.HiCut, "HiCut", "Hz"},
+                                  {p.circuitParameters.Bits, "Bits", "bit"},
+                                  {p.circuitParameters.Rate, "Rate", "Hz"}},
+                            3));
       break;
     case Box::Chorus:
-      panels.push_back(std::make_unique<ParameterListPanel>("CHORUS", Items{{p.chorusParameters.Rate, "Rate", "Hz"},
-                                                                            {p.chorusParameters.Depth, "Depth", "%"},
-                                                                            {p.chorusParameters.Detune, "Detune", "ct"},
-                                                                            {p.chorusParameters.Width, "Width", "%"},
-                                                                            {p.chorusParameters.Mix, "Mix", "%"}},
-                                                            KNOB_ROWS));
+      panels.push_back(list("CHORUS",
+                            Items{{p.chorusParameters.Depth, "Depth", "%"},
+                                  {p.chorusParameters.Mix, "Mix", "%"},
+                                  {p.chorusParameters.Rate, "Rate", "Hz"},
+                                  {p.chorusParameters.Detune, "Detune", "ct"},
+                                  {p.chorusParameters.Width, "Width", "%"}},
+                            2));
       break;
     case Box::Echo: panels.push_back(std::make_unique<MidiEchoParametersComponent>(&p.midiEchoParameters)); break;
     case Box::Reverb:
-      panels.push_back(std::make_unique<ParameterListPanel>("REVERB", Items{{p.reverbParameters.Size, "Size", "%"},
-                                                                            {p.reverbParameters.Damping, "Damping", "%"},
-                                                                            {p.reverbParameters.Mix, "Mix", "%"}},
-                                                            KNOB_ROWS));
+      panels.push_back(list("REVERB",
+                            Items{{p.reverbParameters.Size, "Size", "%"},
+                                  {p.reverbParameters.Mix, "Mix", "%"},
+                                  {p.reverbParameters.Damping, "Damping", "%"}},
+                            2));
       break;
     case Box::Out:
-      panels.push_back(std::make_unique<ParameterListPanel>("MASTER",
-                                                            Items{{p.chipOscParameters.VolumeLevel, "Volume", "dB"},
-                                                                  {p.optionsParameters.PitchStandard, "Tunes", "Hz"},
-                                                                  {p.optionsParameters.PitchBendRange, "PB Range", ""}},
-                                                            KNOB_ROWS));
+      panels.push_back(list("MASTER",
+                            Items{{p.chipOscParameters.VolumeLevel, "Volume", "dB"},
+                                  {p.optionsParameters.PitchStandard, "Tunes", "Hz"},
+                                  {p.optionsParameters.PitchBendRange, "PB Range", ""}},
+                            1));
       panels.push_back(std::make_unique<FilterParametersComponent>(&p.filterParameters));
       break;
   }
-  return std::make_unique<PanelPage>(std::move(panels));
+  return std::make_unique<PanelPage>(std::move(panels), std::move(advanced));
 }
 
 }  // namespace sana_gui

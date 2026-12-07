@@ -151,6 +151,63 @@ class PagesTests : public UnitTest {
       expectEquals((float)dynamic_cast<TextSlider&>(panel.item(1)).slider.getValue(), 25.0f);
     }
 
+    beginTest("More: closed pages show the common controls, open pages show everything");
+    {
+      PluginProcessor p;
+      int pagesWithMore = 0;
+      for (int box = 0; box < sana_gui::BOX_COUNT; ++box) {
+        auto page = sana_gui::makeBoxPage(p, (sana_gui::Box)box);
+        if (page == nullptr) {
+          continue;
+        }
+        page->setBounds(0, 0, 700, 280);
+        expect(!page->expanded());
+        expect(page->moreButton().isVisible() == page->hasMore());
+        pagesWithMore += page->hasMore() ? 1 : 0;
+        auto countShown = [this, &page] {
+          int shown = 0;
+          for (int i = 0; i < page->panelCount(); ++i) {
+            auto& panel = page->panel(i);
+            if (!panel.isVisible()) {
+              continue;
+            }
+            if (auto* list = dynamic_cast<ParameterListPanel*>(&panel)) {
+              shown += list->shownCount();
+              for (int j = 0; j < list->itemCount(); ++j) {
+                expect(list->item(j).isVisible() == (j < list->shownCount()));
+              }
+            } else {
+              shown += 100;
+            }
+          }
+          return shown;
+        };
+        const int closed = countShown();
+        expect(closed > 0, "something is always shown");
+        bool changed = false;
+        page->onExpandedChanged = [&changed](bool) { changed = true; };
+        page->moreButton().onClick();
+        expect(changed && page->expanded());
+        const int open = countShown();
+        expect(page->hasMore() ? open > closed : open == closed);
+        for (int i = 0; i < page->panelCount(); ++i) {
+          expect(page->panel(i).isVisible(), "every panel is shown when open");
+          if (auto* list = dynamic_cast<ParameterListPanel*>(&page->panel(i))) {
+            expectEquals(list->shownCount(), list->itemCount());
+          }
+        }
+        render(*page);
+      }
+      expect(pagesWithMore >= 4);
+
+      sana_gui::OscillatorPage osc(p);
+      osc.setBounds(0, 0, 760, 280);
+      expect(!osc.expanded() && !osc.paletteSelector().isVisible());
+      osc.moreButton().onClick();
+      expect(osc.expanded() && osc.paletteSelector().isVisible());
+      render(osc);
+    }
+
     beginTest("Signal flow bar: boxes in order, statuses follow the parameters, a click selects");
     {
       using sana_gui::Box;

@@ -11,13 +11,22 @@ const Identifier SHOW_KEYBOARD("showKeyboard");
 const Identifier AI_ALL("aiAll");
 const Identifier SHOW_CHARACTER("showCharacter");
 const Identifier CHARACTER_VOICE("characterVoice");
+const Identifier MORE_BOXES("moreBoxes");
+constexpr int MORE_BOXES_MASK = 0xffff;
 }  // namespace
+
+void EditorSettings::setMoreOpen(int box, bool open) {
+  if (box < 0 || box >= 16) {
+    return;
+  }
+  moreBoxes = open ? (moreBoxes | (1 << box)) : (moreBoxes & ~(1 << box));
+}
 
 bool EditorSettings::operator==(const EditorSettings& other) const {
   return juce::exactlyEqual(scale, other.scale) && theme == other.theme && showScope == other.showScope &&
          showKeyboard == other.showKeyboard && showCharacter == other.showCharacter &&
          characterVoice == other.characterVoice &&
-         aiAll == other.aiAll;
+         aiAll == other.aiAll && moreBoxes == other.moreBoxes;
 }
 
 std::unique_ptr<XmlElement> EditorSettings::toXml() const {
@@ -29,6 +38,7 @@ std::unique_ptr<XmlElement> EditorSettings::toXml() const {
   xml->setAttribute(AI_ALL, aiAll);
   xml->setAttribute(SHOW_CHARACTER, showCharacter);
   xml->setAttribute(CHARACTER_VOICE, characterVoice);
+  xml->setAttribute(MORE_BOXES, moreBoxes);
   return xml;
 }
 
@@ -45,6 +55,7 @@ EditorSettings EditorSettings::fromXml(const XmlElement* xml) {
   s.showCharacter = xml->getBoolAttribute(SHOW_CHARACTER, true);
   s.characterVoice = xml->getBoolAttribute(CHARACTER_VOICE, true);
   s.aiAll = xml->getBoolAttribute(AI_ALL, false);
+  s.moreBoxes = xml->getIntAttribute(MORE_BOXES, 0) & MORE_BOXES_MASK;
   return s;
 }
 
