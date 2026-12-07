@@ -2,8 +2,13 @@
   ==============================================================================
 
     Pages.h
-    通り道の帯（SignalFlowBar）の箱ごとの画面。L1・L2 はオシレーター画面（表示するレイヤーを替える）、
-    ほかの箱はパラメータのパネルを横に並べた PanelPage（makeBoxPage で作る）。
+    G12 の画面: 上のタブの 3 つ（波形をつくる / レイヤー / エフェクト）と、⚙ やチャットから開く「詳しい設定」。
+    - 波形をつくる: L1・L2、ステップ数と速さ、行（音量・音程・波形・アルペジオ）の棒エディタ、くり返す / 1 回だけ、型のタイル
+    - レイヤー: L1・L2 のカード（バランス・ビブラート・フィルター = 明るさ）
+    - エフェクト: 回路 → コーラス → エコー → リバーブ → 出口 のカードを選び、下に型とつまみ
+    - 詳しい設定: 鳴らし方・ポルタメント・チューニング・ベンド幅と、レイヤーごとの深さ・強さ
+    ホストのパラメータは、どれもちょうど 1 つの画面から触れる。どこにあるかは Places に登録する
+    （下の「いま触っている」と、テスト）。
 
   ==============================================================================
 */
@@ -14,93 +19,94 @@
 
 #include <array>
 #include <functional>
-#include <vector>
 #include <memory>
+#include <vector>
 
 #include "../DSP/PatchState.h"
-#include "LineEditor.h"
+#include "FlowMap.h"
 #include "ParametersComponent.h"
-#include "SequenceList.h"
-#include "SignalFlowBar.h"
-#include "StepTableEditor.h"
+#include "StepBars.h"
 #include "TileStrip.h"
 
 class PluginProcessor;
 
 namespace sana_gui {
 
-// 波形パレット A〜D の選択欄。選んだ結果は onChange で外へ渡す
-class PaletteSelector : public Component {
+// パラメータのある場所（画面・箱・レイヤー）と、画面での名前
+struct ParamPlace {
+  Screen screen = Screen::Count;
+  Box box = Box::Count;
+  int layer = -1;
+  String group;
+  String label;
+};
+
+class Places {
  public:
-  PaletteSelector();
+  void add(const AudioProcessorParameter* param, ParamPlace place);
+  // 最初に登録した場所（無ければ nullptr）
+  const ParamPlace* find(const AudioProcessorParameter* param) const;
+  int count(const AudioProcessorParameter* param) const;
+  // 「レイヤー › L1 › ビブラート › 深さ」
+  static String describe(const ParamPlace& place);
 
-  void setPalette(const Wave::Palette& palette);
-  const Wave::Palette& palette() const { return _palette; }
+ private:
+  std::vector<std::pair<const AudioProcessorParameter*, ParamPlace>> _items;
+};
 
-  std::function<void(const Wave::Palette&)> onChange;
-
-  // 枠の形を変える（選択欄から。テストからも呼ぶ）。自作に変えたときは、前が自作でなければ見本の形を入れる
-  void selectShape(int slot, Wave::Shape shape);
-  ComboBox& selector(int slot) { return *_selectors[(size_t)slot]; }
-
-  void paint(Graphics& g) override;
+// [−] 値 [+]
+class Stepper : public Component {
+ public:
+  explicit Stepper(String caption);
+  void setText(const String& text);
+  String text() const { return _value.getText(); }
+  std::function<void(int dir)> onStep;
+  TextButton& minus() { return _minus; }
+  TextButton& plus() { return _plus; }
   void resized() override;
 
  private:
-  Wave::Palette _palette;
-  std::array<std::unique_ptr<ComboBox>, Wave::PALETTE_SIZE> _selectors;
-
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PaletteSelector)
+  Label _caption, _value;
+  TextButton _minus{"-"}, _plus{"+"};
 };
 
-// 「▸ More」のボタン（開くと「▾ Less」）。押すと onExpandedChanged で知らせる
-class MoreButton : public TextButton {
+//==============================================================================
+class WavePage : public Component, private ValueTree::Listener, private AsyncUpdater, private Timer {
  public:
-  static constexpr int WIDTH = 72;
-  static constexpr int HEIGHT = 20;
+  WavePage(PluginProcessor& p, Places& places);
+  ~WavePage() override;
 
-  MoreButton();
-  void setExpanded(bool expanded);
-  bool expanded() const { return _expanded; }
-  std::function<void(bool expanded)> onExpandedChanged;
-
- private:
-  bool _expanded = false;
-};
-
-// オシレーター（箱 L1・L2）: 左に SEQUENCE の一覧と波形パレット、真ん中に選んだ行の線エディタ（Table で 5 行の表）、
-// 右に音源のつまみ（フィルタ・深さ・ビブラート）
-class OscillatorPage : public Component, private ValueTree::Listener, private AsyncUpdater {
- public:
-  explicit OscillatorPage(PluginProcessor& p);
-  ~OscillatorPage() override;
-
-  int currentLayer() const { return _layer; }
   void showLayer(int layer);
-  // パッチの今の中身を表とパレットに出す（パッチが変わると自動で呼ばれる）
+  int currentLayer() const { return _layer; }
+  void selectRow(StepTable::RowKind kind);
+  StepTable::RowKind currentRow() const { return _row; }
+  // パッチの今の中身を出す（パッチが変わると自動で呼ばれる）
   void refreshFromPatch();
 
-  StepTablePanel& stepTable() { return _table; }
-  PaletteSelector& paletteSelector() { return _palette; }
-  SequenceList& sequence() { return _sequence; }
-  LineEditor& lineEditor() { return _line; }
-  // 選んだ行の型（Wave の行では波形のタイル: パレットの A を替える）
-  TileStrip& presetTiles() { return _presets; }
-  void pickPreset(int index);
-  // 真ん中を 5 行の表にする（false で線エディタに戻す）
-  void showTable(bool table);
-  bool tableShown() const { return _tableShown; }
-  // SEQUENCE の行を選ぶ（別のレイヤーなら onLayerSelected で箱を切り替える）
-  void selectRow(int layer, StepTable::RowKind kind);
-  // SEQUENCE で別のレイヤーの行を押したとき（エディタが箱を切り替える。なければ自分で showLayer）
-  std::function<void(int layer)> onLayerSelected;
-  // 「▸ More」: 閉じているときは右にビブラートだけ、左に SEQUENCE だけ。開くと音源のつまみと波形パレットも出す
-  void setExpanded(bool expanded);
-  bool expanded() const { return _more.expanded(); }
-  MoreButton& moreButton() { return _more; }
-  std::function<void(bool expanded)> onExpandedChanged;
+  // 操作（ボタンから。テストからも呼ぶ）。どれも Undo 1 回
+  void pickTile(int index);
+  void setLoops(bool loop);
+  void changeStepCount(int dir);
+  void changeSpeed(int dir);
+  // 棒エディタの 1 歩を変える（first で Undo の 1 操作を始める）
+  void editStep(int step, int value, bool first);
+  // 波形の行で、マスに塗る形（waveTiles の番号）
+  int brush() const { return _brush; }
+
+  StepBars& bars() { return _bars; }
+  TileStrip& tiles() { return _tiles; }
+  Stepper& stepsControl() { return _steps; }
+  Stepper& speedControl() { return _speed; }
+  TextButton& layerButton(int layer) { return _layerButtons[(size_t)layer]; }
+  TextButton& rowButton(int index) { return _rowButtons[(size_t)index]; }
+  TextButton& loopButton() { return _loop; }
+  TextButton& onceButton() { return _once; }
+
+  std::function<void(int layer)> onLayerChanged;
+  std::function<void(const String&)> onStatus;
 
   void resized() override;
+  void paint(Graphics& g) override;
 
  private:
   void valueTreePropertyChanged(ValueTree&, const Identifier&) override { triggerAsyncUpdate(); }
@@ -108,58 +114,124 @@ class OscillatorPage : public Component, private ValueTree::Listener, private As
   void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override { triggerAsyncUpdate(); }
   void valueTreeChildOrderChanged(ValueTree&, int, int) override { triggerAsyncUpdate(); }
   void handleAsyncUpdate() override { refreshFromPatch(); }
-  void refreshPresets(const Patch::Layer& layer);
+  void timerCallback() override { refreshSpeed(); }
+  void refreshTiles(const Patch::Layer& layer);
+  void refreshSpeed();
+  int length() const;
+  void status(const String& what);
 
+  PluginProcessor& _processor;
   Patch::State& _patch;
   ValueTree _tree;
   int _layer = 0;
+  StepTable::RowKind _row = StepTable::RowKind::Volume;
+  int _tileKind = -1;
+  int _brush = 0;
+  Patch::Data _data;
 
-  bool _tableShown = false;
+  std::array<TextButton, Patch::LAYER_COUNT> _layerButtons;
+  Stepper _steps, _speed;
+  std::array<TextButton, 4> _rowButtons;
+  TextButton _loop, _once;
+  StepBars _bars;
+  TileStrip _tiles{""};
+  Rectangle<int> _hint;
 
-  SequenceList _sequence;
-  LineEditor _line;
-  TileStrip _presets{"Preset"};
-  int _presetKind = -1;  // タイルを並べた行（-1 = まだ）
-  TextButton _backToLine{"Back to line"};
-  StepTablePanel _table;
-  PaletteSelector _palette;
-  std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _knobs;
-  std::array<std::unique_ptr<VibratoParametersComponent>, Patch::LAYER_COUNT> _vibrato;
-  MoreButton _more;
-
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OscillatorPage)
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavePage)
 };
 
-// パネルを左から同じ幅で並べる画面（幅は COLUMN_MAX まで。余りは右に空ける）。
-// 「▸ More」を閉じている間は、よく使うつまみだけ（ParameterListPanel の basic）と advanced でないパネルだけを出す
-class PanelPage : public Component {
+//==============================================================================
+// レイヤーの「フィルター」: 明るさ（Cutoff の行を一定に。パッチへ書く）・種類・レゾナンス
+class LayerFilterPanel : public BaseComponent {
  public:
-  static constexpr int COLUMN_MAX = 300;
-
-  // advanced: 開いたときだけ出すパネル（panels と同じ並び。空なら全部いつも出す）
-  explicit PanelPage(std::vector<std::unique_ptr<Component>> panels, std::vector<bool> advanced = {});
+  LayerFilterPanel(PluginProcessor& p, int layer);
   void resized() override;
-
-  int panelCount() const { return (int)_panels.size(); }
-  Component& panel(int index) { return *_panels[(size_t)index]; }
-
-  // 閉じていると隠れるものがあるか（無ければボタンを出さない）
-  bool hasMore() const;
-  void setExpanded(bool expanded);
-  bool expanded() const { return _more.expanded(); }
-  MoreButton& moreButton() { return _more; }
-  std::function<void(bool expanded)> onExpandedChanged;
+  TextSlider& brightness() { return _brightness; }
+  // 明るさを変える（first で Undo の 1 操作を始める）
+  void setBrightness(int value, bool first);
+  std::function<void(const String&)> onStatus;
 
  private:
-  std::vector<std::unique_ptr<Component>> _panels;
-  std::vector<bool> _advanced;
-  MoreButton _more;
+  void updateState() override;
 
-  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PanelPage)
+  Patch::State& _patch;
+  int _layer;
+  TextSlider _brightness;
+  TextSelector _type;
+  TextSlider _resonance;
+  bool _newGesture = false;
+  bool _dragging = false;
 };
 
-// L1・L2 以外の箱の画面を作る（L1・L2 は nullptr。OscillatorPage を使う）
-//   MIXER: 2 層のミキサーと Voicing、CIRCUIT / CHORUS / ECHO / REVERB: それぞれのパネル、OUT: Master と Hi/Low Cut
-std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box);
+class LayerPage : public Component {
+ public:
+  LayerPage(PluginProcessor& p, Places& places);
+  LayerFilterPanel& filter(int layer) { return *_filters[(size_t)layer]; }
+  ParameterListPanel& balance(int layer) { return *_balance[(size_t)layer]; }
+  std::function<void(const String&)> onStatus;
+  void resized() override;
+  void paint(Graphics& g) override;
+
+ private:
+  std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _balance;
+  std::array<std::unique_ptr<ParameterListPanel>, Patch::LAYER_COUNT> _vibrato;
+  std::array<std::unique_ptr<LayerFilterPanel>, Patch::LAYER_COUNT> _filters;
+  std::array<Rectangle<int>, Patch::LAYER_COUNT> _titles;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LayerPage)
+};
+
+//==============================================================================
+class EffectsPage : public Component, private Timer {
+ public:
+  static constexpr Box BOXES[] = {Box::Circuit, Box::Chorus, Box::Echo, Box::Reverb, Box::Out};
+  static constexpr int CARD_COUNT = 5;
+
+  EffectsPage(PluginProcessor& p, Places& places);
+  ~EffectsPage() override;
+  void selectBox(Box box);
+  Box currentBox() const { return _box; }
+  Rectangle<int> cardBounds(Box box) const;
+  // 箱の型のタイル（型の無い箱は nullptr）と、つまみのパネル
+  TileStrip* typeStrip(Box box);
+  Component& panel(Box box, int index = 0);
+  std::function<void(Box)> onBoxChanged;
+
+  void resized() override;
+  void paint(Graphics& g) override;
+  void mouseDown(const MouseEvent& e) override;
+  void visibilityChanged() override;
+
+ private:
+  static int indexOf(Box box);
+  void timerCallback() override { repaint(_cards); }
+
+  PluginProcessor& _processor;
+  Box _box = Box::Circuit;
+  Rectangle<int> _cards;
+  std::array<Rectangle<int>, CARD_COUNT> _cardBounds;
+  std::array<std::unique_ptr<TileStrip>, CARD_COUNT> _types;
+  std::array<std::vector<std::unique_ptr<Component>>, CARD_COUNT> _panels;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsPage)
+};
+
+//==============================================================================
+class SettingsPage : public Component {
+ public:
+  SettingsPage(PluginProcessor& p, Places& places);
+  TextButton& closeButton() { return _close; }
+  std::function<void()> onClose;
+  int panelCount() const { return (int)_panels.size(); }
+  void resized() override;
+  void paint(Graphics& g) override;
+
+ private:
+  std::vector<std::unique_ptr<ParameterListPanel>> _panels;
+  TextButton _close;
+  Rectangle<int> _title;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SettingsPage)
+};
 
 }  // namespace sana_gui

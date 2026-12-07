@@ -67,12 +67,10 @@ set(PLUGIN_SOURCES
     Source/DSP/SimpleSound.h
     Source/DSP/SimpleVoice.cpp
     Source/DSP/SimpleVoice.h
+    Source/DSP/SimpleSteps.cpp
+    Source/DSP/SimpleSteps.h
     Source/DSP/StateVariableFilter.h
     Source/DSP/StepEdit.cpp
-    Source/DSP/StepCurve.cpp
-    Source/DSP/RowPresets.cpp
-    Source/DSP/RowPresets.h
-    Source/DSP/StepCurve.h
     Source/DSP/StepEdit.h
     Source/DSP/StepTable.h
     Source/DSP/StepTableState.cpp
@@ -95,13 +93,14 @@ set(PLUGIN_SOURCES
     Source/GUI/EditorSettings.cpp
     Source/GUI/EditorSettings.h
     Source/GUI/Pages.cpp
-    Source/GUI/SignalFlowBar.cpp
-    Source/GUI/SequenceList.cpp
-    Source/GUI/LineEditor.cpp
+    Source/GUI/FlowMap.cpp
+    Source/GUI/FlowMap.h
+    Source/GUI/Help.cpp
+    Source/GUI/Help.h
+    Source/GUI/StepBars.cpp
+    Source/GUI/StepBars.h
     Source/GUI/TileStrip.cpp
     Source/GUI/TileStrip.h
-    Source/GUI/LineEditor.h
-    Source/GUI/SequenceList.h
     Source/GUI/Pages.h
     Source/GUI/PresetBar.cpp
     Source/GUI/PresetBar.h
@@ -112,8 +111,6 @@ set(PLUGIN_SOURCES
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
-    Source/GUI/StepTableEditor.cpp
-    Source/GUI/StepTableEditor.h
     Source/GUI/Theme.cpp
     Source/GUI/Theme.h
 )
@@ -253,8 +250,8 @@ if(SANA_BUILD_TESTS)
         Tests/AiClientTests.cpp
         Tests/CharacterTests.cpp
         Tests/StepEditTests.cpp
-        Tests/StepCurveTests.cpp
         Tests/TileTests.cpp
+        Tests/SimpleTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp
     )

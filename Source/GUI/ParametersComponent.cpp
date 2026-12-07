@@ -159,3 +159,14 @@ void ParameterListPanel::resized() {
     _items[(size_t)i]->setBounds(bounds.removeFromTop(compHeight));
   }
 }
+
+void ParameterListPanel::setLabelWidth(int width) {
+  for (auto& item : _items) {
+    if (auto* slider = dynamic_cast<TextSlider*>(item.get())) {
+      slider->LABEL_WIDTH = width;
+    } else if (auto* selector = dynamic_cast<TextSelector*>(item.get())) {
+      selector->LABEL_WIDTH = width;
+    }
+    item->resized();
+  }
+}

@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include "SignalFlowBar.h"
+#include "FlowMap.h"
 
 class PluginProcessor;
 

@@ -3,10 +3,16 @@
 // 失敗が1件でもあれば終了コード 1 を返す。
 #include <JuceHeader.h>
 
+#include "GUI/FlowMap.h"
+
 int main(int argc, char* argv[]) {
   ScopedJuceInitialiser_GUI juceInit;
+  sana_gui::forceJapanese(0);  // 画面の文字は英語で確かめる
 
-  UnitTestRunner runner;
+  // 進み具合をその場で出す（落ちたときにどのテストか分かるように）
+  struct Runner : UnitTestRunner {
+    void logMessage(const String& message) override { std::cout << message << std::endl; }
+  } runner;
   runner.setAssertOnFailure(false);
   runner.setPassesAreLogged(false);
 

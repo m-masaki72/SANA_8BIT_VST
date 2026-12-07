@@ -300,39 +300,15 @@ class CharacterTests : public UnitTest {
       expect(!view.running());
     }
 
-    beginTest("The editor shows the character and turning it off stops it");
+    beginTest("The editor always shows the character below the chat");
     {
       TempDir tmp;
       PluginProcessor p;
-      const auto file = tmp.dir.getChildFile("editor.xml");
-      {
-        EditorGUI editor(p, file);
-        expect(editor.settings().showCharacter);
-        expect(editor.character().isVisible() && editor.character().running());
-        expect(editor.character().getWidth() > 0 && editor.character().getHeight() > 0);
-        render(editor);
-
-        auto s = editor.settings();
-        s.showCharacter = false;
-        editor.applySettings(s);
-        expect(!editor.character().isVisible());
-        expect(!editor.character().running());
-        s.showScope = false;
-        s.showCharacter = true;
-        editor.applySettings(s);
-        expect(editor.character().isVisible() && editor.character().running());
-        render(editor);
-        s.showCharacter = false;
-        editor.applySettings(s);
-      }
-      EditorGUI reopened(p, file);
-      expect(!reopened.settings().showCharacter);
-      expect(!reopened.character().running());
-
-      sana_gui::EditorSettings defaults;
-      expect(sana_gui::EditorSettings::fromXml(nullptr).showCharacter);
-      defaults.showCharacter = false;
-      expect(sana_gui::EditorSettings::fromXml(defaults.toXml().get()) == defaults);
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      expect(editor.character().isVisible() && editor.character().running());
+      expect(editor.character().getWidth() > 0 && editor.character().getHeight() > 0);
+      expect(editor.character().getY() >= editor.aiBar().getBottom());
+      render(editor);
     }
 
     beginTest("The AI bar reports generating, the selected explanation and failures");

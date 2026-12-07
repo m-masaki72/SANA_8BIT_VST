@@ -119,6 +119,8 @@ class ParameterListPanel : public BaseComponent {
   void setExpanded(bool expanded);
   bool hasMore() const { return _basic < itemCount(); }
   int shownCount() const { return _expanded ? itemCount() : _basic; }
+  // ラベルの幅（日本語の長い名前用）
+  void setLabelWidth(int width);
 
  private:
   void updateShown();

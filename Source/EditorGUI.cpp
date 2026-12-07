@@ -5,40 +5,50 @@
 namespace {
 const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
-const std::int32_t PANEL_MARGIN = 3;
-const std::int32_t TOP_BAR_HEIGHT = 40;
-const std::int32_t FLOW_BAR_HEIGHT = 64;
-const std::int32_t TOOL_BUTTON_WIDTH = 64;
-const std::int32_t SCOPE_HEIGHT = 80;
-const std::int32_t AI_PANEL_WIDTH = 260;
-const std::int32_t CHARACTER_HEIGHT = 120;
+const int PANEL_MARGIN = 3;
+const int TOP_BAR_HEIGHT = 40;
+const int TOOL_BUTTON_WIDTH = 56;
+const int TAB_HEIGHT = 30;
+const int STATUS_HEIGHT = 24;
+const int FLOW_WIDTH = 130;
+const int AI_PANEL_WIDTH = 260;
+const int CHARACTER_HEIGHT = 120;
+const int STATUS_HZ = 10;
+const int TAB_RADIO_GROUP = 0x5A4E;
 
-// 表示メニューの項目 ID
+// ⚙ メニューの項目 ID
 const int SCALE_PERCENTS[] = {75, 100, 125, 150, 175, 200};
 const int MENU_SCALE_BASE = 1;
-const int MENU_THEME_BASE = 100;
-const int MENU_SHOW_SCOPE = 200;
 const int MENU_SHOW_KEYBOARD = 201;
-const int MENU_SHOW_CHARACTER = 202;
-const int MENU_CHARACTER_VOICE = 203;
+const int MENU_CHARACTER_VOICE = 202;
+const int MENU_COPY_PROMPT = 203;
+const int MENU_PASTE_JSON = 204;
+const int MENU_SETTINGS = 205;
+
+using sana_gui::L;
 }  // namespace
 
 EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     : AudioProcessorEditor(&p),
+      _processor(p),
       _settingsFile(std::move(settingsFile)),
       _settings(sana_gui::EditorSettings::load(_settingsFile)),
       _keyboard(p.getKeyboardState(), MidiKeyboardComponent::Orientation::horizontalKeyboard),
       _presetBar(p),
+      _flowMap(p),
+      _wavePage(p, _places),
+      _layerPage(p, _places),
+      _effectsPage(p, _places),
+      _settingsPage(p, _places),
       _aiBar(p),
-      _flowBar(p),
-      _scope(p.getAudioBufferQueue()),
-      _character(p.getPlayMonitor(), sana_gui::CharacterLines::builtIn()),
-      _oscillatorPage(p) {
+      _character(p.getPlayMonitor(), sana_gui::CharacterLines::builtIn()) {
   addAndMakeVisible(_content);
+  // プリセットの番号はプリセットの帯から触る
+  _places.add(p.presetsParameters.ProgramIndex, {Screen::Count, Box::Count, -1, L("プリセット", "Preset"), ""});
 
   _keyboard.setKeyWidth(KEY_WIDTH);
   _keyboard.setScrollButtonWidth((int)KEY_SCROLL_WIDTH);
-  _viewButton.onClick = [this] { showViewMenu(); };
+  _menuButton.onClick = [this] { showMenu(); };
   // ステップ表・パレットの編集と、パッチ経由のつまみの変更を取り消す
   // AI の案を聴き比べている間の Undo は、聴き比べをやめて元の音色に戻すだけにする
   _undoButton.onClick = [this, &p] {
@@ -52,7 +62,33 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     _aiBar.discardAll();
     p.getPatch().redo();
   };
+
+  for (int i = 0; i < sana_gui::TAB_COUNT; ++i) {
+    auto& tab = _tabs[(size_t)i];
+    tab.setButtonText(sana_gui::screenTitle((Screen)i));
+    tab.setClickingTogglesState(false);
+    tab.setRadioGroupId(TAB_RADIO_GROUP);
+    tab.onClick = [this, i] { showScreen((Screen)i); };
+  }
+
+  _flowMap.onSelect = [this](Box box) { showBox(box); };
+  _wavePage.onLayerChanged = [this](int layer) {
+    _flowMap.setFocus(layer == 0 ? Box::Layer1 : Box::Layer2);
+    updateAiTarget();
+  };
+  _wavePage.onStatus = [this](const String& text) {
+    setStatus(text, _wavePage.currentLayer() == 0 ? Box::Layer1 : Box::Layer2);
+  };
+  _layerPage.onStatus = [this](const String& text) { setStatus(text, Box::Count); };
+  _effectsPage.onBoxChanged = [this](Box box) { _flowMap.setFocus(box); };
+  _settingsPage.onClose = [this] { showScreen(_lastTab); };
+
+  _statusLine.setFont(sana_gui::dotFont(13.0f));
+  _statusLine.setJustificationType(Justification::centredLeft);
+  _statusLine.setText(L("いま触っている: —", "Now touching: -"), dontSendNotification);
+
   _aiBar.setInstallIdFile(_settingsFile.getSiblingFile("ai.settings"));
+  _aiBar.onShowPlace = [this](const sana_gui::Help::Answer& answer) { showPlace(answer); };
   _voiceAvailable = p.voiceEnabled();
   _character.onSpeak = [this, &p](const String& text) {
     if (_voiceAvailable && _settings.characterVoice) {
@@ -75,40 +111,34 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     applySettings(settings);
   };
 
-  _flowBar.onSelect = [this](Box box) { showBox(box); };
-  _oscillatorPage.onLayerSelected = [this](int layer) { showBox(layer == 0 ? Box::Layer1 : Box::Layer2); };
-  // 「▸ More」の開閉は箱ごとに設定へ覚える（L1・L2 は同じ画面だが別々に覚える）
-  _oscillatorPage.onExpandedChanged = [this](bool expanded) {
-    auto settings = _settings;
-    settings.setMoreOpen((int)_box, expanded);
-    applySettings(settings);
-  };
-
-  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_viewButton, &_undoButton, &_redoButton, &_presetBar,
-                                                   &_flowBar, &_aiBar, &_scope, &_character, &_oscillatorPage}) {
+  for (auto* c : std::initializer_list<Component*>{&_keyboard, &_menuButton, &_undoButton, &_redoButton, &_presetBar,
+                                                   &_flowMap, &_statusLine, &_aiBar, &_character}) {
     _content.addAndMakeVisible(c);
   }
-  for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {
-    _boxPages[(size_t)i] = sana_gui::makeBoxPage(p, (Box)i);
-    if (_boxPages[(size_t)i] != nullptr) {
-      _boxPages[(size_t)i]->setExpanded(_settings.moreOpen(i));
-      _boxPages[(size_t)i]->onExpandedChanged = [this, i](bool expanded) {
-        auto settings = _settings;
-        settings.setMoreOpen(i, expanded);
-        applySettings(settings);
-      };
-      _content.addChildComponent(*_boxPages[(size_t)i]);
-    }
+  for (auto& tab : _tabs) {
+    _content.addAndMakeVisible(tab);
+  }
+  for (auto* page : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage}) {
+    _content.addChildComponent(page);
   }
 
-  _lookAndFeel.applyTheme(_settings.theme);
-  setLookAndFeel(&_lookAndFeel);
+  for (auto* param : p.getParameters()) {
+    param->addListener(this);
+  }
 
-  showBox(Box::Layer1);
+  setLookAndFeel(&_lookAndFeel);
+  showScreen(Screen::Wave);
   applySettings(_settings);
+  startTimerHz(STATUS_HZ);
 }
 
-EditorGUI::~EditorGUI() { setLookAndFeel(nullptr); }
+EditorGUI::~EditorGUI() {
+  stopTimer();
+  for (auto* param : _processor.getParameters()) {
+    param->removeListener(this);
+  }
+  setLookAndFeel(nullptr);
+}
 
 Rectangle<int> EditorGUI::baseBounds(const sana_gui::EditorSettings& settings) {
   return {BASE_WIDTH, BASE_HEIGHT + (settings.showKeyboard ? KEY_HEIGHT : 0)};
@@ -120,12 +150,6 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
   const bool changed = checked != _settings;
   _settings = checked;
 
-  if (_lookAndFeel.currentTheme() != _settings.theme) {
-    _lookAndFeel.applyTheme(_settings.theme);
-    sendLookAndFeelChange();
-  }
-  _scope.setVisible(_settings.showScope);
-  _character.setVisible(_settings.showCharacter);
   _aiBar.setAll(_settings.aiAll);
   _keyboard.setVisible(_settings.showKeyboard);
 
@@ -139,34 +163,107 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
   }
 }
 
+void EditorGUI::showScreen(Screen screen) {
+  if (screen == Screen::Count) {
+    return;
+  }
+  _screen = screen;
+  if (screen != Screen::Settings) {
+    _lastTab = screen;
+  }
+  for (int i = 0; i < sana_gui::TAB_COUNT; ++i) {
+    _tabs[(size_t)i].setToggleState(i == (int)screen, dontSendNotification);
+  }
+  _wavePage.setVisible(screen == Screen::Wave);
+  _layerPage.setVisible(screen == Screen::Layer);
+  _effectsPage.setVisible(screen == Screen::Effects);
+  _settingsPage.setVisible(screen == Screen::Settings);
+  _flowMap.setScreen(screen);
+  if (screen == Screen::Wave) {
+    _flowMap.setFocus(_wavePage.currentLayer() == 0 ? Box::Layer1 : Box::Layer2);
+  } else if (screen == Screen::Effects) {
+    _flowMap.setFocus(_effectsPage.currentBox());
+  }
+  updateAiTarget();
+}
+
 void EditorGUI::showBox(Box box) {
   if (box == Box::Count) {
     return;
   }
-  _box = box;
-  _flowBar.setSelected(box);
-  _aiBar.setTarget(sana_gui::aiScopeOf(box), sana_gui::aiTargetName(box));
-  const bool layer = box == Box::Layer1 || box == Box::Layer2;
-  if (layer) {
-    _oscillatorPage.showLayer(box == Box::Layer1 ? 0 : 1);
-    _oscillatorPage.setExpanded(_settings.moreOpen((int)box));
+  const auto screen = sana_gui::screenOf(box);
+  if (screen == Screen::Wave) {
+    _wavePage.showLayer(box == Box::Layer1 ? 0 : 1);
+  } else if (screen == Screen::Effects) {
+    _effectsPage.selectBox(box);
   }
-  _oscillatorPage.setVisible(layer);
-  for (int i = 0; i < sana_gui::BOX_COUNT; ++i) {
-    if (auto* page = _boxPages[(size_t)i].get()) {
-      page->setVisible(i == (int)box);
+  showScreen(screen);
+  _flowMap.setFocus(box);
+}
+
+void EditorGUI::showPlace(const sana_gui::Help::Answer& answer) {
+  if (!answer.hasPlace()) {
+    return;
+  }
+  if (answer.screen == Screen::Wave && answer.layer >= 0) {
+    _wavePage.showLayer(answer.layer);
+  }
+  if (answer.screen == Screen::Effects && answer.box != Box::Count) {
+    _effectsPage.selectBox(answer.box);
+  }
+  showScreen(answer.screen);
+  if (answer.box != Box::Count) {
+    _flowMap.setFocus(answer.box);
+  }
+}
+
+void EditorGUI::updateAiTarget() {
+  const int layer = _wavePage.currentLayer();
+  _aiBar.setTarget(sana_gui::aiScopeOf(_screen, layer), sana_gui::aiTargetName(_screen, layer));
+}
+
+void EditorGUI::setStatus(const String& text, Box focus) {
+  _statusLine.setText(L("いま触っている: ", "Now touching: ") + text, dontSendNotification);
+  if (focus != Box::Count) {
+    _flowMap.setFocus(focus);
+  }
+}
+
+void EditorGUI::parameterGestureChanged(int parameterIndex, bool starting) {
+  if (starting) {
+    _touched.store(parameterIndex);
+  }
+}
+
+void EditorGUI::updateStatus() {
+  const int index = _touched.load();
+  const auto& params = _processor.getParameters();
+  if (index < 0 || index >= params.size()) {
+    return;
+  }
+  const auto* param = params[index];
+  const String value = param->getCurrentValueAsText();
+  if (index == _shownTouched && value == _shownValue) {
+    return;
+  }
+  const bool newParam = index != _shownTouched;
+  _shownTouched = index;
+  _shownValue = value;
+  const auto* place = _places.find(param);
+  const String where = place != nullptr ? sana_gui::Places::describe(*place) : param->getName(64);
+  setStatus(where + " = " + value + param->getLabel(), Box::Count);
+  if (newParam && place != nullptr) {
+    if (place->box != Box::Count) {
+      _flowMap.setFocus(place->box);
+    } else if (place->screen == Screen::Wave && place->layer >= 0) {
+      _flowMap.setFocus(place->layer == 0 ? Box::Layer1 : Box::Layer2);
     }
   }
 }
 
 void EditorGUI::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
 
-void EditorGUI::Content::paint(Graphics& g) {
-  g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId));
-  g.setColour(sana_gui::colourOf(*this, sana_gui::versionTextColourId));
-  g.setFont(sana_gui::dotFont(32.0f));
-  g.drawFittedText(String("Version ") + JucePlugin_VersionString, getLocalBounds(), Justification::topRight, 1);
-}
+void EditorGUI::Content::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
 
 void EditorGUI::resized() {
   _content.setBounds(baseBounds(_settings));
@@ -181,70 +278,79 @@ void EditorGUI::layoutContent() {
   }
   {
     auto area = bounds.removeFromTop(TOP_BAR_HEIGHT);
-    _viewButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
-    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
-    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2));
+    _menuButton.setBounds(area.removeFromLeft(TOP_BAR_HEIGHT).reduced(4));
+    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2, 4));
+    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2, 4));
     _presetBar.setBounds(area.reduced(4, 4));
   }
-  // 右: AI パネル（下にキャラクター）。左: 通り道の帯・箱の画面・スコープ
+  // 右: チャット（下にキャラクター）
   {
     auto right = bounds.removeFromRight(AI_PANEL_WIDTH).reduced(PANEL_MARGIN);
-    if (_settings.showCharacter) {
-      _character.setBounds(right.removeFromBottom(CHARACTER_HEIGHT));
-      right.removeFromBottom(PANEL_MARGIN);
-    }
+    _character.setBounds(right.removeFromBottom(CHARACTER_HEIGHT));
+    right.removeFromBottom(PANEL_MARGIN);
     _aiBar.setBounds(right);
   }
-  _flowBar.setBounds(bounds.removeFromTop(FLOW_BAR_HEIGHT));
-  if (_settings.showScope) {
-    _scope.setBounds(bounds.removeFromBottom(SCOPE_HEIGHT).reduced(PANEL_MARGIN));
-  }
-  _oscillatorPage.setBounds(bounds);
-  for (auto& page : _boxPages) {
-    if (page != nullptr) {
-      page->setBounds(bounds);
+  _flowMap.setBounds(bounds.removeFromLeft(FLOW_WIDTH).reduced(PANEL_MARGIN));
+  _statusLine.setBounds(bounds.removeFromBottom(STATUS_HEIGHT).reduced(PANEL_MARGIN, 0));
+  {
+    auto tabs = bounds.removeFromTop(TAB_HEIGHT).reduced(PANEL_MARGIN, 2);
+    const int width = tabs.getWidth() / sana_gui::TAB_COUNT;
+    for (auto& tab : _tabs) {
+      tab.setBounds(tabs.removeFromLeft(width).reduced(2, 0));
     }
+  }
+  for (auto* page : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage}) {
+    page->setBounds(bounds);
   }
 }
 
-void EditorGUI::showViewMenu() {
+void EditorGUI::showMenu() {
   PopupMenu scaleMenu;
   for (int i = 0; i < (int)std::size(SCALE_PERCENTS); ++i) {
     const int percent = SCALE_PERCENTS[i];
     scaleMenu.addItem(MENU_SCALE_BASE + i, String(percent) + " %", true,
                       roundToInt(_settings.scale * 100.0f) == percent);
   }
-  PopupMenu themeMenu;
-  for (int i = 0; i < sana_gui::THEME_COUNT; ++i) {
-    const auto id = (sana_gui::ThemeId)i;
-    themeMenu.addItem(MENU_THEME_BASE + i, sana_gui::themeName(id), true, _settings.theme == id);
-  }
   PopupMenu menu;
-  menu.addSubMenu("Size", scaleMenu);
-  menu.addSubMenu("Theme", themeMenu);
-  menu.addItem(MENU_SHOW_SCOPE, "Show scope", true, _settings.showScope);
-  menu.addItem(MENU_SHOW_KEYBOARD, "Show keyboard", true, _settings.showKeyboard);
-  menu.addItem(MENU_SHOW_CHARACTER, "Show character", true, _settings.showCharacter);
+  menu.addSubMenu(L("大きさ", "Size"), scaleMenu);
+  menu.addItem(MENU_SHOW_KEYBOARD, L("鍵盤を出す", "Show keyboard"), true, _settings.showKeyboard);
   if (_voiceAvailable) {
-    menu.addItem(MENU_CHARACTER_VOICE, "Character voice", _settings.showCharacter, _settings.characterVoice);
+    menu.addItem(MENU_CHARACTER_VOICE, L("SANA の声", "Character voice"), true, _settings.characterVoice);
   }
+  menu.addSeparator();
+  menu.addItem(MENU_COPY_PROMPT, L("AI に渡す文をコピー", "Copy prompt"));
+  menu.addItem(MENU_PASTE_JSON, L("AI の答え（JSON）を貼る", "Paste JSON"));
+  menu.addSeparator();
+  menu.addItem(MENU_SETTINGS, L("詳しい設定", "More settings"));
+  menu.addSeparator();
+  menu.addItem(-1, String("Version ") + JucePlugin_VersionString, false);
 
-  menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_viewButton),
+  menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_menuButton),
                      [safe = Component::SafePointer<EditorGUI>(this)](int result) {
-                       if (safe == nullptr || result == 0) {
+                       if (safe == nullptr || result <= 0) {
+                         return;
+                       }
+                       if (result == MENU_COPY_PROMPT) {
+                         SystemClipboard::copyTextToClipboard(safe->_aiBar.promptText());
+                         safe->_aiBar.say(L("AI に渡す文をコピーしましたわ。", "Copied the prompt."));
+                         return;
+                       }
+                       if (result == MENU_PASTE_JSON) {
+                         const auto problem = safe->_aiBar.pasteText(SystemClipboard::getTextFromClipboard());
+                         if (problem.isNotEmpty()) {
+                           safe->_aiBar.say(problem);
+                         }
+                         return;
+                       }
+                       if (result == MENU_SETTINGS) {
+                         safe->showScreen(Screen::Settings);
                          return;
                        }
                        auto s = safe->settings();
                        if (result >= MENU_SCALE_BASE && result < MENU_SCALE_BASE + (int)std::size(SCALE_PERCENTS)) {
                          s.scale = (float)SCALE_PERCENTS[result - MENU_SCALE_BASE] / 100.0f;
-                       } else if (result >= MENU_THEME_BASE && result < MENU_THEME_BASE + sana_gui::THEME_COUNT) {
-                         s.theme = (sana_gui::ThemeId)(result - MENU_THEME_BASE);
-                       } else if (result == MENU_SHOW_SCOPE) {
-                         s.showScope = !s.showScope;
                        } else if (result == MENU_SHOW_KEYBOARD) {
                          s.showKeyboard = !s.showKeyboard;
-                       } else if (result == MENU_SHOW_CHARACTER) {
-                         s.showCharacter = !s.showCharacter;
                        } else if (result == MENU_CHARACTER_VOICE) {
                          s.characterVoice = !s.characterVoice;
                        }

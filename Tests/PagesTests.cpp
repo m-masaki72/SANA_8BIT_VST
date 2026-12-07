@@ -1,12 +1,17 @@
-// エディタの 3 ページ（オシレーター / エフェクト / レイヤー）。表とパレットの編集がパッチに届き、Undo で戻ること
+// G12 の画面（波形をつくる / レイヤー / エフェクト / 詳しい設定）とエディタのつなぎ。
+// 操作はパッチに届いて Undo 1 回で戻り、ホストのパラメータはどれもちょうど 1 か所から触れること
 #include <JuceHeader.h>
 
+#include "DSP/SimpleSteps.h"
 #include "DSP/StepTableState.h"
+#include "EditorGUI.h"
 #include "GUI/Pages.h"
 #include "PluginProcessor.h"
 #include "TestHelpers.h"
 
 using StepTable::RowKind;
+using sana_gui::Box;
+using sana_gui::Screen;
 
 namespace {
 bool sameTable(const StepTable::Table& a, const StepTable::Table& b) {
@@ -19,14 +24,18 @@ void render(Component& c) {
   c.paintEntireComponent(g, true);
 }
 
-// 行の左下から右上へペンでなぞる
-void drawRamp(sana_gui::StepRowEditor& row) {
-  const auto top = (float)sana_gui::StepRowEditor::MARKER_HEIGHT + 2.0f;
-  const auto bottom = (float)row.getHeight() - 2.0f;
-  row.beginStroke({2.0f, bottom});
-  row.continueStroke({(float)row.getWidth() - 2.0f, top});
-  row.endStroke();
+void click(Component& c, Point<int> at) {
+  c.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), at.toFloat(), {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                         &c, &c, Time::getCurrentTime(), at.toFloat(), Time::getCurrentTime(), 1, false));
 }
+
+struct TempDir {
+  TempDir()
+      : dir(File::getSpecialLocation(File::tempDirectory)
+                .getChildFile("SANA_8bit_Tests_" + String::toHexString(Random::getSystemRandom().nextInt64()))) {}
+  ~TempDir() { dir.deleteRecursively(); }
+  File dir;
+};
 }  // namespace
 
 class PagesTests : public UnitTest {
@@ -34,114 +43,251 @@ class PagesTests : public UnitTest {
   PagesTests() : UnitTest("Pages", "GUI") {}
 
   void runTest() override {
-    beginTest("Step edits on the oscillator page go to the patch and undo in one step");
+    beginTest("Every host parameter is reachable from exactly one place");
+    {
+      TempDir tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      for (auto* param : p.getParameters()) {
+        const auto id = dynamic_cast<RangedAudioParameter*>(param)->paramID;
+        expectEquals(editor.places().count(param), 1, id);
+        if (const auto* place = editor.places().find(param)) {
+          expect(sana_gui::Places::describe(*place).isNotEmpty(), id);
+        }
+      }
+    }
+
+    beginTest("Wave page: a pattern tile, the step count and repeat are one undo each");
     {
       PluginProcessor p;
-      sana_gui::OscillatorPage page(p);
-      page.setBounds(0, 0, 960, 390);
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
       auto& patch = p.getPatch();
+      String status;
+      page.onStatus = [&status](const String& text) { status = text; };
+
+      page.selectRow(RowKind::Volume);
       const auto before = patch.snapshot().layers[0].table;
-      expect(sameTable(page.stepTable().table(), before));
-
-      drawRamp(page.stepTable().rowEditor(RowKind::Cutoff));
-      const auto edited = patch.snapshot().layers[0].table;
-      expect(!sameTable(edited, before));
-      expect(sameTable(page.stepTable().table(), edited));
-      expect(!edited.row(RowKind::Cutoff).isEmpty());
-
+      patch.undoManager().clearUndoHistory();
+      page.pickTile(0);  // Pluck
+      const auto row = patch.snapshot().layers[0].table.row(RowKind::Volume);
+      expect(!row.isEmpty());
+      expectEquals(SimpleSteps::matchTile(RowKind::Volume, row), 0);
+      expectEquals(page.tiles().current(), 0);
+      expect(status.contains("Pluck"), status);
       expect(patch.undo());
       page.refreshFromPatch();
       expect(sameTable(patch.snapshot().layers[0].table, before));
-      expect(sameTable(page.stepTable().table(), before));
-      expect(patch.redo());
-      page.refreshFromPatch();
-      expect(sameTable(page.stepTable().table(), edited));
+      expect(!patch.undo(), "one transaction");
+
+      page.pickTile(3);  // Tremolo（くり返す）
+      expect(page.loopButton().getToggleState() && !page.onceButton().getToggleState());
+      patch.undoManager().clearUndoHistory();
+      page.setLoops(false);
+      expect(!SimpleSteps::loops(patch.snapshot().layers[0].table.row(RowKind::Volume)));
+      expect(page.onceButton().getToggleState());
+      expect(patch.undo());
+      expect(SimpleSteps::loops(patch.snapshot().layers[0].table.row(RowKind::Volume)));
+
+      const int count = SimpleSteps::stepCount(patch.snapshot());
+      patch.undoManager().clearUndoHistory();
+      page.changeStepCount(+1);
+      const int next = SimpleSteps::nextStepCount(count, +1);
+      expectEquals(SimpleSteps::stepCount(patch.snapshot()), next);
+      expect(page.stepsControl().text() == String(next));
+      expectEquals(SimpleSteps::matchTile(RowKind::Volume, patch.snapshot().layers[0].table.row(RowKind::Volume)), 3,
+                   "the pattern keeps its shape");
+      expect(patch.undo());
+      expectEquals(SimpleSteps::stepCount(patch.snapshot()), count);
+      render(page);
     }
 
-    beginTest("Switching to L2 shows and edits layer 2 only");
+    beginTest("Wave page: drawing bars is one undo per stroke, L2 is separate");
     {
       PluginProcessor p;
-      sana_gui::OscillatorPage page(p);
-      page.setBounds(0, 0, 960, 390);
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
       auto& patch = p.getPatch();
-      const auto layer1 = patch.snapshot().layers[0].table;
-
       page.showLayer(1);
-      expectEquals(page.currentLayer(), 1);
-      expect(sameTable(page.stepTable().table(), patch.snapshot().layers[1].table));
-      drawRamp(page.stepTable().rowEditor(RowKind::Pitch));
-      const auto data = patch.snapshot();
-      expect(!data.layers[1].table.row(RowKind::Pitch).isEmpty());
-      expect(sameTable(data.layers[0].table, layer1));
+      page.selectRow(RowKind::Pitch);
+      const auto layer1 = patch.snapshot().layers[0].table;
+      const auto before = patch.snapshot().layers[1].table;
+      patch.undoManager().clearUndoHistory();
+      page.editStep(2, 50, true);
+      page.editStep(3, 60, false);
+      const auto row = patch.snapshot().layers[1].table.row(RowKind::Pitch);
+      expectEquals(row.at(2), 50);
+      expectEquals(row.at(3), 60);
+      expect(sameTable(patch.snapshot().layers[0].table, layer1));
+      expect(patch.undo());
+      expect(sameTable(patch.snapshot().layers[1].table, before));
+      expect(!patch.undo(), "one stroke = one undo");
 
-      page.showLayer(0);
-      expect(sameTable(page.stepTable().table(), layer1));
       page.showLayer(5);  // 範囲外は端に寄せる
       expectEquals(page.currentLayer(), 1);
+      render(page);
     }
 
-    beginTest("Palette choices go to the patch; Custom starts from the template");
+    beginTest("Wave page: wave tiles set the brush, clicking a step paints it");
     {
       PluginProcessor p;
-      sana_gui::OscillatorPage page(p);
-      page.setBounds(0, 0, 960, 390);
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
       auto& patch = p.getPatch();
-      auto& palette = page.paletteSelector();
-
-      palette.selectShape(1, Wave::Shape::Triangle);
-      expect(patch.snapshot().layers[0].palette.slots[1].shape == Wave::Shape::Triangle);
-      expectEquals(palette.selector(1).getSelectedItemIndex(), (int)Wave::Shape::Triangle);
-
-      palette.selectShape(2, Wave::Shape::Custom);
-      const auto slot = patch.snapshot().layers[0].palette.slots[2];
-      expect(slot.shape == Wave::Shape::Custom);
-      expect(slot.custom == Wave::roughSineTemplate());
-
-      // 同じ形を選び直しても書かない
-      const int undoCount = patch.undoManager().getNumActionsInCurrentTransaction();
-      palette.selectShape(2, Wave::Shape::Custom);
-      expectEquals(patch.undoManager().getNumActionsInCurrentTransaction(), undoCount);
-
+      page.selectRow(RowKind::Wave);
+      page.pickTile(3);  // Saw
+      expectEquals(page.brush(), 3);
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 3);
+      page.pickTile(5);  // Hit: 筆は前のまま
+      expectEquals(page.brush(), 3);
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 5);
+      patch.undoManager().clearUndoHistory();
+      page.editStep(2, 0, true);
+      expect(SimpleSteps::slotAt(patch.snapshot().layers[0], 2) == Wave::Slot::builtin(Wave::Shape::Saw));
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), -1);
       expect(patch.undo());
-      page.refreshFromPatch();
-      expect(page.paletteSelector().palette().slots[2].shape != Wave::Shape::Custom);
-      expect(page.paletteSelector().palette() == patch.snapshot().layers[0].palette);
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 5);
+      render(page);
     }
 
-    beginTest("Every page renders and the list panel binds each parameter type");
+    beginTest("Wave page: the speed stepper moves the step speed parameter");
     {
       PluginProcessor p;
-      sana_gui::OscillatorPage osc(p);
-      std::vector<std::unique_ptr<Component>> pages;
-      for (int box = 0; box < sana_gui::BOX_COUNT; ++box) {
-        auto page = sana_gui::makeBoxPage(p, (sana_gui::Box)box);
-        const bool layer = box == (int)sana_gui::Box::Layer1 || box == (int)sana_gui::Box::Layer2;
-        expect((page == nullptr) == layer);
-        if (page != nullptr) {
-          expect(page->panelCount() > 0);
-          pages.push_back(std::move(page));
-        }
-      }
-      std::vector<Component*> all{&osc};
-      for (auto& page : pages) {
-        all.push_back(page.get());
-      }
-      for (auto* c : all) {
-        c->setBounds(0, 0, 960, 280);
-        render(*c);
-        c->setBounds(0, 0, 960, 500);
-        render(*c);
-      }
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
+      expectEquals(p.voicingParameters.StepSpeed->get(), 100.0f);
+      page.changeSpeed(+1);
+      expectEquals(p.voicingParameters.StepSpeed->get(), 200.0f);
+      expect(page.speedControl().text().contains("steps/s"), page.speedControl().text());
+      page.changeSpeed(-1);
+      page.changeSpeed(-1);
+      expectEquals(p.voicingParameters.StepSpeed->get(), 50.0f);
+      expect(places.count(p.voicingParameters.StepSpeed) == 1);
+    }
 
+    beginTest("Layer page: brightness writes a flat cutoff row, one undo per drag");
+    {
+      PluginProcessor p;
+      sana_gui::Places places;
+      sana_gui::LayerPage page(p, places);
+      page.setBounds(0, 0, 570, 420);
+      auto& patch = p.getPatch();
+      String status;
+      page.filter(1).onStatus = [&status](const String& text) { status = text; };
+      const auto before = patch.snapshot().layers[1].table;
+      patch.undoManager().clearUndoHistory();
+      page.filter(1).setBrightness(40, true);
+      page.filter(1).setBrightness(30, false);
+      expectEquals(SimpleSteps::brightness(patch.snapshot().layers[1].table.row(RowKind::Cutoff)), 30);
+      expect(patch.snapshot().layers[0].table.row(RowKind::Cutoff).isEmpty());
+      expect(status.contains("Brightness = 30"), status);
+      expect(patch.undo());
+      expect(sameTable(patch.snapshot().layers[1].table, before));
+      expect(!patch.undo());
+      render(page);
+    }
+
+    beginTest("Effects page: cards select the box, every box has controls");
+    {
+      PluginProcessor p;
+      sana_gui::Places places;
+      sana_gui::EffectsPage page(p, places);
+      page.setBounds(0, 0, 570, 420);
+      Box changed = Box::Count;
+      page.onBoxChanged = [&changed](Box box) { changed = box; };
+      for (const auto box : sana_gui::EffectsPage::BOXES) {
+        page.selectBox(box);
+        expect(page.currentBox() == box);
+        expect(page.panel(box).isVisible(), sana_gui::boxTitle(box));
+        render(page);
+      }
+      click(page, page.cardBounds(Box::Echo).getCentre());
+      expect(page.currentBox() == Box::Echo && changed == Box::Echo);
+      expect(!page.panel(Box::Reverb).isVisible());
+      expect(page.typeStrip(Box::Out) == nullptr);
+
+      sana_gui::SettingsPage settings(p, places);
+      settings.setBounds(0, 0, 570, 420);
+      expect(settings.panelCount() > 0);
+      render(settings);
+    }
+
+    beginTest("Editor: tabs, the flow map and help answers open the right screen");
+    {
+      TempDir tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      expect(editor.currentScreen() == Screen::Wave && editor.wavePage().isVisible());
+      expect(editor.tabButton(0).getToggleState());
+      editor.tabButton(2).onClick();
+      expect(editor.currentScreen() == Screen::Effects && editor.effectsPage().isVisible());
+      expect(!editor.wavePage().isVisible());
+      expect(editor.flowMap().screen() == Screen::Effects);
+      render(editor);
+
+      auto& map = editor.flowMap();
+      click(map, map.boxBounds(Box::Layer2).getCentre());
+      expect(editor.currentScreen() == Screen::Wave);
+      expectEquals(editor.wavePage().currentLayer(), 1);
+      expect(map.focus() == Box::Layer2);
+      click(map, map.boxBounds(Box::Reverb).getCentre());
+      expect(editor.currentScreen() == Screen::Effects && editor.effectsPage().currentBox() == Box::Reverb);
+      editor.showBox(Box::Mixer);
+      expect(editor.currentScreen() == Screen::Layer && editor.layerPage().isVisible());
+
+      // チャットで聞くと答えて、[Show me] でその画面を開く
+      auto& bar = editor.aiBar();
+      expect(bar.send("Where is portamento?"));
+      expect(bar.lastAnswer().has_value() && bar.lastAnswer()->topic == "portamento");
+      expect(bar.showPlaceButton().isVisible());
+      expect(bar.log().messages().size() >= 2);
+      bar.showPlaceButton().onClick();
+      expect(editor.currentScreen() == Screen::Settings && editor.settingsPage().isVisible());
+      expect(!editor.tabButton(0).getToggleState() && !editor.tabButton(1).getToggleState());
+      render(editor);
+      editor.settingsPage().closeButton().onClick();
+      expect(editor.currentScreen() == Screen::Layer, "back to the last tab");
+
+      expect(!bar.send("   "), "nothing to send");
+    }
+
+    beginTest("Editor: the status line names the knob being touched and frames its box");
+    {
+      TempDir tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      auto* mix = p.chorusParameters.Mix;
+      mix->beginChangeGesture();
+      mix->setValueNotifyingHost(mix->convertTo0to1(30.0f));
+      mix->endChangeGesture();
+      editor.updateStatus();
+      const auto line = editor.statusLine();
+      expect(line.startsWith("Now touching: "), line);
+      expect(line.contains(mix->getCurrentValueAsText()), line);
+      expect(editor.flowMap().focus() == Box::Chorus);
+
+      editor.wavePage().changeStepCount(+1);  // 空のパッチでは何もしない（落ちない）
+      editor.layerPage().filter(0).setBrightness(50, true);
+      expect(editor.statusLine().contains("Brightness = 50"), editor.statusLine());
+    }
+
+    beginTest("The list panel binds each parameter type");
+    {
+      PluginProcessor p;
       ParameterListPanel panel("TEST", {{p.layer2Parameters.Enable, "On", ""},
-                                                 {p.layer2Parameters.Level, "Level", "%"},
-                                                 {p.layer2Parameters.DetuneSemi, "Semi", ""},
-                                                 {p.layer2Parameters.FilterType, "Filter", ""}});
+                                        {p.layer2Parameters.Level, "Level", "%"},
+                                        {p.layer2Parameters.DetuneSemi, "Semi", ""},
+                                        {p.layer2Parameters.FilterType, "Filter", ""}});
       expectEquals(panel.itemCount(), 4);
       expect(dynamic_cast<SwitchButton*>(&panel.item(0)) != nullptr);
       expect(dynamic_cast<TextSlider*>(&panel.item(1)) != nullptr);
       expect(dynamic_cast<TextSlider*>(&panel.item(2)) != nullptr);
       expect(dynamic_cast<TextSelector*>(&panel.item(3)) != nullptr);
+      panel.setLabelWidth(100);
       panel.setBounds(0, 0, 200, 200);
       render(panel);
 
@@ -149,203 +295,6 @@ class PagesTests : public UnitTest {
       sana_test::setParam(p, "L2_LAYER_LEVEL", 25.0f);
       panel.item(1).syncFromParameter();
       expectEquals((float)dynamic_cast<TextSlider&>(panel.item(1)).slider.getValue(), 25.0f);
-    }
-
-    beginTest("More: closed pages show the common controls, open pages show everything");
-    {
-      PluginProcessor p;
-      int pagesWithMore = 0;
-      for (int box = 0; box < sana_gui::BOX_COUNT; ++box) {
-        auto page = sana_gui::makeBoxPage(p, (sana_gui::Box)box);
-        if (page == nullptr) {
-          continue;
-        }
-        page->setBounds(0, 0, 700, 280);
-        expect(!page->expanded());
-        expect(page->moreButton().isVisible() == page->hasMore());
-        pagesWithMore += page->hasMore() ? 1 : 0;
-        auto countShown = [this, &page] {
-          int shown = 0;
-          for (int i = 0; i < page->panelCount(); ++i) {
-            auto& panel = page->panel(i);
-            if (!panel.isVisible()) {
-              continue;
-            }
-            if (auto* list = dynamic_cast<ParameterListPanel*>(&panel)) {
-              shown += list->shownCount();
-              for (int j = 0; j < list->itemCount(); ++j) {
-                expect(list->item(j).isVisible() == (j < list->shownCount()));
-              }
-            } else {
-              shown += 100;
-            }
-          }
-          return shown;
-        };
-        const int closed = countShown();
-        expect(closed > 0, "something is always shown");
-        bool changed = false;
-        page->onExpandedChanged = [&changed](bool) { changed = true; };
-        page->moreButton().onClick();
-        expect(changed && page->expanded());
-        const int open = countShown();
-        expect(page->hasMore() ? open > closed : open == closed);
-        for (int i = 0; i < page->panelCount(); ++i) {
-          expect(page->panel(i).isVisible(), "every panel is shown when open");
-          if (auto* list = dynamic_cast<ParameterListPanel*>(&page->panel(i))) {
-            expectEquals(list->shownCount(), list->itemCount());
-          }
-        }
-        render(*page);
-      }
-      expect(pagesWithMore >= 4);
-
-      sana_gui::OscillatorPage osc(p);
-      osc.setBounds(0, 0, 760, 280);
-      expect(!osc.expanded() && !osc.paletteSelector().isVisible());
-      osc.moreButton().onClick();
-      expect(osc.expanded() && osc.paletteSelector().isVisible());
-      render(osc);
-    }
-
-    beginTest("Signal flow bar: boxes in order, statuses follow the parameters, a click selects");
-    {
-      using sana_gui::Box;
-      PluginProcessor p;
-      sana_gui::SignalFlowBar bar(p);
-      bar.setBounds(0, 0, 960, 64);
-      render(bar);
-      for (int i = 0; i + 1 < sana_gui::BOX_COUNT; ++i) {
-        const auto a = bar.boxBounds((Box)i);
-        const auto b = bar.boxBounds((Box)(i + 1));
-        expect(!a.isEmpty() && bar.getLocalBounds().contains(a));
-        expect(!a.intersects(b));
-        if (i >= (int)Box::Mixer) {
-          expect(a.getRight() < b.getX());  // MIXER から右へ処理の順
-        }
-      }
-
-      sana_test::setParam(p, "L2_LAYER_ENABLE", 0.0f);
-      sana_test::setParam(p, "REVERB_MIX", 0.0f);
-      bar.refresh();
-      expect(!bar.status(Box::Layer2).active);
-      expectEquals(bar.status(Box::Layer2).summary, String("OFF"));
-      expect(!bar.status(Box::Reverb).active);
-      sana_test::setParam(p, "L2_LAYER_ENABLE", 1.0f);
-      sana_test::setParam(p, "REVERB_MIX", 40.0f);
-      bar.refresh();
-      expect(bar.status(Box::Layer2).active && bar.status(Box::Layer2).summary != "OFF");
-      expect(bar.status(Box::Reverb).active);
-      expect(bar.status(Box::Reverb).summary.contains("40"));
-      render(bar);
-
-      Box fired = Box::Count;
-      bar.onSelect = [&](Box box) { fired = box; };
-      bar.setSelected(Box::Echo);
-      expect(bar.selected() == Box::Echo && fired == Box::Count);  // setSelected は知らせない
-      const auto centre = bar.boxBounds(Box::Circuit).getCentre().toFloat();
-      bar.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), centre, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                               &bar, &bar, Time::getCurrentTime(), centre, Time::getCurrentTime(), 1, false));
-      expect(bar.selected() == Box::Circuit && fired == Box::Circuit);
-    }
-
-    beginTest("Layer cards: the dot switches the layer, the bar drags the level, one gesture each");
-    {
-      using sana_gui::Box;
-      PluginProcessor p;
-      sana_gui::SignalFlowBar bar(p);
-      bar.setBounds(0, 0, 960, 64);
-      auto& params = *p.layerParameters()[1];
-      auto press = [&](Point<int> at, bool drag) {
-        const auto pos = at.toFloat();
-        MouseEvent e(Desktop::getInstance().getMainMouseSource(), pos, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bar, &bar,
-                     Time::getCurrentTime(), pos, Time::getCurrentTime(), 1, false);
-        if (drag) {
-          bar.mouseDrag(e);
-        } else {
-          bar.mouseDown(e);
-        }
-      };
-      for (int layer = 0; layer < 2; ++layer) {
-        const auto card = bar.boxBounds(layer == 0 ? Box::Layer1 : Box::Layer2);
-        for (auto r : {bar.powerBounds(layer), bar.waveBounds(layer), bar.levelBounds(layer)}) {
-          expect(!r.isEmpty() && card.contains(r));
-        }
-        expect(!bar.powerBounds(layer).intersects(bar.levelBounds(layer)));
-      }
-
-      const bool wasOn = params.Enable->get();
-      bar.setSelected(Box::Echo);
-      press(bar.powerBounds(1).getCentre(), false);
-      expect(params.Enable->get() != wasOn);
-      expect(bar.selected() == Box::Echo);  // オン／オフでは選ばない
-      press(bar.powerBounds(1).getCentre(), false);
-      expect(params.Enable->get() == wasOn);
-
-      const auto level = bar.levelBounds(1);
-      press({level.getX() + level.getWidth() / 4, level.getCentreY()}, false);
-      expectWithinAbsoluteError(params.Level->get(), 25.0f, 2.0f);
-      press({level.getRight() + 30, level.getCentreY()}, true);  // 帯の外まで引いても 100 % で止まる
-      expectWithinAbsoluteError(params.Level->get(), 100.0f, 0.01f);
-      press({level.getX() - 30, level.getCentreY()}, true);
-      expectWithinAbsoluteError(params.Level->get(), 0.0f, 0.01f);
-      bar.mouseUp(MouseEvent(Desktop::getInstance().getMainMouseSource(), {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bar,
-                             &bar, Time::getCurrentTime(), {}, Time::getCurrentTime(), 1, false));
-      expect(bar.selected() == Box::Echo);
-      expect(!bar.status(Box::Layer2).active);  // 音量 0 は効いていない
-      expectWithinAbsoluteError(bar.levelAt(1, level.getCentreX()), 50.0f, 2.0f);
-
-      // パレット A の形が変わると波形を作り直す（描けること）
-      auto data = p.getPatch().snapshot().layers[0].palette;
-      data.slots[0] = Wave::Slot::builtin(Wave::Shape::NoiseWhite);
-      p.getPatch().setLayerPalette(0, data);
-      bar.refresh();
-      render(bar);
-    }
-
-    beginTest("SEQUENCE list: rows in order, empty rows have no line, a click selects, the playhead follows the monitor");
-    {
-      PlayMonitor monitor;
-      sana_gui::SequenceList list(monitor);
-      list.setBounds(0, 0, 150, 260);
-      StepTable::Table table;
-      table.rows[(size_t)RowKind::Volume].steps = {15, 10, 5, 0};
-      table.rows[(size_t)RowKind::Cutoff].steps = {0, 100};
-      list.setTable(0, table);
-
-      // 上から Volume / Pitch / Arp / Cutoff / Wave、L1 の下に L2
-      int lastY = -1;
-      for (int layer = 0; layer < 2; ++layer) {
-        for (const auto kind : sana_gui::SequenceList::ORDER) {
-          const auto r = list.rowBounds(layer, kind);
-          expect(!r.isEmpty() && list.getLocalBounds().contains(r));
-          expectGreaterThan(r.getY(), lastY);
-          lastY = r.getY();
-        }
-      }
-      const auto volume = list.linePoints(0, RowKind::Volume);
-      expectEquals((int)volume.size(), 4);
-      expect(volume[0].y < volume[3].y, "louder is higher");
-      expect(list.linePoints(0, RowKind::Pitch).empty());
-      expect(list.linePoints(1, RowKind::Volume).empty());
-      const auto line = list.lineBounds(0, RowKind::Cutoff);
-      expectWithinAbsoluteError(list.linePoints(0, RowKind::Cutoff)[1].y, line.getY(), 0.01f);
-
-      int selectedLayer = -1;
-      list.onSelect = [&selectedLayer](int layer, RowKind) { selectedLayer = layer; };
-      const auto at = list.rowBounds(1, RowKind::Cutoff).getCentre().toFloat();
-      list.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), at, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                &list, &list, Time::getCurrentTime(), at, Time::getCurrentTime(), 1, false));
-      expectEquals(selectedLayer, 1);
-      expect(list.selectedLayer() == 1 && list.selectedRow() == RowKind::Cutoff);
-
-      expectLessThan(list.playheadX(0, RowKind::Volume), 0.0f);
-      monitor.setStep(0, (int)RowKind::Volume, 2);
-      monitor.setStep(0, (int)RowKind::Pitch, 0);  // 空の行には線を出さない
-      list.poll();
-      expectWithinAbsoluteError(list.playheadX(0, RowKind::Volume), volume[2].x, 0.01f);
-      expectLessThan(list.playheadX(0, RowKind::Pitch), 0.0f);
-      render(list);
     }
 
     beginTest("PlayMonitor gets the newest voice's step per layer and row, -1 when silent");

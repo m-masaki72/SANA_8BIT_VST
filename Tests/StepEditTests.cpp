@@ -1,8 +1,7 @@
-// ステップ表の編集操作（StepEdit）と、表の編集画面（StepTableEditor）のテスト
+// ステップ表の編集操作（StepEdit）のテスト
 #include <JuceHeader.h>
 
 #include "DSP/StepEdit.h"
-#include "GUI/StepTableEditor.h"
 
 using StepTable::Row;
 using StepTable::RowKind;
@@ -18,30 +17,15 @@ bool inRange(const Row& row, RowKind kind) {
   return true;
 }
 
-void render(Component& c) {
-  Image img(Image::ARGB, jmax(1, c.getWidth()), jmax(1, c.getHeight()), true);
-  Graphics g(img);
-  c.paintEntireComponent(g, true);
-}
-
-// 幅 160・表の高さ 100 にしておくと、16 列なら 1 列 10 px、Volume は y = 112 - 100 * v / 15
-constexpr int EDITOR_WIDTH = 160;
-constexpr int PLOT_HEIGHT = 100;
-float yForVolume(int v) {
-  return (float)sana_gui::StepRowEditor::MARKER_HEIGHT + (float)PLOT_HEIGHT * (1.0f - (float)v / 15.0f);
-}
-float xForStep(int i) { return (float)i * 10.0f + 5.0f; }
 }  // namespace
 
 class StepEditTests : public UnitTest {
  public:
-  StepEditTests() : UnitTest("Step table editing", "GUI") {}
+  StepEditTests() : UnitTest("Step table editing", "DSP") {}
 
   void runTest() override {
     testOperations();
     testShapes();
-    testEditor();
-    testPanel();
   }
 
  private:
@@ -229,204 +213,6 @@ class StepEditTests : public UnitTest {
       StepEdit::applyShape(r, RowKind::Volume, StepEdit::Shape::Decay, 8, 1.0f);
       expect(r.length.tempoSync);
       expectEquals(r.length.division, 32);
-    }
-  }
-
-  void testEditor() {
-    using sana_gui::StepRowEditor;
-    using sana_gui::StepTool;
-    using sana_gui::StepToolState;
-
-    beginTest("Coordinates map to steps and values");
-    {
-      StepToolState tools;
-      StepRowEditor e(RowKind::Volume, tools);
-      e.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      expectEquals(e.columns(), StepEdit::DEFAULT_LENGTH);
-      expectEquals(e.stepAt(xForStep(3)), 3);
-      expectEquals(e.stepAt(-50.0f), 0);
-      expectEquals(e.stepAt(9999.0f), 15);
-      expectEquals(e.valueAt(yForVolume(15)), 15);
-      expectEquals(e.valueAt(yForVolume(0)), 0);
-      expectEquals(e.valueAt(yForVolume(6)), 6);
-      expectEquals(e.valueAt(-100.0f), 15);
-
-      StepRowEditor wave(RowKind::Wave, tools);
-      wave.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      expectEquals(wave.valueAt(StepRowEditor::MARKER_HEIGHT + 5.0f), 3);
-      expectEquals(wave.valueAt(StepRowEditor::MARKER_HEIGHT + 95.0f), 0);
-    }
-
-    beginTest("Pen draws a continuous stroke and reports one gesture");
-    {
-      StepToolState tools;
-      StepRowEditor e(RowKind::Volume, tools);
-      e.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      int gestures = 0, changes = 0;
-      e.onChange = [&](const Row&, bool newGesture) {
-        ++changes;
-        gestures += newGesture ? 1 : 0;
-      };
-      e.beginStroke({xForStep(0), yForVolume(0)});
-      expectEquals((int)e.row().steps.size(), StepEdit::DEFAULT_LENGTH);  // 空の行に描き始めると 16 ステップ
-      e.continueStroke({xForStep(4), yForVolume(12)});  // 間の 1〜3 も埋まる
-      e.endStroke();
-      expectEquals(gestures, 1);
-      expectEquals(changes, 2);
-      expect(std::vector<int>(e.row().steps.begin(), e.row().steps.begin() + 5) ==
-             std::vector<int>{0, 3, 6, 9, 12});
-      expectEquals(e.row().at(5), 15);
-
-      // 描いている間は外からの行の差し替えを無視する
-      e.beginStroke({xForStep(8), yForVolume(1)});
-      e.setRow(Row{});
-      expect(!e.row().isEmpty());
-      e.endStroke();
-      e.setRow(Row{});
-      expect(e.row().isEmpty());
-    }
-
-    beginTest("Line tool redraws from the start point while dragging");
-    {
-      StepToolState tools;
-      tools.tool = StepTool::Line;
-      StepRowEditor e(RowKind::Volume, tools);
-      e.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      e.beginStroke({xForStep(0), yForVolume(0)});
-      e.continueStroke({xForStep(6), yForVolume(15)});
-      e.continueStroke({xForStep(3), yForVolume(3)});  // 戻すと前の線は消える
-      e.endStroke();
-      expect(std::vector<int>(e.row().steps.begin(), e.row().steps.begin() + 4) == std::vector<int>{0, 1, 2, 3});
-      expectEquals(e.row().at(6), 15);  // 元の値（空の行の既定値）
-    }
-
-    beginTest("Select, copy and paste through the shared clipboard");
-    {
-      StepToolState tools;
-      StepRowEditor e(RowKind::Volume, tools);
-      e.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      Row r;
-      r.steps = {1, 2, 3, 4, 5, 6, 7, 8};
-      e.setRow(r);
-      expect(!e.copySelection());  // 範囲なし
-
-      tools.tool = StepTool::Select;
-      int changes = 0;
-      e.onChange = [&](const Row&, bool) { ++changes; };
-      // 8 列なら 1 列 20 px
-      e.beginStroke({50.0f, 50.0f});
-      e.continueStroke({10.0f, 50.0f});
-      e.endStroke();
-      expectEquals(changes, 0);
-      expect(e.selection() == std::make_pair(0, 2));
-      expect(e.copySelection());
-      expect(tools.clipboard == std::vector<int>{1, 2, 3});
-
-      StepRowEditor other(RowKind::Volume, tools);
-      other.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      other.setRow(r);
-      other.setSelection(7, 6);
-      expect(other.selection() == std::make_pair(6, 7));
-      expect(other.pasteAtSelection());
-      expect(other.row().steps == std::vector<int>{1, 2, 3, 4, 5, 6, 1, 2, 3});
-
-      // 範囲が行より長くなったら外す
-      other.setSelection(8, 8);
-      other.setRow(r);
-      expect(other.selection() == std::make_pair(-1, -1));
-    }
-
-    beginTest("Markers can be grabbed and dragged along the top band");
-    {
-      StepToolState tools;
-      StepRowEditor e(RowKind::Volume, tools);
-      e.setSize(EDITOR_WIDTH, StepRowEditor::MARKER_HEIGHT + PLOT_HEIGHT);
-      Row r;
-      r.steps.assign(16, 10);
-      r.loopStart = 2;
-      r.loopEnd = 5;
-      r.releasePoint = 9;
-      e.setRow(r);
-      int gestures = 0;
-      e.onChange = [&](const Row&, bool newGesture) { gestures += newGesture ? 1 : 0; };
-
-      expect(e.markerAt({xForStep(2), 4.0f}) == StepRowEditor::Marker::LoopStart);
-      expect(e.markerAt({xForStep(5), 4.0f}) == StepRowEditor::Marker::LoopEnd);
-      expect(e.markerAt({xForStep(9), 4.0f}) == StepRowEditor::Marker::Release);
-      expect(e.markerAt({xForStep(7), 4.0f}) == StepRowEditor::Marker::None);
-      expect(e.markerAt({xForStep(2), 50.0f}) == StepRowEditor::Marker::None);  // 表の上は印ではない
-
-      e.beginMarkerDrag(StepRowEditor::Marker::LoopStart);
-      e.dragMarkerTo(xForStep(0));
-      e.dragMarkerTo(xForStep(8));  // 終わりを越えない
-      e.endMarkerDrag();
-      expectEquals(e.row().loopStart, 5);
-      expectEquals(e.row().loopEnd, 5);
-      expectEquals(gestures, 1);
-
-      e.beginMarkerDrag(StepRowEditor::Marker::Release);
-      e.dragMarkerTo(xForStep(12));
-      e.endMarkerDrag();
-      expectEquals(e.row().releasePoint, 12);
-      expectEquals(gestures, 2);
-
-      e.beginMarkerDrag(StepRowEditor::Marker::LoopEnd);
-      e.dragMarkerTo(xForStep(15));
-      e.endMarkerDrag();
-      expectEquals(e.row().loopEnd, 15);
-    }
-  }
-
-  void testPanel() {
-    using sana_gui::StepTablePanel;
-
-    beginTest("The panel forwards row edits as whole-table changes");
-    {
-      StepTablePanel panel;
-      panel.setSize(600, 400);
-      StepTable::Table seen;
-      int gestures = 0;
-      panel.onChange = [&](const StepTable::Table& t, bool newGesture) {
-        seen = t;
-        gestures += newGesture ? 1 : 0;
-      };
-      panel.applyShape(RowKind::Arpeggio, StepEdit::Shape::ArpMajor, 12, 0.0f);
-      expectEquals(gestures, 1);
-      expectEquals((int)seen.row(RowKind::Arpeggio).steps.size(), 12);
-      expect(seen.row(RowKind::Volume).isEmpty());
-      expect(panel.table().row(RowKind::Arpeggio).steps == seen.row(RowKind::Arpeggio).steps);
-
-      StepTable::Table t;
-      t.row(RowKind::Volume).steps = {15, 10, 5};
-      panel.setTable(t);
-      expect(panel.rowEditor(RowKind::Volume).row().steps == std::vector<int>{15, 10, 5});
-      expect(panel.rowEditor(RowKind::Arpeggio).row().isEmpty());
-
-      panel.setTool(sana_gui::StepTool::Line);
-      expect(panel.tools().tool == sana_gui::StepTool::Line);
-    }
-
-    beginTest("Every row kind renders, empty and filled");
-    {
-      StepTablePanel panel;
-      panel.setSize(600, 400);
-      render(panel);
-      StepTable::Table t;
-      for (int k = 0; k < StepTable::ROW_COUNT; ++k) {
-        auto& row = t.rows[(size_t)k];
-        StepEdit::setLength(row, (RowKind)k, 32);
-        StepEdit::drawLine(row, (RowKind)k, 0, -2000, 31, 2000);
-        StepEdit::setLoop(row, (RowKind)k, 4, 20);
-        StepEdit::setRelease(row, (RowKind)k, 10);
-        row.interpolation = StepTable::Interpolation::Linear;
-        row.sanitize((RowKind)k);
-      }
-      panel.setTable(t);
-      panel.rowEditor(RowKind::Pitch).setSelection(2, 6);
-      render(panel);
-      panel.setSize(0, 0);
-      render(panel);
-      expect(true);
     }
   }
 };

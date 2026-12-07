@@ -277,21 +277,24 @@ class AiSessionTests : public UnitTest {
       {
         EditorGUI editor(p, temp.file);
         using sana_gui::Box;
+        using sana_gui::Screen;
         expect(!editor.aiBar().all());
-        expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_LAYER1);  // 最初は L1 の箱
-        const std::pair<Box, int> expected[] = {{Box::Layer1, PresetFormat::SCOPE_LAYER1},
-                                                {Box::Layer2, PresetFormat::SCOPE_LAYER2},
-                                                {Box::Mixer, PresetFormat::SCOPE_LAYERS},
-                                                {Box::Circuit, PresetFormat::SCOPE_EFFECTS},
-                                                {Box::Chorus, PresetFormat::SCOPE_EFFECTS},
-                                                {Box::Echo, PresetFormat::SCOPE_EFFECTS},
-                                                {Box::Reverb, PresetFormat::SCOPE_EFFECTS},
-                                                {Box::Out, PresetFormat::SCOPE_LAYERS}};
+        expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_LAYER1);  // 最初は波形の画面の L1
+        const std::pair<Box, int> expected[] = {
+            {Box::Layer1, PresetFormat::SCOPE_LAYER1},
+            {Box::Layer2, PresetFormat::SCOPE_LAYER2},
+            {Box::Mixer, PresetFormat::SCOPE_LAYER1 | PresetFormat::SCOPE_LAYER2 | PresetFormat::SCOPE_LAYERS},
+            {Box::Circuit, PresetFormat::SCOPE_EFFECTS},
+            {Box::Reverb, PresetFormat::SCOPE_EFFECTS},
+            {Box::Out, PresetFormat::SCOPE_EFFECTS}};
         for (const auto& [box, scope] : expected) {
           editor.showBox(box);
           expectEquals(editor.aiBar().scope(), scope);
-          expectEquals(editor.aiBar().targetName(), sana_gui::aiTargetName(box));
+          expectEquals(editor.aiBar().targetName(),
+                       sana_gui::aiTargetName(editor.currentScreen(), editor.wavePage().currentLayer()));
         }
+        editor.showScreen(Screen::Settings);
+        expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_LAYERS);
         editor.aiBar().setAll(true);
         editor.aiBar().onAllChanged(true);
         expect(editor.settings().aiAll);
@@ -329,8 +332,8 @@ class AiSessionTests : public UnitTest {
       TempFile temp;
       PluginProcessor p;
       EditorGUI editor(p, temp.file);
-      for (int box = 0; box < sana_gui::BOX_COUNT; ++box) {
-        editor.showBox((sana_gui::Box)box);
+      for (int screen = 0; screen < (int)sana_gui::Screen::Count; ++screen) {
+        editor.showScreen((sana_gui::Screen)screen);
         StringArray problems;
         std::function<void(Component&, const String&)> check = [&](Component& parent, const String& path) {
           for (auto* child : parent.getChildren()) {

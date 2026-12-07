@@ -1,454 +1,774 @@
 #include "Pages.h"
 
-#include "../DSP/RowPresets.h"
+#include "../DSP/SimpleSteps.h"
 #include "../PluginProcessor.h"
+#include "Theme.h"
 
 namespace sana_gui {
 
 namespace {
-constexpr int PANEL_MARGIN = 3;
-constexpr int SEQUENCE_WIDTH = 150;
-constexpr int PALETTE_LABEL_WIDTH = 20;
-constexpr int PALETTE_ROW_HEIGHT = 24;
-constexpr int KNOBS_WIDTH = 230;
-constexpr int KNOB_ROWS = 7;
+constexpr int MARGIN = 3;
+constexpr int BAR_HEIGHT = 28;
+constexpr int TAB_HEIGHT = 26;
+constexpr int HINT_HEIGHT = 16;
+constexpr int LABEL_WIDTH = 84;
+constexpr int CARD_TITLE_HEIGHT = 22;
+constexpr int EFFECT_CARD_HEIGHT = 46;
+constexpr int TYPE_WIDTH = 112;
 
-const char* const SLOT_NAMES[Wave::PALETTE_SIZE] = {"A", "B", "C", "D"};
+using StepTable::RowKind;
+
+struct Entry {
+  RangedAudioParameter* param;
+  String label;
+  String unit;
+};
+
+// パネルを作り、つまみの場所を Places へ登録する
+std::unique_ptr<ParameterListPanel> makeList(Places& places, ParamPlace base, const String& title,
+                                             const std::vector<Entry>& entries, int rows = 0) {
+  std::vector<ParameterListPanel::Item> items;
+  for (const auto& e : entries) {
+    items.push_back({e.param, e.label.toStdString(), e.unit.toStdString()});
+    auto place = base;
+    place.group = title;
+    place.label = e.label;
+    places.add(e.param, place);
+  }
+  auto panel = std::make_unique<ParameterListPanel>(title, items, rows);
+  panel->setLabelWidth(LABEL_WIDTH);
+  return panel;
+}
+
+String rowTitle(RowKind kind) {
+  switch (kind) {
+    case RowKind::Volume: return L("音量", "Volume");
+    case RowKind::Pitch: return L("音程", "Pitch");
+    case RowKind::Wave: return L("波形", "Wave");
+    case RowKind::Arpeggio: return L("アルペジオ", "Arpeggio");
+    case RowKind::Cutoff: return L("明るさ", "Brightness");
+  }
+  return {};
+}
+
+String layerName(int layer) { return "L" + String(layer + 1); }
+
+void setOn(TextButton& button, bool on) {
+  button.setClickingTogglesState(false);
+  button.setToggleState(on, dontSendNotification);
+}
 }  // namespace
 
 //==============================================================================
-PaletteSelector::PaletteSelector() {
-  for (int slot = 0; slot < Wave::PALETTE_SIZE; ++slot) {
-    auto box = std::make_unique<ComboBox>(String("Wave ") + SLOT_NAMES[slot]);
-    for (int s = 0; s < Wave::SHAPE_COUNT; ++s) {
-      box->addItem(Wave::shapeName((Wave::Shape)s), s + 1);
+void Places::add(const AudioProcessorParameter* param, ParamPlace place) {
+  if (param != nullptr) {
+    _items.emplace_back(param, std::move(place));
+  }
+}
+
+const ParamPlace* Places::find(const AudioProcessorParameter* param) const {
+  for (const auto& [p, place] : _items) {
+    if (p == param) {
+      return &place;
     }
-    box->onChange = [this, slot, b = box.get()] {
-      const int index = b->getSelectedItemIndex();
-      if (index >= 0) {
-        selectShape(slot, (Wave::Shape)index);
+  }
+  return nullptr;
+}
+
+int Places::count(const AudioProcessorParameter* param) const {
+  int n = 0;
+  for (const auto& item : _items) {
+    n += item.first == param ? 1 : 0;
+  }
+  return n;
+}
+
+String Places::describe(const ParamPlace& place) {
+  const String sep = String::fromUTF8(" \xe2\x80\xba ");
+  StringArray parts;
+  parts.add(place.screen == Screen::Count ? L("プリセット", "Preset") : screenTitle(place.screen));
+  if (place.layer >= 0) {
+    parts.add(layerName(place.layer));
+  }
+  if (place.group.isNotEmpty() && place.group != place.label) {
+    parts.add(place.group);
+  }
+  parts.add(place.label);
+  return parts.joinIntoString(sep);
+}
+
+//==============================================================================
+Stepper::Stepper(String caption) {
+  _caption.setText(caption, dontSendNotification);
+  _caption.setJustificationType(Justification::centredRight);
+  _value.setJustificationType(Justification::centred);
+  _minus.onClick = [this] {
+    if (onStep) {
+      onStep(-1);
+    }
+  };
+  _plus.onClick = [this] {
+    if (onStep) {
+      onStep(1);
+    }
+  };
+  addAndMakeVisible(_caption);
+  addAndMakeVisible(_value);
+  addAndMakeVisible(_minus);
+  addAndMakeVisible(_plus);
+}
+
+void Stepper::setText(const String& text) { _value.setText(text, dontSendNotification); }
+
+void Stepper::resized() {
+  auto area = getLocalBounds();
+  const int button = std::min(24, area.getHeight());
+  _caption.setBounds(area.removeFromLeft(std::min(62, area.getWidth() / 3)));
+  _minus.setBounds(area.removeFromLeft(button).reduced(1));
+  _plus.setBounds(area.removeFromRight(button).reduced(1));
+  _value.setBounds(area);
+}
+
+//==============================================================================
+WavePage::WavePage(PluginProcessor& p, Places& places)
+    : _processor(p),
+      _patch(p.getPatch()),
+      _tree(p.getPatch().tree()),
+      _steps(L("ステップ", "Steps")),
+      _speed(L("速さ", "Speed")),
+      _bars(p.getPlayMonitor()) {
+  setName("WavePage");
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    auto& button = _layerButtons[(size_t)layer];
+    button.setButtonText(layerName(layer));
+    button.setTooltip(L("編集するレイヤー", "Layer to edit"));
+    button.onClick = [this, layer] {
+      showLayer(layer);
+      if (onLayerChanged) {
+        onLayerChanged(layer);
       }
     };
-    addAndMakeVisible(*box);
-    _selectors[(size_t)slot] = std::move(box);
+    addAndMakeVisible(button);
   }
-  setPalette(_palette);
-}
-
-void PaletteSelector::setPalette(const Wave::Palette& palette) {
-  _palette = palette;
-  for (int slot = 0; slot < Wave::PALETTE_SIZE; ++slot) {
-    _selectors[(size_t)slot]->setSelectedItemIndex((int)_palette.slots[(size_t)slot].shape, dontSendNotification);
+  for (int i = 0; i < SimpleSteps::ROW_TAB_COUNT; ++i) {
+    auto& button = _rowButtons[(size_t)i];
+    button.setButtonText(rowTitle(SimpleSteps::ROWS[i]));
+    button.onClick = [this, i] { selectRow(SimpleSteps::ROWS[i]); };
+    addAndMakeVisible(button);
   }
-}
+  _loop.setButtonText(L("くり返す", "Repeat"));
+  _loop.setTooltip(L("この行を最後まで行ったら最初へ戻る", "Loop this row while the note is held"));
+  _loop.onClick = [this] { setLoops(true); };
+  _once.setButtonText(L("1回だけ", "Once"));
+  _once.setTooltip(L("この行を 1 回だけ進めて最後の値で止まる", "Play this row once and hold the last value"));
+  _once.onClick = [this] { setLoops(false); };
+  addAndMakeVisible(_loop);
+  addAndMakeVisible(_once);
 
-void PaletteSelector::selectShape(int slot, Wave::Shape shape) {
-  if (slot < 0 || slot >= Wave::PALETTE_SIZE) {
-    return;
-  }
-  auto& current = _palette.slots[(size_t)slot];
-  if (current.shape == shape) {
-    return;
-  }
-  current = shape == Wave::Shape::Custom ? Wave::Slot::customOf(Wave::roughSineTemplate()) : Wave::Slot::builtin(shape);
-  _selectors[(size_t)slot]->setSelectedItemIndex((int)shape, dontSendNotification);
-  if (onChange) {
-    onChange(_palette);
-  }
-}
+  _steps.onStep = [this](int dir) { changeStepCount(dir); };
+  _steps.minus().setTooltip(L("ステップを減らす（全部の行）", "Fewer steps (every row)"));
+  _steps.plus().setTooltip(L("ステップを増やす（全部の行）", "More steps (every row)"));
+  _speed.onStep = [this](int dir) { changeSpeed(dir); };
+  addAndMakeVisible(_steps);
+  addAndMakeVisible(_speed);
+  places.add(p.voicingParameters.StepSpeed, {Screen::Wave, Box::Count, -1, L("ステップ", "Steps"), L("速さ", "Speed")});
 
-void PaletteSelector::paint(Graphics& g) {
-  g.setColour(findColour(Label::textColourId));
-  g.setFont(Font(FontOptions(14.0f, Font::bold)));
-  for (int slot = 0; slot < Wave::PALETTE_SIZE; ++slot) {
-    const auto box = _selectors[(size_t)slot]->getBounds();
-    g.drawText(SLOT_NAMES[slot], 0, box.getY(), PALETTE_LABEL_WIDTH, box.getHeight(), Justification::centred);
-  }
-}
-
-void PaletteSelector::resized() {
-  auto area = getLocalBounds();
-  const int rowHeight = std::min(PALETTE_ROW_HEIGHT, area.getHeight() / Wave::PALETTE_SIZE);
-  area = area.withSizeKeepingCentre(area.getWidth(), rowHeight * Wave::PALETTE_SIZE);
-  for (auto& box : _selectors) {
-    box->setBounds(area.removeFromTop(rowHeight).withTrimmedLeft(PALETTE_LABEL_WIDTH).reduced(1));
-  }
-}
-
-//==============================================================================
-MoreButton::MoreButton() {
-  setExpanded(false);
-  setTooltip("Show or hide the less common controls");
-  onClick = [this] {
-    setExpanded(!_expanded);
-    if (onExpandedChanged) {
-      onExpandedChanged(_expanded);
-    }
-  };
-}
-
-void MoreButton::setExpanded(bool expanded) {
-  _expanded = expanded;
-  setButtonText(String::fromUTF8(expanded ? "\xe2\x96\xbe Less" : "\xe2\x96\xb8 More"));
-}
-
-//==============================================================================
-OscillatorPage::OscillatorPage(PluginProcessor& p)
-    : _patch(p.getPatch()), _tree(p.getPatch().tree()), _sequence(p.getPlayMonitor()) {
-  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
-    auto& params = *p.layerParameters()[(size_t)layer];
-    _knobs[(size_t)layer] = std::make_unique<ParameterListPanel>(
-        "OSC L" + String(layer + 1),
-        std::vector<ParameterListPanel::Item>{{params.FilterType, "Filter", ""},
-                                              {params.Resonance, "Reso", "%"},
-                                              {params.CutoffKeytrack, "Key", "%"},
-                                              {params.CutoffDepth, "Cut Dep", "%"},
-                                              {params.ArpeggioDepth, "Arp Dep", "%"},
-                                              {params.PitchDepth, "Pit Dep", "%"},
-                                              {params.VelocitySense, "Velocity", "%"}},
-        KNOB_ROWS);
-    _vibrato[(size_t)layer] =
-        std::make_unique<VibratoParametersComponent>(layer == 0 ? &p.vibratoParameters : &p.vibrato2Parameters);
-    addChildComponent(*_knobs[(size_t)layer]);
-    addChildComponent(*_vibrato[(size_t)layer]);
-  }
-
-  // 表の編集はパッチへ書く。マウスを押した最初の変更で Undo の 1 操作を始める
-  _table.onChange = [this](const StepTable::Table& table, bool newGesture) {
-    if (newGesture) {
-      _patch.beginTransaction("Edit steps");
-    }
-    _patch.setLayerTable(_layer, table);
-  };
-  _palette.onChange = [this](const Wave::Palette& palette) {
-    _patch.beginTransaction("Edit palette");
-    _patch.setLayerPalette(_layer, palette);
-  };
-  _sequence.onSelect = [this](int layer, StepTable::RowKind kind) { selectRow(layer, kind); };
-
-  // 線エディタの変更もパッチへ。ドラッグの最初の変更で Undo の 1 操作を始める
-  _line.onChange = [this](const StepTable::Row& row, bool newGesture) {
-    if (newGesture) {
-      _patch.beginTransaction("Edit " + SequenceList::rowName(_line.kind()));
-    }
-    auto table = _patch.snapshot().layers[(size_t)_layer].table;
-    table.rows[(size_t)_line.kind()] = row;
-    _patch.setLayerTable(_layer, table);
-  };
-  _line.onMenu = [this](Component& target) { _table.showRowMenu(_line.kind(), &target); };
-  _line.onShowTable = [this] { showTable(true); };
-  _backToLine.setTooltip("Back to the line editor");
-  _backToLine.onClick = [this] { showTable(false); };
-
-  addAndMakeVisible(_sequence);
-  addAndMakeVisible(_line);
-  _presets.onPick = [this](int index) { pickPreset(index); };
-  addAndMakeVisible(_presets);
-  addChildComponent(_table);
-  addChildComponent(_backToLine);
-  addChildComponent(_palette);
-  _more.onExpandedChanged = [this](bool expanded) {
-    setExpanded(expanded);
-    if (onExpandedChanged) {
-      onExpandedChanged(expanded);
-    }
-  };
-  addAndMakeVisible(_more);
+  _bars.onEdit = [this](int step, int value, bool first) { editStep(step, value, first); };
+  addAndMakeVisible(_bars);
+  _tiles.onPick = [this](int index) { pickTile(index); };
+  addAndMakeVisible(_tiles);
 
   _tree.addListener(this);
+  startTimerHz(5);
   showLayer(0);
 }
 
-void OscillatorPage::setExpanded(bool expanded) {
-  _more.setExpanded(expanded);
-  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
-    _knobs[(size_t)i]->setVisible(expanded && i == _layer);
-  }
-  _palette.setVisible(expanded);
-  resized();
-}
-
-OscillatorPage::~OscillatorPage() {
+WavePage::~WavePage() {
   _tree.removeListener(this);
   cancelPendingUpdate();
+  stopTimer();
 }
 
-void OscillatorPage::showLayer(int layer) {
+void WavePage::showLayer(int layer) {
   _layer = jlimit(0, Patch::LAYER_COUNT - 1, layer);
-  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
-    _knobs[(size_t)i]->setVisible(expanded() && i == _layer);
-    _vibrato[(size_t)i]->setVisible(i == _layer);
-  }
-  _sequence.setSelected(_layer, _sequence.selectedRow());
   refreshFromPatch();
 }
 
-void OscillatorPage::showTable(bool table) {
-  _tableShown = table;
-  _table.setVisible(table);
-  _backToLine.setVisible(table);
-  _line.setVisible(!table);
+void WavePage::selectRow(RowKind kind) {
+  _row = kind;
+  refreshFromPatch();
 }
 
-void OscillatorPage::selectRow(int layer, StepTable::RowKind kind) {
-  _sequence.setSelected(layer, kind);
-  showTable(false);
-  if (layer != _layer) {
-    if (onLayerSelected) {
-      onLayerSelected(layer);  // エディタが箱を切り替え、showLayer が呼ばれる
-    } else {
-      showLayer(layer);
+int WavePage::length() const {
+  const int count = SimpleSteps::stepCount(_data);
+  return count > 0 ? count : SimpleSteps::DEFAULT_STEPS;
+}
+
+void WavePage::refreshFromPatch() {
+  _data = _patch.snapshot();
+  const auto& layer = _data.layers[(size_t)_layer];
+  const auto& row = layer.table.row(_row);
+  _bars.setContent(_layer, _row, layer, length());
+  refreshTiles(layer);
+
+  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
+    setOn(_layerButtons[(size_t)i], i == _layer);
+  }
+  for (int i = 0; i < SimpleSteps::ROW_TAB_COUNT; ++i) {
+    setOn(_rowButtons[(size_t)i], SimpleSteps::ROWS[i] == _row);
+  }
+  const bool empty = row.isEmpty();
+  const bool loop = !empty && SimpleSteps::loops(row);
+  setOn(_loop, loop);
+  setOn(_once, !empty && !loop);
+  _loop.setEnabled(!empty);
+  _once.setEnabled(!empty);
+
+  const int count = SimpleSteps::stepCount(_data);
+  _steps.setText(count > 0 ? String(count) : String("-"));
+  refreshSpeed();
+  repaint(_hint);
+}
+
+void WavePage::refreshTiles(const Patch::Layer& layer) {
+  const bool wave = _row == RowKind::Wave;
+  if ((int)_row != _tileKind) {
+    _tileKind = (int)_row;
+    StringArray names, tips;
+    for (const auto& tile : wave ? SimpleSteps::waveTiles() : SimpleSteps::tilesFor(_row)) {
+      names.add(L(tile.ja, tile.en));
+      tips.add(L(tile.tipJa, tile.tipEn));
     }
+    _tiles.setTitle(L("型", "Pattern"));
+    _tiles.setTiles(names, tips);
+  }
+  _tiles.setCurrent(wave ? SimpleSteps::matchWaveTile(layer) : SimpleSteps::matchTile(_row, layer.table.row(_row)));
+}
+
+void WavePage::refreshSpeed() {
+  const float percent = _processor.voicingParameters.StepSpeed->get();
+  const double base = SimpleSteps::baseStepsPerSecond(_data);
+  if (base > 0.0) {
+    _speed.setText(String(roundToInt(base * (double)percent / 100.0)) + L(" 歩/秒", " steps/s"));
+  } else {
+    _speed.setText(String(roundToInt(percent)) + " %");
+  }
+}
+
+void WavePage::status(const String& what) {
+  if (onStatus) {
+    const String sep = String::fromUTF8(" \xe2\x80\xba ");
+    onStatus(screenTitle(Screen::Wave) + sep + layerName(_layer) + sep + rowTitle(_row) + sep + what);
+  }
+}
+
+void WavePage::pickTile(int index) {
+  auto data = _patch.snapshot();
+  auto& layer = data.layers[(size_t)_layer];
+  if (_row == RowKind::Wave) {
+    const auto& tiles = SimpleSteps::waveTiles();
+    if (index < 0 || index >= (int)tiles.size()) {
+      return;
+    }
+    SimpleSteps::applyWaveTile(layer, index, length());
+    if (index < SimpleSteps::waveTileCount()) {
+      _brush = index;
+    }
+    const auto name = L(tiles[(size_t)index].ja, tiles[(size_t)index].en);
+    _patch.beginTransaction("Wave: " + name);
+    _patch.setLayerTable(_layer, layer.table);
+    _patch.setLayerPalette(_layer, layer.palette);
+    status(L("型 = ", "Pattern = ") + name);
+  } else {
+    const auto& tiles = SimpleSteps::tilesFor(_row);
+    if (index < 0 || index >= (int)tiles.size()) {
+      return;
+    }
+    auto& row = layer.table.rows[(size_t)_row];
+    const auto timing = row.length;
+    row = SimpleSteps::makeTile(_row, index, length());
+    row.length = timing;
+    const auto name = L(tiles[(size_t)index].ja, tiles[(size_t)index].en);
+    _patch.beginTransaction("Pattern: " + name);
+    _patch.setLayerTable(_layer, layer.table);
+    status(L("型 = ", "Pattern = ") + name);
+  }
+  refreshFromPatch();
+}
+
+void WavePage::setLoops(bool loop) {
+  auto data = _patch.snapshot();
+  auto& table = data.layers[(size_t)_layer].table;
+  auto& row = table.rows[(size_t)_row];
+  if (row.isEmpty() || SimpleSteps::loops(row) == loop) {
     return;
   }
+  SimpleSteps::setLoops(row, _row, loop);
+  _patch.beginTransaction(loop ? "Repeat row" : "Play row once");
+  _patch.setLayerTable(_layer, table);
+  status(loop ? L("くり返す", "Repeat") : L("1回だけ", "Once"));
   refreshFromPatch();
 }
 
-void OscillatorPage::refreshFromPatch() {
-  const auto data = _patch.snapshot();
-  const auto& layer = data.layers[(size_t)_layer];
-  for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
-    _sequence.setTable(i, data.layers[(size_t)i].table);
+void WavePage::changeStepCount(int dir) {
+  auto data = _patch.snapshot();
+  const int current = SimpleSteps::stepCount(data);
+  if (current == 0) {
+    return;  // 全部の行が空（伸ばす行が無い）
   }
-  _table.setTable(layer.table);
-  _palette.setPalette(layer.palette);
-  const auto kind = _sequence.selectedRow();
-  _line.setRow(_layer, kind, layer.table.row(kind));
-  refreshPresets(layer);
-}
-
-namespace {
-// Wave の行で出す波形のタイル（パレットの A を替える）
-struct WaveTile {
-  const char* name;
-  const char* description;
-  Wave::Shape shape;
-};
-constexpr WaveTile WAVE_TILES[] = {{"Square", "Square wave (50 %)", Wave::Shape::Square50},
-                                   {"Pulse", "Pulse wave (25 %)", Wave::Shape::Square25},
-                                   {"Thin", "Thin pulse (12.5 %)", Wave::Shape::Square12},
-                                   {"Tri", "Triangle wave", Wave::Shape::Triangle},
-                                   {"Saw", "Saw wave", Wave::Shape::Saw},
-                                   {"Noise", "Noise", Wave::Shape::NoiseLong}};
-}  // namespace
-
-void OscillatorPage::refreshPresets(const Patch::Layer& layer) {
-  const auto kind = _sequence.selectedRow();
-  if ((int)kind != _presetKind) {
-    _presetKind = (int)kind;
-    StringArray names, tooltips;
-    if (kind == StepTable::RowKind::Wave) {
-      for (const auto& tile : WAVE_TILES) {
-        names.add(tile.name);
-        tooltips.add(String(tile.description) + " in palette slot A");
-      }
-      _presets.setTitle("Wave A");
-    } else {
-      for (const auto& preset : RowPresets::presetsFor(kind)) {
-        names.add(preset.name);
-        tooltips.add(preset.description);
-      }
-      _presets.setTitle("Preset");
-    }
-    _presets.setTiles(names, tooltips);
+  const int next = SimpleSteps::nextStepCount(current, dir);
+  if (next == current) {
+    return;
   }
-  if (kind == StepTable::RowKind::Wave) {
-    int current = -1;
-    for (int i = 0; i < (int)std::size(WAVE_TILES); ++i) {
-      if (layer.palette.slots[0] == Wave::Slot::builtin(WAVE_TILES[i].shape)) {
-        current = i;
-      }
-    }
-    _presets.setCurrent(current);
-  } else {
-    _presets.setCurrent(RowPresets::match(kind, layer.table.row(kind)));
-  }
-}
-
-void OscillatorPage::pickPreset(int index) {
-  const auto kind = _sequence.selectedRow();
-  auto data = _patch.snapshot().layers[(size_t)_layer];
-  if (kind == StepTable::RowKind::Wave) {
-    if (index < 0 || index >= (int)std::size(WAVE_TILES)) {
-      return;
-    }
-    data.palette.slots[0] = Wave::Slot::builtin(WAVE_TILES[index].shape);
-    _patch.beginTransaction(String("Wave: ") + WAVE_TILES[index].name);
-    _patch.setLayerPalette(_layer, data.palette);
-  } else {
-    const auto presets = RowPresets::presetsFor(kind);
-    if (index < 0 || index >= (int)presets.size()) {
-      return;
-    }
-    data.table.rows[(size_t)kind] = RowPresets::make(kind, presets[(size_t)index], data.table.row(kind));
-    _patch.beginTransaction(String("Preset: ") + presets[(size_t)index].name);
-    _patch.setLayerTable(_layer, data.table);
+  SimpleSteps::setStepCount(data, next);
+  _patch.beginTransaction("Steps: " + String(next));
+  _patch.setAll(data);
+  if (onStatus) {
+    onStatus(screenTitle(Screen::Wave) + String::fromUTF8(" \xe2\x80\xba ") + L("ステップ = ", "Steps = ") + String(next));
   }
   refreshFromPatch();
 }
 
-void OscillatorPage::resized() {
-  auto area = getLocalBounds();
+void WavePage::changeSpeed(int dir) {
+  auto* param = _processor.voicingParameters.StepSpeed;
+  const float next = SimpleSteps::nextSpeed(param->get(), dir);
+  if (exactlyEqual(next, param->get())) {
+    return;
+  }
+  setParameter(param, next);  // 「いま触っている」はパラメータのジェスチャーから出る
+  refreshSpeed();
+}
+
+void WavePage::editStep(int step, int value, bool first) {
+  auto data = _patch.snapshot();
+  auto& layer = data.layers[(size_t)_layer];
+  auto& row = layer.table.rows[(size_t)_row];
+  const int n = length();
+  if (_row == RowKind::Wave) {
+    if (!SimpleSteps::paintWave(layer, step, SimpleSteps::waveTileShape(_brush), n)) {
+      status(L("1 つのレイヤーで使える形は 4 種類までですわ", "Up to 4 shapes per layer"));
+      return;
+    }
+    if (first) {
+      _patch.beginTransaction("Paint wave");
+    }
+    _patch.setLayerTable(_layer, layer.table);
+    _patch.setLayerPalette(_layer, layer.palette);
+    status(L("ステップ ", "Step ") + String(step + 1));
+    return;
+  }
+  if (row.isEmpty()) {
+    StepEdit::setLength(row, _row, n);
+  }
+  if (step < 0 || step >= (int)row.steps.size()) {
+    return;
+  }
+  if (row.at(step) == value) {
+    return;
+  }
+  if (first) {
+    _patch.beginTransaction("Edit " + rowTitle(_row));
+  }
+  StepEdit::setStep(row, _row, step, value);
+  _patch.setLayerTable(_layer, layer.table);
+  status(L("ステップ ", "Step ") + String(step + 1) + " = " + String(value));
+}
+
+void WavePage::resized() {
+  auto area = getLocalBounds().reduced(MARGIN);
   {
-    // 右の列: 開いていれば上に音源のつまみ、下にビブラート。閉じていればビブラートだけ。いちばん下に ▸ More
-    auto right = area.removeFromRight(KNOBS_WIDTH);
-    _more.setBounds(right.removeFromBottom(MoreButton::HEIGHT + PANEL_MARGIN)
-                        .removeFromRight(MoreButton::WIDTH + PANEL_MARGIN)
-                        .withTrimmedRight(PANEL_MARGIN)
-                        .withTrimmedBottom(PANEL_MARGIN));
-    const auto knobsHeight = expanded() ? (int)((float)right.getHeight() * 0.6f) : 0;
-    for (int i = 0; i < Patch::LAYER_COUNT; ++i) {
-      _knobs[(size_t)i]->setBounds(right.withHeight(knobsHeight).reduced(PANEL_MARGIN));
-      _vibrato[(size_t)i]->setBounds(right.withTrimmedTop(knobsHeight).reduced(PANEL_MARGIN));
+    auto top = area.removeFromTop(BAR_HEIGHT);
+    for (auto& button : _layerButtons) {
+      button.setBounds(top.removeFromLeft(40).reduced(1));
+    }
+    top.removeFromLeft(8);
+    _steps.setBounds(top.removeFromLeft(std::min(170, top.getWidth() / 2)));
+    top.removeFromLeft(8);
+    _speed.setBounds(top.removeFromLeft(std::min(220, top.getWidth())));
+  }
+  area.removeFromTop(MARGIN);
+  {
+    auto tabs = area.removeFromTop(TAB_HEIGHT);
+    _once.setBounds(tabs.removeFromRight(72).reduced(1));
+    _loop.setBounds(tabs.removeFromRight(72).reduced(1));
+    for (auto& button : _rowButtons) {
+      button.setBounds(tabs.removeFromLeft(std::min(84, tabs.getWidth() / SimpleSteps::ROW_TAB_COUNT)).reduced(1));
     }
   }
-  // 左の列: 上に SEQUENCE の一覧、下に波形パレット（開いているときだけ）
-  auto left = area.removeFromLeft(SEQUENCE_WIDTH);
-  if (expanded()) {
-    _palette.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT * Wave::PALETTE_SIZE + PANEL_MARGIN * 2).reduced(PANEL_MARGIN));
-  }
-  _backToLine.setBounds(left.removeFromBottom(PALETTE_ROW_HEIGHT).reduced(PANEL_MARGIN, 1));
-  _sequence.setBounds(left.reduced(PANEL_MARGIN));
-  _presets.setBounds(area.removeFromTop(TileStrip::STRIP_HEIGHT + PANEL_MARGIN).withTrimmedTop(PANEL_MARGIN).reduced(PANEL_MARGIN, 0));
-  _table.setBounds(area.reduced(PANEL_MARGIN));
-  _line.setBounds(area.reduced(PANEL_MARGIN));
+  _tiles.setBounds(area.removeFromBottom(TileStrip::STRIP_HEIGHT + MARGIN).withTrimmedTop(MARGIN));
+  _hint = area.removeFromBottom(HINT_HEIGHT);
+  _bars.setBounds(area.withTrimmedTop(MARGIN));
 }
 
+void WavePage::paint(Graphics& g) {
+  g.setColour(colourOf(*this, gridColourId).brighter(0.6f));
+  g.setFont(dotFont(12.0f));
+  const auto hint = _row == RowKind::Wave
+                        ? L("マスを押すと、選んだ型の形をそこに塗りますの", "Click a step to paint the picked shape")
+                        : L("棒を押す・なぞると値が変わりますわ", "Click or drag the bars to change the values");
+  g.drawText(hint, _hint, Justification::centredLeft, true);
+}
 
 //==============================================================================
-PanelPage::PanelPage(std::vector<std::unique_ptr<Component>> panels, std::vector<bool> advanced)
-    : _panels(std::move(panels)), _advanced(std::move(advanced)) {
-  _advanced.resize(_panels.size(), false);
-  for (auto& panel : _panels) {
-    addAndMakeVisible(*panel);
+LayerFilterPanel::LayerFilterPanel(PluginProcessor& p, int layer)
+    : BaseComponent(L("フィルター", "Filter")),
+      _patch(p.getPatch()),
+      _layer(layer),
+      _brightness(L("明るさ", "Brightness").toStdString(), "", 100.0f, 0.0f, 100.0f, 1.0f),
+      _type(L("種類", "Type").toStdString(), p.layerParameters()[(size_t)layer]->FilterType),
+      _resonance(L("クセ", "Resonance").toStdString(), "%", p.layerParameters()[(size_t)layer]->Resonance) {
+  for (auto* label : {&_brightness.label, &_resonance.label}) {
+    label->setTooltip(label == &_brightness.label ? L("100 でフィルターなし。下げるほど こもった音", "100 = no filter; lower = darker")
+                                                  : L("切れ目の強調（レゾナンス）", "Resonance"));
   }
-  _more.onExpandedChanged = [this](bool expanded) {
-    setExpanded(expanded);
-    if (onExpandedChanged) {
-      onExpandedChanged(expanded);
-    }
+  _brightness.LABEL_WIDTH = LABEL_WIDTH;
+  _type.LABEL_WIDTH = LABEL_WIDTH;
+  _resonance.LABEL_WIDTH = LABEL_WIDTH;
+  _brightness.slider.onDragStart = [this] {
+    _dragging = true;
+    _newGesture = true;
   };
-  addChildComponent(_more);
-  setExpanded(false);
+  _brightness.slider.onDragEnd = [this] { _dragging = false; };
+  _brightness.slider.onValueChange = [this] {
+    const bool first = !_dragging || _newGesture;
+    _newGesture = false;
+    setBrightness(roundToInt(_brightness.getValue()), first);
+  };
+  addParameterWidget(_brightness);
+  addParameterWidget(_type);
+  addParameterWidget(_resonance);
+  updateState();
 }
 
-bool PanelPage::hasMore() const {
-  for (size_t i = 0; i < _panels.size(); ++i) {
-    if (_advanced[i]) {
-      return true;
+void LayerFilterPanel::setBrightness(int value, bool first) {
+  auto data = _patch.snapshot();
+  auto& table = data.layers[(size_t)_layer].table;
+  auto& row = table.rows[(size_t)RowKind::Cutoff];
+  if (SimpleSteps::brightness(row) == value) {
+    return;
+  }
+  const int count = SimpleSteps::stepCount(data);
+  if (first) {
+    _patch.beginTransaction("Brightness");
+  }
+  SimpleSteps::setBrightness(row, value, count > 0 ? count : SimpleSteps::DEFAULT_STEPS);
+  _patch.setLayerTable(_layer, table);
+  _brightness.setValue((float)value);
+  if (onStatus) {
+    const String sep = String::fromUTF8(" \xe2\x80\xba ");
+    onStatus(screenTitle(Screen::Layer) + sep + layerName(_layer) + sep + L("フィルター", "Filter") + sep +
+             L("明るさ = ", "Brightness = ") + String(value));
+  }
+}
+
+void LayerFilterPanel::updateState() {
+  if (_dragging) {
+    return;
+  }
+  const int value = SimpleSteps::brightness(_patch.snapshot().layers[(size_t)_layer].table.row(RowKind::Cutoff));
+  if (value >= 0) {
+    _brightness.setValue((float)value);
+  }
+  // 行で動いている明るさ（古い音色・AI の案）は薄く出す。動かすと一定の値になる
+  _brightness.setAlpha(value >= 0 ? 1.0f : 0.5f);
+}
+
+void LayerFilterPanel::resized() {
+  const auto h = rowHeight(3.0f);
+  auto bounds = contentBounds();
+  _brightness.setBounds(bounds.removeFromTop(h));
+  _type.setBounds(bounds.removeFromTop(h));
+  _resonance.setBounds(bounds.removeFromTop(h));
+}
+
+//==============================================================================
+LayerPage::LayerPage(PluginProcessor& p, Places& places) {
+  setName("LayerPage");
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    auto& params = *p.layerParameters()[(size_t)layer];
+    const auto box = layer == 0 ? Box::Layer1 : Box::Layer2;
+    _balance[(size_t)layer] = makeList(places, {Screen::Layer, Box::Mixer, layer, {}, {}}, L("バランス", "Balance"),
+                                       {{params.Enable, L("オン", "On"), ""},
+                                        {params.Level, L("音量", "Level"), "%"},
+                                        {params.Pan, L("左右", "Pan"), ""},
+                                        {params.DetuneSemi, L("半音", "Semi"), ""},
+                                        {params.DetuneCent, L("セント", "Cent"), "ct"}});
+    auto& vib = layer == 0 ? p.vibratoParameters : p.vibrato2Parameters;
+    _vibrato[(size_t)layer] = makeList(places, {Screen::Layer, box, layer, {}, {}}, L("ビブラート", "Vibrato"),
+                                       {{vib.VibratoEnable, L("オン", "On"), ""},
+                                        {vib.VibratoAmount, L("深さ", "Depth"), ""},
+                                        {vib.VibratoSpeed, L("速さ", "Speed"), "Hz"},
+                                        {vib.VibratoAttackDeleySwitch, L("遅らせる", "Delay"), ""},
+                                        {vib.VibratoAttackTime, L("遅れ", "Delay time"), "sec"}});
+    _filters[(size_t)layer] = std::make_unique<LayerFilterPanel>(p, layer);
+    _filters[(size_t)layer]->onStatus = [this](const String& s) {
+      if (onStatus) {
+        onStatus(s);
+      }
+    };
+    const auto filterGroup = L("フィルター", "Filter");
+    places.add(params.FilterType, {Screen::Layer, box, layer, filterGroup, L("種類", "Type")});
+    places.add(params.Resonance, {Screen::Layer, box, layer, filterGroup, L("クセ", "Resonance")});
+    addAndMakeVisible(*_balance[(size_t)layer]);
+    addAndMakeVisible(*_vibrato[(size_t)layer]);
+    addAndMakeVisible(*_filters[(size_t)layer]);
+  }
+}
+
+void LayerPage::resized() {
+  auto area = getLocalBounds().reduced(MARGIN);
+  const int width = area.getWidth() / Patch::LAYER_COUNT;
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    auto column = area.removeFromLeft(width).reduced(MARGIN, 0);
+    _titles[(size_t)layer] = column.removeFromTop(CARD_TITLE_HEIGHT);
+    const int h = column.getHeight();
+    _balance[(size_t)layer]->setBounds(column.removeFromTop(h * 38 / 100).reduced(0, 1));
+    _vibrato[(size_t)layer]->setBounds(column.removeFromTop(h * 36 / 100).reduced(0, 1));
+    _filters[(size_t)layer]->setBounds(column.reduced(0, 1));
+  }
+}
+
+void LayerPage::paint(Graphics& g) {
+  g.setFont(dotFont(18.0f));
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    g.setColour(colourOf(*this, layerColourId(layer)));
+    g.drawText(L("レイヤー ", "Layer ") + String(layer + 1), _titles[(size_t)layer], Justification::centredLeft);
+  }
+}
+
+//==============================================================================
+EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
+  setName("EffectsPage");
+  for (int i = 0; i < CARD_COUNT; ++i) {
+    const auto box = BOXES[i];
+    const ParamPlace base{Screen::Effects, box, -1, {}, {}};
+    auto& panels = _panels[(size_t)i];
+    _types[(size_t)i] = makeEffectTypeStrip(p, box);
+    switch (box) {
+      case Box::Circuit:
+        panels.push_back(makeList(places, base, boxTitle(box),
+                                  {{p.circuitParameters.Model, L("機種", "Model"), ""},
+                                   {p.circuitParameters.Drive, L("歪み", "Drive"), "%"},
+                                   {p.circuitParameters.Mix, L("混ぜる", "Mix"), "%"},
+                                   {p.circuitParameters.LowCut, L("低音カット", "Low cut"), "Hz"},
+                                   {p.circuitParameters.HiCut, L("高音カット", "Hi cut"), "Hz"},
+                                   {p.circuitParameters.Bits, L("ビット", "Bits"), "bit"},
+                                   {p.circuitParameters.Rate, L("レート", "Rate"), "Hz"}}));
+        break;
+      case Box::Chorus:
+        panels.push_back(makeList(places, base, boxTitle(box),
+                                  {{p.chorusParameters.Depth, L("深さ", "Depth"), "%"},
+                                   {p.chorusParameters.Mix, L("混ぜる", "Mix"), "%"},
+                                   {p.chorusParameters.Rate, L("速さ", "Rate"), "Hz"},
+                                   {p.chorusParameters.Detune, L("ずらし", "Detune"), "ct"},
+                                   {p.chorusParameters.Width, L("広がり", "Width"), "%"}},
+                                  7));
+        break;
+      case Box::Echo:
+        panels.push_back(makeList(places, base, boxTitle(box),
+                                  {{p.midiEchoParameters.IsEchoEnable, L("オン", "On"), ""},
+                                   {p.midiEchoParameters.EchoDuration, L("間隔", "Time"), "sec"},
+                                   {p.midiEchoParameters.EchoRepeat, L("回数", "Repeat"), ""},
+                                   {p.midiEchoParameters.VolumeOffset, L("残り方", "Feedback"), "%"},
+                                   {p.midiEchoParameters.PingPong, L("左右に", "Ping-pong"), ""}},
+                                  7));
+        break;
+      case Box::Reverb:
+        panels.push_back(makeList(places, base, boxTitle(box),
+                                  {{p.reverbParameters.Size, L("広さ", "Size"), "%"},
+                                   {p.reverbParameters.Mix, L("混ぜる", "Mix"), "%"},
+                                   {p.reverbParameters.Damping, L("こもり", "Damping"), "%"}},
+                                  7));
+        break;
+      case Box::Out:
+        panels.push_back(makeList(places, base, boxTitle(box), {{p.chipOscParameters.VolumeLevel, L("音量", "Volume"), "dB"}}, 7));
+        panels.push_back(makeList(places, base, L("カット", "Cut"),
+                                  {{p.filterParameters.HicutEnable, L("高音カット", "Hi cut"), ""},
+                                   {p.filterParameters.HicutFreq, L("高音の境", "Hi freq"), "Hz"},
+                                   {p.filterParameters.LowcutEnable, L("低音カット", "Low cut"), ""},
+                                   {p.filterParameters.LowcutFreq, L("低音の境", "Low freq"), "Hz"}},
+                                  7));
+        break;
+      case Box::Layer1:
+      case Box::Layer2:
+      case Box::Mixer:
+      case Box::Count: break;
     }
-    if (auto* list = dynamic_cast<ParameterListPanel*>(_panels[i].get()); list != nullptr && list->hasMore()) {
-      return true;
+    if (_types[(size_t)i] != nullptr) {
+      addChildComponent(*_types[(size_t)i]);
+    }
+    for (auto& panel : panels) {
+      addChildComponent(*panel);
     }
   }
-  return false;
+  selectBox(Box::Circuit);
 }
 
-void PanelPage::setExpanded(bool expanded) {
-  _more.setExpanded(expanded);
-  _more.setVisible(hasMore());
-  for (size_t i = 0; i < _panels.size(); ++i) {
-    _panels[i]->setVisible(expanded || !_advanced[i]);
-    if (auto* list = dynamic_cast<ParameterListPanel*>(_panels[i].get())) {
-      list->setExpanded(expanded);
+EffectsPage::~EffectsPage() { stopTimer(); }
+
+int EffectsPage::indexOf(Box box) {
+  for (int i = 0; i < CARD_COUNT; ++i) {
+    if (BOXES[i] == box) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void EffectsPage::selectBox(Box box) {
+  if (indexOf(box) < 0) {
+    return;
+  }
+  _box = box;
+  for (int i = 0; i < CARD_COUNT; ++i) {
+    const bool shown = BOXES[i] == box;
+    if (_types[(size_t)i] != nullptr) {
+      _types[(size_t)i]->setVisible(shown);
+    }
+    for (auto& panel : _panels[(size_t)i]) {
+      panel->setVisible(shown);
     }
   }
   resized();
+  repaint();
 }
 
-void PanelPage::resized() {
-  auto area = getLocalBounds();
-  _more.setBounds(area.getRight() - MoreButton::WIDTH - PANEL_MARGIN * 2, area.getBottom() - MoreButton::HEIGHT - PANEL_MARGIN * 2,
-                  MoreButton::WIDTH, MoreButton::HEIGHT);
-  int shown = 0;
-  for (auto& panel : _panels) {
-    shown += panel->isVisible() ? 1 : 0;
+Rectangle<int> EffectsPage::cardBounds(Box box) const {
+  const int i = indexOf(box);
+  return i < 0 ? Rectangle<int>() : _cardBounds[(size_t)i];
+}
+
+TileStrip* EffectsPage::typeStrip(Box box) {
+  const int i = indexOf(box);
+  return i < 0 ? nullptr : _types[(size_t)i].get();
+}
+
+Component& EffectsPage::panel(Box box, int index) {
+  auto& panels = _panels[(size_t)jmax(0, indexOf(box))];
+  return *panels[(size_t)jlimit(0, (int)panels.size() - 1, index)];
+}
+
+void EffectsPage::resized() {
+  auto area = getLocalBounds().reduced(MARGIN);
+  _cards = area.removeFromTop(EFFECT_CARD_HEIGHT);
+  {
+    auto cards = _cards;
+    const int width = cards.getWidth() / CARD_COUNT;
+    for (int i = 0; i < CARD_COUNT; ++i) {
+      _cardBounds[(size_t)i] = cards.removeFromLeft(width).reduced(2);
+    }
   }
-  if (shown == 0) {
-    return;
+  area.removeFromTop(MARGIN * 2);
+  const int i = indexOf(_box);
+  if (_types[(size_t)i] != nullptr) {
+    _types[(size_t)i]->setBounds(area.removeFromLeft(TYPE_WIDTH));
+    area.removeFromLeft(MARGIN * 2);
   }
-  const int width = std::min(COLUMN_MAX, area.getWidth() / shown);
-  for (auto& panel : _panels) {
-    if (panel->isVisible()) {
-      panel->setBounds(area.removeFromLeft(width).reduced(PANEL_MARGIN));
+  auto& panels = _panels[(size_t)i];
+  if (!panels.empty()) {
+    const int width = std::min(300, area.getWidth() / (int)panels.size());
+    for (auto& panel : panels) {
+      panel->setBounds(area.removeFromLeft(width).reduced(MARGIN, 0));
     }
   }
 }
 
-std::unique_ptr<PanelPage> makeBoxPage(PluginProcessor& p, Box box) {
-  using Items = std::vector<ParameterListPanel::Item>;
-  std::vector<std::unique_ptr<Component>> panels;
-  std::vector<bool> advanced;
-  if (auto types = makeEffectTypeStrip(p, box)) {
-    panels.push_back(std::move(types));
+void EffectsPage::paint(Graphics& g) {
+  const String arrow = String::fromUTF8("\xe2\x86\x92");
+  for (int i = 0; i < CARD_COUNT; ++i) {
+    const auto box = BOXES[i];
+    const auto r = _cardBounds[(size_t)i].toFloat();
+    const auto status = boxStatus(_processor, box);
+    const bool selected = box == _box;
+    g.setColour(colourOf(*this, pageButtonColourId).withAlpha(selected ? 0.9f : 0.35f));
+    g.fillRoundedRectangle(r, 5.0f);
+    g.setColour(selected ? colourOf(*this, aiAccentColourId) : colourOf(*this, panelOutlineColourId));
+    g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, selected ? 2.0f : 1.0f);
+    const float alpha = status.active ? 1.0f : 0.45f;
+    g.setColour(colourOf(*this, panelTitleColourId).withAlpha(alpha));
+    g.setFont(dotFont(15.0f));
+    g.drawText(boxTitle(box), r.reduced(6.0f, 3.0f).removeFromTop(r.getHeight() * 0.5f), Justification::centredLeft, true);
+    g.setColour(findColour(Label::textColourId).withAlpha(alpha * 0.85f));
+    g.setFont(dotFont(11.0f));
+    g.drawText(status.summary, r.reduced(6.0f, 3.0f).removeFromBottom(r.getHeight() * 0.45f), Justification::centredLeft, true);
+    if (i + 1 < CARD_COUNT) {
+      g.setColour(colourOf(*this, flowLineColourId));
+      g.drawText(arrow, Rectangle<float>(r.getRight() - 2.0f, r.getY(), 6.0f, r.getHeight()), Justification::centred);
+    }
   }
-  // 先頭の basic 個のつまみだけいつも出すリスト
-  auto list = [](String title, const Items& items, int basic) {
-    auto panel = std::make_unique<ParameterListPanel>(std::move(title), items, KNOB_ROWS);
-    panel->setBasicCount(basic);
-    return panel;
-  };
-  switch (box) {
-    case Box::Layer1:
-    case Box::Layer2:
-    case Box::Count: return nullptr;
-    case Box::Mixer:
-      for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
-        auto& params = *p.layerParameters()[(size_t)layer];
-        panels.push_back(std::make_unique<ParameterListPanel>(
-            "LAYER " + String(layer + 1), Items{{params.Enable, "On", ""},
-                                                {params.Level, "Level", "%"},
-                                                {params.DetuneSemi, "Semi", ""},
-                                                {params.DetuneCent, "Cent", "ct"},
-                                                {params.Pan, "Pan", ""}},
-            KNOB_ROWS));
+}
+
+void EffectsPage::mouseDown(const MouseEvent& e) {
+  for (int i = 0; i < CARD_COUNT; ++i) {
+    if (_cardBounds[(size_t)i].contains(e.getPosition())) {
+      selectBox(BOXES[i]);
+      if (onBoxChanged) {
+        onBoxChanged(BOXES[i]);
       }
-      panels.push_back(std::make_unique<ParameterListPanel>("VOICING",
-                                                            Items{{p.voicingParameters.VoicingSwitch, "Type", ""},
-                                                                  {p.voicingParameters.StepTime, "Porta", "sec"},
-                                                                  {p.voicingParameters.StepSpeed, "Speed", "%"}},
-                                                            KNOB_ROWS));
-      advanced.resize(panels.size() - 1, false);
-      advanced.push_back(true);  // VOICING は ▸ More で
-      break;
-    case Box::Circuit:
-      panels.push_back(list("CIRCUIT",
-                            Items{{p.circuitParameters.Model, "Model", ""},
-                                  {p.circuitParameters.Drive, "Drive", "%"},
-                                  {p.circuitParameters.Mix, "Mix", "%"},
-                                  {p.circuitParameters.LowCut, "LowCut", "Hz"},
-                                  {p.circuitParameters.HiCut, "HiCut", "Hz"},
-                                  {p.circuitParameters.Bits, "Bits", "bit"},
-                                  {p.circuitParameters.Rate, "Rate", "Hz"}},
-                            3));
-      break;
-    case Box::Chorus:
-      panels.push_back(list("CHORUS",
-                            Items{{p.chorusParameters.Depth, "Depth", "%"},
-                                  {p.chorusParameters.Mix, "Mix", "%"},
-                                  {p.chorusParameters.Rate, "Rate", "Hz"},
-                                  {p.chorusParameters.Detune, "Detune", "ct"},
-                                  {p.chorusParameters.Width, "Width", "%"}},
-                            2));
-      break;
-    case Box::Echo: panels.push_back(std::make_unique<MidiEchoParametersComponent>(&p.midiEchoParameters)); break;
-    case Box::Reverb:
-      panels.push_back(list("REVERB",
-                            Items{{p.reverbParameters.Size, "Size", "%"},
-                                  {p.reverbParameters.Mix, "Mix", "%"},
-                                  {p.reverbParameters.Damping, "Damping", "%"}},
-                            2));
-      break;
-    case Box::Out:
-      panels.push_back(list("MASTER",
-                            Items{{p.chipOscParameters.VolumeLevel, "Volume", "dB"},
-                                  {p.optionsParameters.PitchStandard, "Tunes", "Hz"},
-                                  {p.optionsParameters.PitchBendRange, "PB Range", ""}},
-                            1));
-      panels.push_back(std::make_unique<FilterParametersComponent>(&p.filterParameters));
-      break;
+      return;
+    }
   }
-  return std::make_unique<PanelPage>(std::move(panels), std::move(advanced));
+}
+
+void EffectsPage::visibilityChanged() {
+  if (isVisible()) {
+    startTimerHz(5);
+  } else {
+    stopTimer();
+  }
+}
+
+//==============================================================================
+SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
+  setName("SettingsPage");
+  const ParamPlace base{Screen::Settings, Box::Count, -1, {}, {}};
+  _panels.push_back(makeList(places, base, L("鳴らし方", "Playing"),
+                             {{p.voicingParameters.VoicingSwitch, L("鳴らし方", "Voicing"), ""},
+                              {p.voicingParameters.StepTime, L("ポルタメント", "Portamento"), "sec"},
+                              {p.optionsParameters.PitchStandard, L("チューニング", "Tuning"), "Hz"},
+                              {p.optionsParameters.PitchBendRange, L("ベンド幅", "Bend range"), ""}},
+                             5));
+  for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
+    auto& params = *p.layerParameters()[(size_t)layer];
+    _panels.push_back(makeList(places, {Screen::Settings, layer == 0 ? Box::Layer1 : Box::Layer2, layer, {}, {}},
+                               layerName(layer),
+                               {{params.VelocitySense, L("強さで音量", "Velocity"), "%"},
+                                {params.CutoffKeytrack, L("鍵盤で明るさ", "Key track"), "%"},
+                                {params.CutoffDepth, L("明るさの幅", "Cutoff depth"), "%"},
+                                {params.ArpeggioDepth, L("アルペジオ幅", "Arp depth"), "%"},
+                                {params.PitchDepth, L("音程の幅", "Pitch depth"), "%"}},
+                               5));
+  }
+  for (auto& panel : _panels) {
+    panel->setLabelWidth(100);
+    addAndMakeVisible(*panel);
+  }
+  _close.setButtonText(L("閉じる", "Close"));
+  _close.onClick = [this] {
+    if (onClose) {
+      onClose();
+    }
+  };
+  addAndMakeVisible(_close);
+}
+
+void SettingsPage::resized() {
+  auto area = getLocalBounds().reduced(MARGIN);
+  auto top = area.removeFromTop(CARD_TITLE_HEIGHT + 4);
+  _close.setBounds(top.removeFromRight(72).reduced(1));
+  _title = top;
+  area.removeFromTop(MARGIN);
+  const int width = area.getWidth() / (int)_panels.size();
+  const int height = std::min(area.getHeight(), 180);
+  for (auto& panel : _panels) {
+    panel->setBounds(area.removeFromLeft(width).withHeight(height).reduced(MARGIN, 0));
+  }
+}
+
+void SettingsPage::paint(Graphics& g) {
+  g.setColour(colourOf(*this, panelTitleColourId));
+  g.setFont(dotFont(18.0f));
+  g.drawText(screenTitle(Screen::Settings), _title, Justification::centredLeft);
 }
 
 }  // namespace sana_gui
