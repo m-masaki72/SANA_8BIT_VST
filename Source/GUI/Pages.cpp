@@ -821,7 +821,11 @@ void EffectsPage::paint(Graphics& g) {
     g.setColour(colourOf(*this, pageButtonColourId).withAlpha(selected ? 0.9f : 0.35f));
     g.fillRect(r.reduced(SanaLookAndFeel::PIXEL));
     // 選んでいる箱は FlowMap と同じ太い枠
-    drawPixelFrame(g, r, selected ? colourOf(*this, focusColourId) : colourOf(*this, panelOutlineColourId), selected ? 2 : 1);
+    if (selected) {
+      drawSelection(g, r, colourOf(*this, focusColourId));
+    } else {
+      drawPixelFrame(g, r, colourOf(*this, panelOutlineColourId));
+    }
     const float alpha = status.active ? 1.0f : DISABLED_ALPHA;
     const auto text = r.reduced((float)SP_M, (float)SP_S);
     g.setColour(colourOf(*this, panelTitleColourId).withAlpha(alpha));

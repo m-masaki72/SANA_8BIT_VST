@@ -422,7 +422,7 @@ void CharacterView::paint(Graphics& g) {
   const auto bubble =
       room.withSizeKeepingCentre(room.getWidth(), std::min(room.getHeight(), textHeight + SP_S * 2 + SP_XS * 2))
           .toFloat();
-  const auto fill = background.interpolatedWith(outline, 0.15f);
+  const auto fill = background.interpolatedWith(outline, 0.4f);  // 背景から浮くように
   g.setColour(fill);
   g.fillRect(bubble.reduced(SanaLookAndFeel::PIXEL));
   // 吹き出しのしっぽ（キャラクターの方へ）

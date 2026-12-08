@@ -123,7 +123,7 @@ void StepBars::paint(Graphics& g) {
   drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
   const float zeroY = area.getBottom() - area.getHeight() * (0.0f - (float)range.min) / span;
   if (centred(_kind)) {
-    g.setColour(grid);
+    g.setColour(colourOf(*this, flowLineColourId));  // ゼロの線は目盛りより明るく
     g.drawHorizontalLine(roundToInt(zeroY), area.getX(), area.getRight());
   }
   // ループの範囲は下に細い帯で

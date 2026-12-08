@@ -203,7 +203,7 @@ void AiBar::updateTarget() {
   _screenButton.setButtonText(L("この画面（", "This screen (") + _targetName + L("）", ")"));
   _screenButton.setToggleState(!_all, dontSendNotification);
   _wholeButton.setToggleState(_all, dontSendNotification);
-  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, panelOutlineColourId));
+  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, panelTitleColourId).withAlpha(0.75f));
   _instruction.repaint();
   repaint();
 }
@@ -529,8 +529,12 @@ void ProposalLines::paint(Graphics& g) {
   for (int i = 0; i < _session.size(); ++i) {
     const auto& proposal = _session.proposal(i);
     auto row = proposalBounds(i).reduced(0, 1);
-    g.setColour(_session.auditioning() == i ? ai : outline);
-    g.drawRect(row, 1);
+    // 聴いている提案は太い枠と角の三角（黄色だけに頼らない）
+    if (_session.auditioning() == i) {
+      drawSelection(g, row.toFloat(), ai);
+    } else {
+      drawPixelFrame(g, row.toFloat(), outline);
+    }
     auto number = row.removeFromLeft(NUMBER_WIDTH);
     g.setColour(text);
     g.setFont(smallFont(FONT_SMALL));

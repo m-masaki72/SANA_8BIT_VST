@@ -101,7 +101,7 @@ Theme themeOf(ThemeId id) {
     case ThemeId::Night:
       // SANA Night（docs/V3_GUI_REDESIGN_PLAN.md §7）
       t.background = Colour(0xff17142b);
-      t.panelOutline = Colour(0xff3a3460);
+      t.panelOutline = Colour(0xff6a62a8);
       t.panelTitle = Colour(0xffb9b2d9);
       t.text = Colour(0xffede8ff);
       t.grid = Colour(0xff3a3460);
@@ -111,15 +111,15 @@ Theme themeOf(ThemeId id) {
       t.pageButton = Colour(0xff2c2750);
       t.pageButtonOn = Colour(0xff211d3a);
       t.widgetBackground = Colour(0xff211d3a);
-      t.widgetOutline = Colour(0xff3a3460);
+      t.widgetOutline = Colour(0xff6a62a8);
       t.sliderTrack = Colour(0xff8fe3f0);
       t.sliderThumb = Colour(0xffede8ff);
       t.sliderBackground = Colour(0xff2c2750);
       t.layer1 = Colour(0xff8fe3f0);
-      t.layer2 = Colour(0xffffae5c);
+      t.layer2 = Colour(0xffff7a59);
       t.ai = Colour(0xfff2c94c);
       t.ok = Colour(0xff7be08a);
-      t.flowLine = Colour(0xff5a5290);
+      t.flowLine = Colour(0xff8a82c6);
       t.focus = Colour(0xffd8ccff);
       return t;
     case ThemeId::Purple:
@@ -243,6 +243,26 @@ void SanaLookAndFeel::applyTheme(ThemeId id) {
   setColour(TextEditor::backgroundColourId, t.widgetBackground);
   setColour(TextEditor::outlineColourId, t.widgetOutline);
   setColour(TextEditor::focusedOutlineColourId, t.accent);
+  // 鍵盤: 真っ白にせず画面になじませる（白鍵は文字色寄り、黒鍵はボタンの色）
+  setColour(MidiKeyboardComponent::whiteNoteColourId, t.text.interpolatedWith(t.panelTitle, 0.6f));
+  setColour(MidiKeyboardComponent::blackNoteColourId, t.background);  // JUCE が上を少し明るく塗る
+  setColour(MidiKeyboardComponent::keySeparatorLineColourId, t.background);
+  setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, t.accent.withAlpha(0.3f));
+  setColour(MidiKeyboardComponent::keyDownOverlayColourId, t.accent.withAlpha(0.7f));
+  setColour(MidiKeyboardComponent::textLabelColourId, t.background);
+  setColour(MidiKeyboardComponent::shadowColourId, Colours::transparentBlack);
+  setColour(MidiKeyboardComponent::upDownButtonBackgroundColourId, t.background);
+  setColour(MidiKeyboardComponent::upDownButtonArrowColourId, t.panelTitle);
+}
+
+void drawSelection(Graphics& g, Rectangle<float> r, Colour colour) {
+  // 色だけに頼らない: 太い枠と、右上の角の三角
+  drawPixelFrame(g, r, colour, 2);
+  const float size = 18.0f;
+  Path corner;
+  corner.addTriangle(r.getRight() - size, r.getY(), r.getRight(), r.getY(), r.getRight(), r.getY() + size);
+  g.setColour(colour);
+  g.fillPath(corner);
 }
 
 // ---- ドット絵の部品 ----------------------------------------------------------
@@ -457,7 +477,7 @@ void SanaLookAndFeel::drawLinearSlider(Graphics& g, int x, int y, int width, int
   const float step = CELL_WIDTH + PX;
   for (float cx = inner.getX(); cx + CELL_WIDTH <= inner.getRight() + 0.01f; cx += step) {
     const bool on = cx + CELL_WIDTH / 2.0f <= sliderPos;
-    g.setColour(on ? lit : lit.withMultipliedAlpha(0.25f));
+    g.setColour(on ? lit : lit.withMultipliedAlpha(0.45f));
     g.fillRect(cx, inner.getY(), CELL_WIDTH, inner.getHeight());
   }
 

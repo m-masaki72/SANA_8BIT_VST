@@ -98,7 +98,7 @@ constexpr float FONT_PANEL = 18.0f;  // パネルの見出し
 constexpr float FONT_DOT = 16.0f;    // ボタン・数値・箱の名前
 constexpr float FONT_SMALL = 12.0f;  // 案内・要約
 // 効いていない部品の薄さ（どこでもこれ）
-constexpr float DISABLED_ALPHA = 0.4f;
+constexpr float DISABLED_ALPHA = 0.6f;
 
 // ボタンの役割（描き分け）。Action は立体、選ぶものは平らにして選ばれた形で見分ける
 enum class ButtonRole {
@@ -112,6 +112,8 @@ ButtonRole buttonRole(const Component& button);
 
 // 角を 1 ドット欠いた枠（thickness はドットの数）
 void drawPixelFrame(Graphics& g, Rectangle<float> r, Colour colour, int thickness = 1);
+// 選んでいるもの（箱・カード）: 太い枠と右上の角の三角
+void drawSelection(Graphics& g, Rectangle<float> r, Colour colour);
 
 class SanaLookAndFeel : public LookAndFeel_V4 {
  public:

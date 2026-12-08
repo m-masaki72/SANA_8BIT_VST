@@ -241,15 +241,16 @@ void FlowMap::paint(Graphics& g) {
       drawPixelFrame(g, b, lit ? accent : line.withAlpha(0.5f));
     }
     if (box == _focus) {
-      // 選んでいる箱は太い枠（エフェクト画面のカードと同じ）
-      drawPixelFrame(g, b, colourOf(*this, focusColourId), 2);
+      // 選んでいる箱は太い枠と角の三角（エフェクト画面のカードと同じ。色だけに頼らない）
+      drawSelection(g, b, colourOf(*this, focusColourId));
     }
-    const float alpha = !status.active ? DISABLED_ALPHA : (lit ? 1.0f : 0.6f);
+    // オフの箱は点線で分かるので、字は読める濃さに（見出し 0.7・要約 0.6）
+    const float alpha = !status.active ? 0.7f : (lit ? 1.0f : 0.85f);
     auto inner = _bounds[(size_t)i].reduced(SP_S + SP_XS, SP_XS);
     g.setColour((box == Box::Layer1 || box == Box::Layer2 ? accent : text).withAlpha(alpha));
     g.setFont(dotFont(FONT_DOT));
     g.drawText(boxTitle(box), inner.removeFromTop(inner.getHeight() / 2), Justification::bottomLeft, true);
-    g.setColour(text.withAlpha(alpha * 0.8f));
+    g.setColour(text.withAlpha(alpha * 0.85f));
     g.setFont(smallFont(FONT_SMALL));
     g.drawFittedText(status.summary, inner, Justification::topLeft, 1, 0.8f);
   }
