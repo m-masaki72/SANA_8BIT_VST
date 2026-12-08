@@ -16,18 +16,18 @@ inline void paintPanelHeader(Graphics& g, const Component& panel, const String& 
   {  // 枠の描画
     auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
     auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;
-    g.setColour(colourOf(panel, panelOutlineColourId));
-    g.drawRoundedRectangle(x, y, width, height, 8.0f, 2.0f);
+    drawPixelFrame(g, Rectangle<float>(x, y, width, height), colourOf(panel, panelOutlineColourId));
   }
-  {  // ヘッダー描画
-    g.setFont(dotFont(24.0f));
-    auto x = 20.f, y = 0.0f;
-    // 旧 Font::getStringWidth と同じく整数に丸めた幅を使う（見た目を変えない）
-    auto width = (float)roundToInt(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)), height = HEADER_HEIGHT;
+  {  // ヘッダー描画（字の幅は切り上げて左右に余白を足す。ぴったりだと最後の字が落ちる）
+    g.setFont(dotFont(20.0f));
+    const float pad = 6.0f;
+    auto x = 14.f, y = 0.0f;
+    auto width = std::ceil(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)) + pad * 2, height = HEADER_HEIGHT;
+    width = std::min(width, (float)bounds.getWidth() - x * 2);
     g.setColour(colourOf(panel, backgroundColourId));
     g.fillRect(x, y, width, height);
     g.setColour(colourOf(panel, panelTitleColourId));
-    g.drawText(text, Rectangle<float>(x, y, width, height), Justification::centred, false);
+    g.drawFittedText(text, Rectangle<float>(x, y, width, height).toNearestInt(), Justification::centred, 1, 0.8f);
   }
 }
 
@@ -275,6 +275,7 @@ class PageButton : public Component {
   PageButton(std::string labelName, Button::Listener *listener)
       : button(labelName) {
     button.addListener(listener);
+    sana_gui::setButtonRole(button, sana_gui::ButtonRole::Toggle);
     updateColours();
     button.setToggleState(true, NotificationType::dontSendNotification);
 

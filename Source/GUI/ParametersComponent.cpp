@@ -9,8 +9,8 @@ VibratoParametersComponent::VibratoParametersComponent(VibratoParameters* vibrat
       _vibratoParamsPtr(vibratoParams),
       enableSwitch("On", vibratoParams->VibratoEnable),
       attackDeleySwitch("Attack-Deley-Switch", vibratoParams->VibratoAttackDeleySwitch),
-      amountSlider("Depth", "HarfTone", vibratoParams->VibratoAmount, MIN_DELTA, 2.0f),
-      speedSlider("Speed", "hz", vibratoParams->VibratoSpeed, MIN_DELTA, 10.0f),
+      amountSlider("Depth", "Half tone(s)", vibratoParams->VibratoAmount, MIN_DELTA, 2.0f),
+      speedSlider("Speed", "Hz", vibratoParams->VibratoSpeed, MIN_DELTA, 10.0f),
       attackDeleyTimeSlider("Attack", "sec", vibratoParams->VibratoAttackTime, 0.001f, 2.0f) {
   addParameterWidget(enableSwitch);
   addParameterWidget(attackDeleySwitch);
@@ -21,7 +21,7 @@ VibratoParametersComponent::VibratoParametersComponent(VibratoParameters* vibrat
   attackDeleySwitch.onUserChange = [this] { resized(); };
 
   // 切り替えSwitchのカスタマイズ
-  attackDeleySwitch.button.setButtonText("Attack / Deley");
+  attackDeleySwitch.button.setButtonText("Attack / Delay");
 }
 
 void VibratoParametersComponent::resized() {
@@ -46,7 +46,7 @@ void VibratoParametersComponent::updateState() {
   attackDeleyTimeSlider.setAlpha(alpha);
 
   //切り替えスイッチ処理
-  const auto labelText = _vibratoParamsPtr->VibratoAttackDeleySwitch->get() ? "Attack" : "Deley";
+  const auto labelText = _vibratoParamsPtr->VibratoAttackDeleySwitch->get() ? "Attack" : "Delay";
   attackDeleyTimeSlider.label.setText(labelText, dontSendNotification);
 }
 
@@ -157,6 +157,25 @@ void ParameterListPanel::resized() {
   auto bounds = contentBounds();
   for (int i = 0; i < shownCount(); ++i) {
     _items[(size_t)i]->setBounds(bounds.removeFromTop(compHeight));
+  }
+}
+
+void ParameterListPanel::updateState() {
+  bool panelOn = true;
+  bool nextOn = true;
+  for (size_t i = 0; i < _items.size(); ++i) {
+    auto* sw = dynamic_cast<SwitchButton*>(_items[i].get());
+    if (i > 0) {
+      _items[i]->setAlpha(sana_gui::enabledAlpha(panelOn && nextOn));
+    }
+    nextOn = true;
+    if (sw != nullptr) {
+      if (i == 0) {
+        panelOn = sw->getToggleState();
+      } else {
+        nextOn = sw->getToggleState();
+      }
+    }
   }
 }
 

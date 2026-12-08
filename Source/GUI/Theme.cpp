@@ -50,6 +50,7 @@ Theme themeOf(ThemeId id) {
       t.ai = Colour(0xfff8d878);
       t.ok = Colour(0xffb8f818);
       t.flowLine = Colour(0xffbcbcbc);
+      t.focus = Colours::white;
       return t;
     case ThemeId::GameBoy:
       t.background = Colour(0xff0f380f);
@@ -72,6 +73,7 @@ Theme themeOf(ThemeId id) {
       t.ai = Colour(0xffe0f8d0);
       t.ok = Colour(0xff9bbc0f);
       t.flowLine = Colour(0xff8bac0f);
+      t.focus = Colour(0xffe0f8d0);
       return t;
     case ThemeId::Dark:
       t.background = Colour(0xff18181c);
@@ -94,6 +96,7 @@ Theme themeOf(ThemeId id) {
       t.ai = Colour(0xffffd84a);
       t.ok = Colour(0xff00dca0);
       t.flowLine = Colour(0xff5a5a6e);
+      t.focus = Colours::white;
       return t;
     case ThemeId::Night:
       // SANA Night（docs/V3_GUI_REDESIGN_PLAN.md §7）
@@ -117,6 +120,7 @@ Theme themeOf(ThemeId id) {
       t.ai = Colour(0xfff2c94c);
       t.ok = Colour(0xff7be08a);
       t.flowLine = Colour(0xff5a5290);
+      t.focus = Colour(0xffd8ccff);
       return t;
     case ThemeId::Purple:
     case ThemeId::Count:
@@ -143,6 +147,7 @@ Theme themeOf(ThemeId id) {
   t.ai = Colours::yellow;
   t.ok = Colours::lime;
   t.flowLine = Colours::orange;
+  t.focus = Colours::white;
   return t;
 }
 
@@ -163,6 +168,7 @@ Colour themeColour(const Theme& t, int colourId) {
     case aiAccentColourId: return t.ai;
     case okAccentColourId: return t.ok;
     case flowLineColourId: return t.flowLine;
+    case focusColourId: return t.focus;
     default: break;
   }
   jassertfalse;  // SANA の色 ID ではない
@@ -240,6 +246,32 @@ void SanaLookAndFeel::applyTheme(ThemeId id) {
 // ---- ドット絵の部品 ----------------------------------------------------------
 
 namespace {
+const Identifier ROLE_PROPERTY{"sanaButtonRole"};
+}  // namespace
+
+void setButtonRole(Component& button, ButtonRole role) { button.getProperties().set(ROLE_PROPERTY, (int)role); }
+
+ButtonRole buttonRole(const Component& button) {
+  const auto* value = button.getProperties().getVarPointer(ROLE_PROPERTY);
+  return value != nullptr ? (ButtonRole)(int)*value : ButtonRole::Action;
+}
+
+void drawPixelFrame(Graphics& g, Rectangle<float> r, Colour colour, int thickness) {
+  constexpr float D = SanaLookAndFeel::PIXEL;
+  g.setColour(colour);
+  for (int i = 0; i < thickness; ++i) {
+    const auto f = r.reduced(D * (float)i);
+    if (f.getWidth() < D * 3 || f.getHeight() < D * 3) {
+      return;
+    }
+    g.fillRect(f.getX() + D, f.getY(), f.getWidth() - D * 2, D);
+    g.fillRect(f.getX() + D, f.getBottom() - D, f.getWidth() - D * 2, D);
+    g.fillRect(f.getX(), f.getY() + D, D, f.getHeight() - D * 2);
+    g.fillRect(f.getRight() - D, f.getY() + D, D, f.getHeight() - D * 2);
+  }
+}
+
+namespace {
 constexpr float PX = SanaLookAndFeel::PIXEL;
 
 // 立体の面: 上と左を明るく、下と右を暗く（inset ならへこみで逆）
@@ -259,15 +291,6 @@ void fillBevel(Graphics& g, Rectangle<float> r, Colour base, bool inset) {
   g.setColour(inset ? light : dark);
   g.fillRect(r.withTop(r.getBottom() - PX));
   g.fillRect(r.withLeft(r.getRight() - PX));
-}
-
-// 角を 1 ドット欠いた枠（ドット絵の丸み）
-void drawPixelFrame(Graphics& g, Rectangle<float> r, Colour colour) {
-  g.setColour(colour);
-  g.fillRect(r.getX() + PX, r.getY(), r.getWidth() - PX * 2, PX);
-  g.fillRect(r.getX() + PX, r.getBottom() - PX, r.getWidth() - PX * 2, PX);
-  g.fillRect(r.getX(), r.getY() + PX, PX, r.getHeight() - PX * 2);
-  g.fillRect(r.getRight() - PX, r.getY() + PX, PX, r.getHeight() - PX * 2);
 }
 
 // 枠＋へこんだ面（入力欄・スライダーの溝）
@@ -299,29 +322,94 @@ void SanaLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Co
     return;
   }
   const bool on = button.getToggleState();
-  const bool pressed = shouldDrawButtonAsDown || on;
-  auto base = backgroundColour;
-  if (shouldDrawButtonAsHighlighted && !shouldDrawButtonAsDown) {
-    base = base.brighter(0.15f);
+  const bool hover = shouldDrawButtonAsHighlighted && !shouldDrawButtonAsDown;
+  const float alpha = button.isEnabled() ? 1.0f : 0.4f;
+  // 選ばれているときの色: ボタンに選択色があればそれ、なければテーマのアクセント
+  const auto glow = (button.isColourSpecified(TextButton::buttonOnColourId) &&
+                             button.findColour(TextButton::buttonOnColourId) != button.findColour(TextButton::buttonColourId)
+                         ? button.findColour(TextButton::buttonOnColourId)
+                         : findColour(accentColourId))
+                        .withMultipliedAlpha(alpha);
+  auto outline = findColour(panelOutlineColourId);
+  if (hover) {
+    outline = outline.brighter(0.5f);
   }
-  if (pressed) {
-    base = base.darker(0.15f);
+  outline = outline.withMultipliedAlpha(alpha);
+  auto face = backgroundColour;
+  if (hover) {
+    face = face.brighter(0.12f);
   }
-  // 選ばれているときの光: ボタンに選択色があればそれ、なければテーマのアクセント
-  const auto glow = button.isColourSpecified(TextButton::buttonOnColourId) &&
-                            button.findColour(TextButton::buttonOnColourId) != button.findColour(TextButton::buttonColourId)
-                        ? button.findColour(TextButton::buttonOnColourId)
-                        : findColour(accentColourId);
-  const float alpha = button.isEnabled() ? 1.0f : 0.5f;
+  face = face.withMultipliedAlpha(alpha);
 
-  drawPixelFrame(g, r, (on ? glow : findColour(panelOutlineColourId)).withMultipliedAlpha(alpha));
-  fillBevel(g, r.reduced(PX), base.withMultipliedAlpha(alpha), pressed);
-  if (on) {
-    const auto inner = r.reduced(PX * 2);
-    g.setColour(glow.withAlpha(0.12f * alpha));
-    g.fillRect(inner);
-    g.setColour(glow.withMultipliedAlpha(alpha));
-    g.fillRect(inner.withTop(inner.getBottom() - PX));  // 下の帯が光る
+  switch (buttonRole(button)) {
+    case ButtonRole::Tab:
+      // 平らな面。選ばれたタブは塗りつぶす（文字は drawButtonText で反転）
+      if (on) {
+        g.setColour(glow);
+        g.fillRect(r.reduced(PX, 0.0f));
+        g.fillRect(r.reduced(0.0f, PX));
+      } else {
+        g.setColour(face);
+        g.fillRect(r.reduced(PX));
+        drawPixelFrame(g, r, outline);
+      }
+      return;
+    case ButtonRole::Toggle:
+      // 平らな面。選ばれたものは色を薄く敷いて、色の枠と下線
+      g.setColour(on ? face.interpolatedWith(glow, 0.18f) : face);
+      g.fillRect(r.reduced(PX));
+      drawPixelFrame(g, r, on ? glow : outline);
+      if (on) {
+        g.setColour(glow);
+        g.fillRect(r.reduced(PX * 2, 0.0f).withTop(r.getBottom() - PX * 3).withHeight(PX * 2));
+      }
+      if (shouldDrawButtonAsDown) {
+        g.setColour(Colours::black.withAlpha(0.2f));
+        g.fillRect(r.reduced(PX));
+      }
+      return;
+    case ButtonRole::Tile:
+      // 枠だけ（選ばれた枠は持ち主が描く）
+      if (hover || shouldDrawButtonAsDown) {
+        g.setColour(face.withMultipliedAlpha(shouldDrawButtonAsDown ? 1.0f : 0.6f));
+        g.fillRect(r.reduced(PX));
+      }
+      drawPixelFrame(g, r, outline);
+      return;
+    case ButtonRole::Action:
+      break;
+  }
+
+  // 押すボタン: 立体。押している間・選ばれているときはへこむ
+  const bool pressed = shouldDrawButtonAsDown || on;
+  if (pressed) {
+    face = face.darker(0.15f);
+  }
+  drawPixelFrame(g, r, on ? glow : outline);
+  fillBevel(g, r.reduced(PX), face, pressed);
+}
+
+void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool shouldDrawButtonAsDown) {
+  const auto font = getTextButtonFont(button, button.getHeight());
+  g.setFont(font);
+  const bool on = button.getToggleState();
+  auto colour = button.findColour(on ? TextButton::textColourOnId : TextButton::textColourOffId);
+  if (on && buttonRole(button) == ButtonRole::Tab) {
+    colour = findColour(backgroundColourId);  // 塗りつぶしたタブの上は背景の色で抜く
+  }
+  g.setColour(colour.withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.4f));
+
+  // V4 と同じ余白（押すボタンはへこんだぶん 1 ドット下げる）
+  const int yIndent = jmin(4, button.proportionOfHeight(0.3f));
+  const int cornerSize = jmin(button.getHeight(), button.getWidth()) / 2;
+  const int fontHeight = roundToInt(font.getHeight() * 0.6f);
+  const int leftIndent = jmin(fontHeight, 2 + cornerSize / (button.isConnectedOnLeft() ? 4 : 2));
+  const int rightIndent = jmin(fontHeight, 2 + cornerSize / (button.isConnectedOnRight() ? 4 : 2));
+  const int textWidth = button.getWidth() - leftIndent - rightIndent;
+  const int shift = shouldDrawButtonAsDown && buttonRole(button) == ButtonRole::Action ? 1 : 0;
+  if (textWidth > 0) {
+    g.drawFittedText(button.getButtonText(), leftIndent, yIndent + shift, textWidth, button.getHeight() - yIndent * 2,
+                     Justification::centred, 2);
   }
 }
 
@@ -349,12 +437,12 @@ void SanaLookAndFeel::drawTickBox(Graphics& g, Component& component, float x, fl
 void SanaLookAndFeel::drawLinearSlider(Graphics& g, int x, int y, int width, int height, float sliderPos,
                                        float minSliderPos, float maxSliderPos, Slider::SliderStyle style,
                                        Slider& slider) {
-  if (style != Slider::LinearHorizontal || (float)width < PX * 8) {
+  if (style != Slider::LinearHorizontal || (float)width < PX * 5 || (float)height < PX * 6) {
     LookAndFeel_V4::drawLinearSlider(g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
     return;
   }
   const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
-  const float trackHeight = PX * 6;
+  const float trackHeight = std::min(PX * 8, std::floor((float)height / PX) * PX);
   const auto track = snapped(Rectangle<float>((float)x, (float)y + ((float)height - trackHeight) / 2.0f, (float)width,
                                               trackHeight));
   drawWell(g, track, slider.findColour(Slider::backgroundColourId).withMultipliedAlpha(alpha),
@@ -366,13 +454,13 @@ void SanaLookAndFeel::drawLinearSlider(Graphics& g, int x, int y, int width, int
   const float step = CELL_WIDTH + PX;
   for (float cx = inner.getX(); cx + CELL_WIDTH <= inner.getRight() + 0.01f; cx += step) {
     const bool on = cx + CELL_WIDTH / 2.0f <= sliderPos;
-    g.setColour(on ? lit : lit.withMultipliedAlpha(0.15f));
+    g.setColour(on ? lit : lit.withMultipliedAlpha(0.25f));
     g.fillRect(cx, inner.getY(), CELL_WIDTH, inner.getHeight());
   }
 
   // つまみ: 溝より少し大きい立体の四角
   const float thumbWidth = PX * 4;
-  auto thumb = Rectangle<float>(thumbWidth, trackHeight + PX * 4)
+  auto thumb = Rectangle<float>(thumbWidth, std::min(trackHeight + PX * 4, (float)height))
                    .withCentre({jlimit(track.getX() + thumbWidth / 2.0f, track.getRight() - thumbWidth / 2.0f, sliderPos),
                                 track.getCentreY()});
   thumb = snapped(thumb);

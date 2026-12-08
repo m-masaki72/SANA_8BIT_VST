@@ -12,6 +12,9 @@ namespace {
 constexpr int PLAY_HZ = 30;
 constexpr float GAP = 2.0f;
 constexpr int WAVE_POINTS = 24;
+constexpr float DRAG_START = 4.0f;    // 波形の行: これより動いたら塗り始める
+constexpr float WHEEL_STEP = 0.1f;    // ホイール 1 目盛りの量（JUCE の deltaY）
+constexpr float VALUE_MIN_CELL = 22.0f;  // これより細いマスには数字を書かない
 
 using StepTable::RowKind;
 
@@ -56,6 +59,12 @@ int StepBars::count() const {
 
 Rectangle<float> StepBars::barArea() const { return getLocalBounds().toFloat().reduced(4.0f, 6.0f); }
 
+Rectangle<float> StepBars::cellBounds(int step) const {
+  const auto area = barArea();
+  const float cellWidth = area.getWidth() / (float)count();
+  return {area.getX() + cellWidth * (float)step, area.getY(), cellWidth, area.getHeight()};
+}
+
 int StepBars::stepAt(float x) const {
   const auto area = barArea();
   const int n = count();
@@ -96,7 +105,7 @@ void StepBars::paintWaveCell(Graphics& g, Rectangle<float> cell, int step, Colou
     }
   }
   g.setColour(colour);
-  g.strokePath(path, PathStrokeType(1.5f));
+  g.strokePath(path, PathStrokeType(2.0f, PathStrokeType::mitered, PathStrokeType::square));
 }
 
 void StepBars::paint(Graphics& g) {
@@ -124,23 +133,44 @@ void StepBars::paint(Graphics& g) {
                cellWidth * (float)(row.loopEnd - row.loopStart + 1), 3.0f);
   }
 
+  const bool showValues = _kind != RowKind::Wave && cellWidth >= VALUE_MIN_CELL;
+  g.setFont(dotFont(12.0f));
   for (int i = 0; i < n; ++i) {
     auto cell = Rectangle<float>(area.getX() + cellWidth * (float)i, area.getY(), cellWidth, area.getHeight())
                     .reduced(cellWidth > 8.0f ? GAP * 0.5f : 0.0f, 0.0f);
     const bool playing = i == _playStep;
     g.setColour(grid.withAlpha(playing ? 0.9f : 0.35f));
     g.fillRect(cell);
-    const auto colour = (empty ? accent.withAlpha(0.35f) : accent).brighter(playing ? 0.5f : 0.0f);
+    // 空の行（まだ作っていない）は薄く。波形の線は細くて見えにくいので薄くしすぎない
+    const float emptyAlpha = _kind == RowKind::Wave ? 0.6f : 0.35f;
+    const auto colour = (empty ? accent.withAlpha(emptyAlpha) : accent).brighter(playing ? 0.5f : 0.0f);
     if (_kind == RowKind::Wave) {
       paintWaveCell(g, cell, empty ? 0 : i, colour);
       continue;
     }
-    const float y = area.getBottom() - area.getHeight() * (float)(valueOf(i) - range.min) / span;
+    const int value = valueOf(i);
+    const float y = area.getBottom() - area.getHeight() * (float)(value - range.min) / span;
     g.setColour(colour);
     if (centred(_kind)) {
       g.fillRect(Rectangle<float>::leftTopRightBottom(cell.getX(), std::min(y, zeroY), cell.getRight(), std::max(y, zeroY) + 1.0f));
     } else {
       g.fillRect(Rectangle<float>::leftTopRightBottom(cell.getX(), y, cell.getRight(), area.getBottom()));
+      // 0 でも見えるように底に印を残す
+      g.setColour(colour.withMultipliedAlpha(0.5f));
+      g.fillRect(cell.withTop(area.getBottom() - 2.0f));
+    }
+    if (showValues) {
+      // 値は棒の外（上か下）の空いているほうに書く
+      const bool below = centred(_kind) ? value > 0 : y < area.getY() + 16.0f;
+      auto label = cell.withHeight(14.0f);
+      if (centred(_kind)) {
+        label = label.withY(below ? zeroY + 2.0f : zeroY - 16.0f);
+      } else {
+        label = label.withY(below ? y + 2.0f : y - 15.0f);
+      }
+      g.setColour(below && !centred(_kind) ? colourOf(*this, backgroundColourId) : findColour(Label::textColourId).withAlpha(empty ? 0.5f : 0.9f));
+      const auto text = _kind == RowKind::Pitch && value != 0 ? String(value) : (value > 0 && centred(_kind) ? "+" + String(value) : String(value));
+      g.drawFittedText(text, label.toNearestInt(), Justification::centred, 1, 0.7f);
     }
   }
 }
@@ -171,12 +201,46 @@ void StepBars::edit(Point<float> position, bool first) {
 
 void StepBars::mouseDown(const MouseEvent& e) {
   _lastStep = -1;
-  edit(e.position, true);
+  _dragging = false;
+  if (_kind != RowKind::Wave) {
+    edit(e.position, true);
+  }
 }
 
-void StepBars::mouseDrag(const MouseEvent& e) { edit(e.position, false); }
+void StepBars::mouseDrag(const MouseEvent& e) {
+  if (_kind == RowKind::Wave && !_dragging) {
+    // 波形の行は少し動かしてから塗り始める（その場で離せば形を選ぶメニュー）
+    if (e.getDistanceFromDragStart() < (int)DRAG_START) {
+      return;
+    }
+    _dragging = true;
+    edit(e.mouseDownPosition, true);
+  }
+  edit(e.position, false);
+}
 
-void StepBars::mouseUp(const MouseEvent&) { _lastStep = -1; }
+void StepBars::mouseUp(const MouseEvent& e) {
+  if (_kind == RowKind::Wave && !_dragging && onStepClick && barArea().expanded(0.0f, 6.0f).contains(e.position)) {
+    const int step = stepAt(e.position.x);
+    onStepClick(step, cellBounds(step).toNearestInt());
+  }
+  _lastStep = -1;
+  _dragging = false;
+}
+
+void StepBars::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
+  if (_kind != RowKind::Wave || !onStepWheel) {
+    Component::mouseWheelMove(e, wheel);
+    return;
+  }
+  _wheel += wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+  if (std::abs(_wheel) < WHEEL_STEP) {
+    return;
+  }
+  // 上へ回すと次の形
+  onStepWheel(stepAt(e.position.x), _wheel > 0.0f ? 1 : -1);
+  _wheel = 0.0f;
+}
 
 void StepBars::visibilityChanged() {
   if (isVisible()) {

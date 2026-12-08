@@ -35,6 +35,7 @@ void TileStrip::setTiles(const StringArray& names, const StringArray& tooltips) 
   _tiles.clear();
   for (int i = 0; i < names.size(); ++i) {
     auto tile = std::make_unique<TextButton>(names[i]);
+    setButtonRole(*tile, ButtonRole::Tile);
     if (i < tooltips.size()) {
       tile->setTooltip(tooltips[i]);
     }
@@ -104,8 +105,7 @@ void TileStrip::paintOverChildren(Graphics& g) {
   if (_current < 0) {
     return;
   }
-  g.setColour(colourOf(*this, accentColourId));
-  g.drawRect(_tiles[(size_t)_current]->getBounds().expanded(1), 2);
+  drawPixelFrame(g, _tiles[(size_t)_current]->getBounds().toFloat(), colourOf(*this, accentColourId), 2);
 }
 
 void TileStrip::resized() {

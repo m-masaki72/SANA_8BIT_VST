@@ -55,6 +55,7 @@ String layerName(int layer) { return "L" + String(layer + 1); }
 
 void setOn(TextButton& button, bool on) {
   button.setClickingTogglesState(false);
+  setButtonRole(button, ButtonRole::Toggle);
   button.setToggleState(on, dontSendNotification);
 }
 }  // namespace
@@ -174,6 +175,8 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
   places.add(p.voicingParameters.StepSpeed, {Screen::Wave, Box::Count, -1, L("ステップ", "Steps"), L("速さ", "Speed")});
 
   _bars.onEdit = [this](int step, int value, bool first) { editStep(step, value, first); };
+  _bars.onStepClick = [this](int step, Rectangle<int> cell) { showShapeMenu(step, cell); };
+  _bars.onStepWheel = [this](int step, int dir) { cycleStepShape(step, dir); };
   addAndMakeVisible(_bars);
   _tiles.onPick = [this](int index) { pickTile(index); };
   addAndMakeVisible(_tiles);
@@ -239,7 +242,7 @@ void WavePage::refreshTiles(const Patch::Layer& layer) {
       names.add(L(tile.ja, tile.en));
       tips.add(L(tile.tipJa, tile.tipEn));
     }
-    _tiles.setTitle(L("型", "Pattern"));
+    _tiles.setTitle(wave ? L("全部のマスをこの形に", "Set every step to") : L("型", "Pattern"));
     _tiles.setTiles(names, tips);
   }
   _tiles.setCurrent(wave ? SimpleSteps::matchWaveTile(layer) : SimpleSteps::matchTile(_row, layer.table.row(_row)));
@@ -374,6 +377,71 @@ void WavePage::editStep(int step, int value, bool first) {
   status(L("ステップ ", "Step ") + String(step + 1) + " = " + String(value));
 }
 
+int WavePage::stepShape(int step) const {
+  const auto data = _patch.snapshot();
+  const auto& layer = data.layers[(size_t)_layer];
+  const auto shape = SimpleSteps::slotAt(layer, step).shape;
+  for (int i = 0; i < SimpleSteps::waveTileCount(); ++i) {
+    if (SimpleSteps::waveTileShape(i) == shape) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+bool WavePage::setStepShape(int step, int shape) {
+  if (shape < 0 || shape >= SimpleSteps::waveTileCount()) {
+    return false;
+  }
+  auto data = _patch.snapshot();
+  auto& layer = data.layers[(size_t)_layer];
+  const int n = length();
+  if (step < 0 || step >= n) {
+    return false;
+  }
+  const auto& tile = SimpleSteps::waveTiles()[(size_t)shape];
+  const auto name = L(tile.ja, tile.en);
+  if (!SimpleSteps::paintWave(layer, step, SimpleSteps::waveTileShape(shape), n)) {
+    status(L("1 つのレイヤーで使える形は 4 種類までですわ", "Up to 4 shapes per layer"));
+    return false;
+  }
+  _brush = shape;
+  _patch.beginTransaction("Wave step: " + name);
+  _patch.setLayerTable(_layer, layer.table);
+  _patch.setLayerPalette(_layer, layer.palette);
+  status(L("ステップ ", "Step ") + String(step + 1) + " = " + name);
+  refreshFromPatch();
+  return true;
+}
+
+void WavePage::cycleStepShape(int step, int dir) {
+  const int count = SimpleSteps::waveTileCount();
+  const int current = std::max(0, stepShape(step));
+  for (int k = 1; k < count; ++k) {
+    const int next = ((current + dir * k) % count + count) % count;
+    if (setStepShape(step, next)) {
+      return;
+    }
+  }
+}
+
+void WavePage::showShapeMenu(int step, Rectangle<int> cell) {
+  PopupMenu menu;
+  menu.addSectionHeader(L("ステップ ", "Step ") + String(step + 1) + L(" の形", " shape"));
+  const int current = stepShape(step);
+  for (int i = 0; i < SimpleSteps::waveTileCount(); ++i) {
+    const auto& tile = SimpleSteps::waveTiles()[(size_t)i];
+    menu.addItem(i + 1, L(tile.ja, tile.en), true, i == current);
+  }
+  SafePointer<WavePage> safe(this);
+  menu.showMenuAsync(PopupMenu::Options().withTargetScreenArea(_bars.localAreaToGlobal(cell)),
+                     [safe, step](int result) {
+                       if (safe != nullptr && result > 0) {
+                         safe->setStepShape(step, result - 1);
+                       }
+                     });
+}
+
 void WavePage::resized() {
   auto area = getLocalBounds().reduced(MARGIN);
   {
@@ -404,7 +472,7 @@ void WavePage::paint(Graphics& g) {
   g.setColour(colourOf(*this, gridColourId).brighter(0.6f));
   g.setFont(dotFont(12.0f));
   const auto hint = _row == RowKind::Wave
-                        ? L("マスを押すと、選んだ型の形をそこに塗りますの", "Click a step to paint the picked shape")
+                        ? L("マスを押す = 形を選ぶ・ホイール = 形を順に・なぞる = 同じ形で塗る", "Click a step to pick its shape, scroll to cycle, drag to paint")
                         : L("棒を押す・なぞると値が変わりますわ", "Click or drag the bars to change the values");
   g.drawText(hint, _hint, Justification::centredLeft, true);
 }
@@ -682,7 +750,7 @@ void EffectsPage::paint(Graphics& g) {
     const bool selected = box == _box;
     g.setColour(colourOf(*this, pageButtonColourId).withAlpha(selected ? 0.9f : 0.35f));
     g.fillRoundedRectangle(r, 5.0f);
-    g.setColour(selected ? colourOf(*this, aiAccentColourId) : colourOf(*this, panelOutlineColourId));
+    g.setColour(selected ? colourOf(*this, focusColourId) : colourOf(*this, panelOutlineColourId));
     g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, selected ? 2.0f : 1.0f);
     const float alpha = status.active ? 1.0f : 0.45f;
     g.setColour(colourOf(*this, panelTitleColourId).withAlpha(alpha));
@@ -758,10 +826,14 @@ void SettingsPage::resized() {
   _close.setBounds(top.removeFromRight(72).reduced(1));
   _title = top;
   area.removeFromTop(MARGIN);
-  const int width = area.getWidth() / (int)_panels.size();
-  const int height = std::min(area.getHeight(), 180);
-  for (auto& panel : _panels) {
-    panel->setBounds(area.removeFromLeft(width).withHeight(height).reduced(MARGIN, 0));
+  // 鳴らし方を上に横いっぱい、レイヤーは下に左右で並べる（3 つ横並びだとスライダーが細くなりすぎる）
+  _panels.front()->setBounds(area.removeFromTop(std::min(area.getHeight() / 2, 170)).reduced(MARGIN, 0));
+  area.removeFromTop(MARGIN);
+  const int layers = (int)_panels.size() - 1;
+  const int width = area.getWidth() / std::max(layers, 1);
+  const int height = std::min(area.getHeight(), 200);
+  for (size_t i = 1; i < _panels.size(); ++i) {
+    _panels[i]->setBounds(area.removeFromLeft(width).withHeight(height).reduced(MARGIN, 0));
   }
 }
 

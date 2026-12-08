@@ -243,7 +243,7 @@ void FlowMap::paint(Graphics& g) {
       g.drawRoundedRectangle(b.reduced(0.5f), CORNER, 1.0f);
     }
     if (box == _focus) {
-      g.setColour(colourOf(*this, aiAccentColourId));
+      g.setColour(colourOf(*this, focusColourId));
       g.drawRoundedRectangle(b.reduced(1.0f), CORNER, 2.0f);
     }
     const float alpha = !status.active ? 0.45f : (lit ? 1.0f : 0.6f);

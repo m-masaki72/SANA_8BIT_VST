@@ -68,6 +68,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     tab.setButtonText(sana_gui::screenTitle((Screen)i));
     tab.setClickingTogglesState(false);
     tab.setRadioGroupId(TAB_RADIO_GROUP);
+    sana_gui::setButtonRole(tab, sana_gui::ButtonRole::Tab);
     tab.onClick = [this, i] { showScreen((Screen)i); };
   }
 

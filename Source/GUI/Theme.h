@@ -31,10 +31,11 @@ enum ColourIds {
   aiAccentColourId,                 // AI の提案（差分の線）
   okAccentColourId,                 // 決定・メーター
   flowLineColourId,                 // 信号の流れの線・矢印
+  focusColourId,                    // 選んでいる箱の枠（AI の黄色とは分ける）
 };
 
 constexpr int FIRST_COLOUR_ID = backgroundColourId;
-constexpr int LAST_COLOUR_ID = flowLineColourId;
+constexpr int LAST_COLOUR_ID = focusColourId;
 
 // レイヤー（0 / 1）の色 ID
 constexpr int layerColourId(int layer) { return layer == 0 ? layer1AccentColourId : layer2AccentColourId; }
@@ -63,7 +64,7 @@ struct Theme {
   Colour background, panelOutline, panelTitle, text, grid, accent, scopeLine, scopeAxis;
   Colour pageButton, pageButtonOn, widgetBackground, widgetOutline;
   Colour sliderTrack, sliderThumb, sliderBackground;
-  Colour layer1, layer2, ai, ok, flowLine;
+  Colour layer1, layer2, ai, ok, flowLine, focus;
 };
 
 Theme themeOf(ThemeId id);
@@ -83,6 +84,19 @@ struct DotTypeface {
 // 見出し・数値・キャラクターのせりふの字（本文は今のフォント）
 Font dotFont(float height);
 
+// ボタンの役割（描き分け）。Action は立体、選ぶものは平らにして選ばれた形で見分ける
+enum class ButtonRole {
+  Action,  // 押すと何かが起きる（Save・Send・Undo など）。既定
+  Tab,     // 画面のタブ。選ばれたものは塗りつぶして文字を反転
+  Toggle,  // 画面の中の切り替え（レイヤー・行・くり返す など）。選ばれたものは色の枠と下線
+  Tile,    // 型のタイル。枠だけ（選ばれた枠は TileStrip が描く）
+};
+void setButtonRole(Component& button, ButtonRole role);
+ButtonRole buttonRole(const Component& button);
+
+// 角を 1 ドット欠いた枠（thickness はドットの数）
+void drawPixelFrame(Graphics& g, Rectangle<float> r, Colour colour, int thickness = 1);
+
 class SanaLookAndFeel : public LookAndFeel_V4 {
  public:
   explicit SanaLookAndFeel(ThemeId id = DEFAULT_THEME) { applyTheme(id); }
@@ -91,9 +105,10 @@ class SanaLookAndFeel : public LookAndFeel_V4 {
   void applyTheme(ThemeId id);
   ThemeId currentTheme() const { return _theme; }
 
-  // ドット絵の立体の部品（上と左が明るく、下と右が暗い。押す・選ぶとへこみ、選ばれたものは下の帯が光る）
+  // ドット絵の部品。押すボタンだけ立体（上と左が明るく、下と右が暗い）、選ぶものは平ら（ButtonRole）
   void drawButtonBackground(Graphics&, Button&, const Colour& backgroundColour, bool shouldDrawButtonAsHighlighted,
                             bool shouldDrawButtonAsDown) override;
+  void drawButtonText(Graphics&, TextButton&, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
   void drawTickBox(Graphics&, Component&, float x, float y, float w, float h, bool ticked, bool isEnabled,
                    bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
   void drawLinearSlider(Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,

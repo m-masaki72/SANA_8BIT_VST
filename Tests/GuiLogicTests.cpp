@@ -1,6 +1,8 @@
 #include <JuceHeader.h>
 
 #include "TestHelpers.h"
+#include "EditorGUI.h"
+#include "GUI/Pages.h"
 #include "GUI/ParametersComponent.h"
 #include "GUI/Theme.h"
 
@@ -17,6 +19,18 @@ struct GestureCounter : public AudioProcessorListener {
   int begins = 0;
   int ends = 0;
 };
+// 名前で子孫の部品を探す
+Component* findByName(Component& root, const String& name) {
+  for (auto* child : root.getChildren()) {
+    if (child->getName() == name) {
+      return child;
+    }
+    if (auto* found = findByName(*child, name)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
 }  // namespace
 
 class GuiLogicTests : public UnitTest {
@@ -216,6 +230,45 @@ class GuiLogicTests : public UnitTest {
         lf.drawTooltip(g, "Tooltip", 120, 30);
         lf.drawPopupMenuItem(g, {0, 0, 120, 24}, false, true, true, true, false, "Item", {}, nullptr, nullptr);
       }
+    }
+
+    // SANA_SCREENSHOT_DIR を付けたときだけ、各画面を 2 倍の PNG で書き出す（デザインの見直し用。通常のテストでは何もしない）
+    const auto shotDir = SystemStats::getEnvironmentVariable("SANA_SCREENSHOT_DIR", {});
+    if (shotDir.isNotEmpty()) {
+      beginTest("Screenshots of every screen");
+      const File dir(shotDir);
+      dir.createDirectory();
+      const auto settings = File::getSpecialLocation(File::tempDirectory)
+                                .getChildFile("sana_shot_" + String::toHexString(Random::getSystemRandom().nextInt()) + ".xml");
+      {
+        PluginProcessor p;
+        EditorGUI editor(p, settings);
+        const std::pair<sana_gui::Screen, const char*> screens[] = {{sana_gui::Screen::Wave, "wave"},
+                                                                    {sana_gui::Screen::Layer, "layer"},
+                                                                    {sana_gui::Screen::Effects, "effects"},
+                                                                    {sana_gui::Screen::Settings, "settings"}};
+        for (const auto& [screen, shotName] : screens) {
+          editor.showScreen(screen);
+          const auto img = editor.createComponentSnapshot(editor.getLocalBounds(), true, 2.0f);
+          const auto file = dir.getChildFile(String("screen_") + shotName + ".png");
+          file.deleteFile();
+          FileOutputStream out(file);
+          PNGImageFormat png;
+          expect(out.openedOk() && png.writeImageToStream(img, out));
+        }
+        // 波形の行（型を選んで塗る画面）
+        editor.showScreen(sana_gui::Screen::Wave);
+        if (auto* page = dynamic_cast<sana_gui::WavePage*>(findByName(editor, "WavePage"))) {
+          page->selectRow(StepTable::RowKind::Wave);
+          const auto img = editor.createComponentSnapshot(editor.getLocalBounds(), true, 2.0f);
+          const auto file = dir.getChildFile("screen_wave_row.png");
+          file.deleteFile();
+          FileOutputStream out(file);
+          PNGImageFormat png;
+          expect(out.openedOk() && png.writeImageToStream(img, out));
+        }
+      }
+      settings.deleteFile();
     }
   }
 };

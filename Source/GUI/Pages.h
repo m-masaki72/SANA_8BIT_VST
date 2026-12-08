@@ -92,6 +92,13 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   void editStep(int step, int value, bool first);
   // 波形の行で、マスに塗る形（waveTiles の番号）
   int brush() const { return _brush; }
+  // 波形の行の 1 マスだけを形 shape（waveTiles の番号、打撃は除く）にする。筆もその形にする。
+  // 1 つのレイヤーで使える形は 4 種類まで（超えるなら何もせず false）
+  bool setStepShape(int step, int shape);
+  // 1 マスの形を次（dir = +1）・前（-1）の形にする（使えない形は飛ばす）
+  void cycleStepShape(int step, int dir);
+  // マスの今の形（waveTiles の番号。どれでもなければ -1）
+  int stepShape(int step) const;
 
   StepBars& bars() { return _bars; }
   TileStrip& tiles() { return _tiles; }
@@ -115,6 +122,7 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   void valueTreeChildOrderChanged(ValueTree&, int, int) override { triggerAsyncUpdate(); }
   void handleAsyncUpdate() override { refreshFromPatch(); }
   void timerCallback() override { refreshSpeed(); }
+  void showShapeMenu(int step, Rectangle<int> cell);
   void refreshTiles(const Patch::Layer& layer);
   void refreshSpeed();
   int length() const;

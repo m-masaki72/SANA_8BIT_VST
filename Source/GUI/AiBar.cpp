@@ -98,6 +98,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   };
   for (auto* b : {&_screenButton, &_wholeButton}) {
     b->setClickingTogglesState(false);
+    setButtonRole(*b, ButtonRole::Toggle);
     b->setConnectedEdges(b == &_screenButton ? Button::ConnectedOnRight : Button::ConnectedOnLeft);
   }
 
@@ -110,9 +111,11 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   _original.setButtonText(L("元の音", "Original"));
   _original.setTooltip(L("案を聴く前の音", "The sound before the proposals"));
   _original.onClick = [this] { select(AiSession::ORIGINAL); };
+  setButtonRole(_original, ButtonRole::Toggle);
   for (int i = 0; i < (int)_cards.size(); ++i) {
     _cards[(size_t)i].setButtonText(String(i + 1));
     _cards[(size_t)i].onClick = [this, i] { select(i); };
+    setButtonRole(_cards[(size_t)i], ButtonRole::Toggle);
   }
   _apply.setButtonText(L("これにする", "Apply"));
   _apply.setTooltip(L("聴いている案にする（↶ で戻せます）", "Apply the proposal you hear (Undo takes it back)"));

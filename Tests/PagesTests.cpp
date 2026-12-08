@@ -153,6 +153,82 @@ class PagesTests : public UnitTest {
       render(page);
     }
 
+    beginTest("Wave page: one step's shape changes alone (menu, wheel), at most 4 shapes");
+    {
+      PluginProcessor p;
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
+      auto& patch = p.getPatch();
+      page.selectRow(RowKind::Wave);
+      page.pickTile(0);  // 全部 Square
+      const auto shapeAt = [&](int step) { return SimpleSteps::slotAt(patch.snapshot().layers[0], step).shape; };
+      patch.undoManager().clearUndoHistory();
+
+      expect(page.setStepShape(1, 2));  // Triangle
+      expect(shapeAt(1) == SimpleSteps::waveTileShape(2));
+      expect(shapeAt(0) == SimpleSteps::waveTileShape(0));
+      expect(shapeAt(2) == SimpleSteps::waveTileShape(0));
+      expectEquals(page.brush(), 2);
+      expectEquals(page.stepShape(1), 2);
+      expect(patch.undo());
+      expect(shapeAt(1) == SimpleSteps::waveTileShape(0));
+      expect(!patch.undoManager().canUndo());
+
+      page.cycleStepShape(1, +1);
+      expectEquals(page.stepShape(1), 1);
+      page.cycleStepShape(1, -1);
+      expectEquals(page.stepShape(1), 0);
+      page.cycleStepShape(1, -1);  // 先頭から戻ると最後の形
+      expectEquals(page.stepShape(1), SimpleSteps::waveTileCount() - 1);
+
+      page.changeStepCount(+1);  // 4 → 8 マス（マス 4 は Square のまま）
+      // 4 種類まで: Square・Noise・Pulse・Triangle を使ったら Saw は塗れない
+      expect(page.setStepShape(2, 1));
+      expect(page.setStepShape(3, 2));
+      expect(!page.setStepShape(4, 3));
+      expectEquals(page.stepShape(4), 0);
+      page.cycleStepShape(4, +1);  // 使える形まで飛ばす
+      expectEquals(page.stepShape(4), 1);
+      expect(!page.setStepShape(0, 5));  // 打撃は 1 マスには塗らない
+    }
+
+    beginTest("Step bars: on the wave row a click picks, a drag paints, the wheel cycles");
+    {
+      PlayMonitor monitor;
+      sana_gui::StepBars bars(monitor);
+      bars.setBounds(0, 0, 320, 100);
+      Patch::Layer layer;
+      bars.setContent(0, RowKind::Wave, layer, 16);
+      int clicked = -1, wheeled = 0, edits = 0;
+      bars.onStepClick = [&](int step, Rectangle<int>) { clicked = step; };
+      bars.onStepWheel = [&](int, int dir) { wheeled += dir; };
+      bars.onEdit = [&](int, int, bool) { ++edits; };
+      const auto at = bars.cellBounds(3).getCentre();
+      const auto source = Desktop::getInstance().getMainMouseSource();
+      const auto now = Time::getCurrentTime();
+      const MouseEvent down(source, at, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bars, &bars, now, at, now, 1, false);
+      bars.mouseDown(down);
+      bars.mouseUp(down);
+      expectEquals(clicked, 3);
+      expectEquals(edits, 0);
+
+      clicked = -1;
+      const auto to = bars.cellBounds(6).getCentre();
+      const MouseEvent drag(source, to, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &bars, &bars, now, at, now, 1, false);
+      bars.mouseDown(down);
+      bars.mouseDrag(drag);
+      bars.mouseUp(drag);
+      expectEquals(clicked, -1);
+      expectEquals(edits, 4);  // 3・4・5・6
+
+      MouseWheelDetails wheel{};
+      wheel.deltaY = 0.2f;
+      bars.mouseWheelMove(down, wheel);
+      expectEquals(wheeled, 1);
+      render(bars);
+    }
+
     beginTest("Wave page: the speed stepper moves the step speed parameter");
     {
       PluginProcessor p;

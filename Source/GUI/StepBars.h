@@ -5,6 +5,7 @@
     音量は下から、音程・アルペジオは真ん中の 0 から上下に、波形はマスごとに鳴る形の小さな絵。
     再生中のステップは PlayMonitor から読んで光らせる（見えている間だけ 30 Hz）。
     値を変えるのは呼ぶ側（onEdit）。1 回のドラッグの最初だけ first = true（Undo の 1 操作にする）。
+    波形の行だけは、押して離す = onStepClick（形を選ぶ）、なぞる = onEdit（筆で塗る）、ホイール = onStepWheel。
   ==============================================================================
 */
 
@@ -33,15 +34,20 @@ class StepBars : public Component, private Timer {
 
   // 押した・なぞったステップと値（Wave の行では値は使わない）
   std::function<void(int step, int value, bool first)> onEdit;
+  // 波形の行: 1 マスを押して離した（cell はこの部品の中の座標）・ホイールを回した（dir = +1 / -1）
+  std::function<void(int step, Rectangle<int> cell)> onStepClick;
+  std::function<void(int step, int dir)> onStepWheel;
 
   int stepAt(float x) const;
   int valueAt(float y) const;
   Rectangle<float> barArea() const;
+  Rectangle<float> cellBounds(int step) const;
 
   void paint(Graphics& g) override;
   void mouseDown(const MouseEvent& e) override;
   void mouseDrag(const MouseEvent& e) override;
   void mouseUp(const MouseEvent& e) override;
+  void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
   void visibilityChanged() override;
 
  private:
@@ -58,6 +64,8 @@ class StepBars : public Component, private Timer {
   int _playStep = -1;
   int _lastStep = -1;
   int _lastValue = 0;
+  bool _dragging = false;  // 波形の行: 押したまま動かして筆で塗っている
+  float _wheel = 0.0f;     // ホイールの回したぶん（細かいトラックパッドの分をためる）
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StepBars)
 };

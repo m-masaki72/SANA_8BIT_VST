@@ -122,6 +122,10 @@ class ParameterListPanel : public BaseComponent {
   // ラベルの幅（日本語の長い名前用）
   void setLabelWidth(int width);
 
+ protected:
+  // スイッチで切れている項目を暗くする（先頭のスイッチは残り全部、途中のスイッチはすぐ下の 1 項目）
+  void updateState() override;
+
  private:
   void updateShown();
 
