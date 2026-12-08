@@ -134,7 +134,8 @@ int PluginProcessor::getCurrentProgram() {
 }
 
 void PluginProcessor::setCurrentProgram(int index) {
-  if (currentProgIndex != index) {
+  // 自作の音色を読んだ後は、同じ番号でもファクトリーの音色に戻す
+  if (currentProgIndex != index || presetFile != File()) {
     loadFactoryPreset(index);
   }
 }

@@ -186,16 +186,44 @@ juce::String AiSession::load(const juce::var& json, int scope) {
     return "No proposal could be read.";
   }
   _auditioning = ORIGINAL;
+  _presetName = _processor.getPresetName();
+  _presetFile = _processor.getPresetFile();
+  rememberPlaced();
   return {};
 }
 
+void AiSession::rememberPlaced() {
+  _placedPatch = _processor.getPatch().tree().createCopy();
+  _placedParams.clear();
+  for (const auto& entry : _originalParams) {
+    _placedParams.push_back(entry.first->getValue());
+  }
+}
+
 void AiSession::restoreOriginal() {
-  _processor.getPatch().preview(_originalPatch);
-  for (const auto& [param, value] : _originalParams) {
-    if (!juce::exactlyEqual(param->getValue(), value)) {
+  if (_processor.getPatch().tree().isEquivalentTo(_placedPatch)) {
+    _processor.getPatch().preview(_originalPatch);
+  }
+  for (size_t i = 0; i < _originalParams.size(); ++i) {
+    auto& [param, value] = _originalParams[i];
+    const float now = param->getValue();
+    if (i < _placedParams.size() && !juce::exactlyEqual(now, _placedParams[i])) {
+      value = now;  // 試聴の後で触ったつまみはそのまま残し、以後はそれを元の値にする
+    } else if (!juce::exactlyEqual(now, value)) {
       param->setValue(value);  // 試聴はホストに知らせない（自動化に記録させない）。画面は定期的に読み直す
     }
   }
+  rememberPlaced();
+}
+
+bool AiSession::overtaken() const {
+  return active() && (!_processor.getPatch().tree().isEquivalentTo(_placedPatch) ||
+                      _processor.getPresetName() != _presetName || _processor.getPresetFile() != _presetFile);
+}
+
+void AiSession::forget() {
+  _proposals.clear();
+  _auditioning = ORIGINAL;
 }
 
 void AiSession::audition(int index) {
@@ -214,6 +242,7 @@ void AiSession::audition(int index) {
       param->setValue(value);  // 試聴はホストに知らせない（自動化に記録させない）。画面は定期的に読み直す
     }
   }
+  rememberPlaced();
 }
 
 bool AiSession::apply(int index) {

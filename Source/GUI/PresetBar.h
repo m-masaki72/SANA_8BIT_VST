@@ -21,8 +21,8 @@ class PresetBar : public Component, private Timer {
   explicit PresetBar(PluginProcessor& processor, PresetLibrary library = PresetLibrary());
   ~PresetBar() override;
 
-  // ◀▶（delta = -1 / +1）
-  void step(int delta);
+  // ◀▶（delta = -1 / +1）。読めない自作ファイルは飛ばし、飛ばしたファイル名を返す
+  StringArray step(int delta);
   // 通し番号の音色を読む（範囲外は巡回）
   void loadPosition(int position);
   int currentPosition() const;
@@ -30,6 +30,8 @@ class PresetBar : public Component, private Timer {
   String loadUserPreset(const File& file);
   // 今の音色を名前を付けて保存する。書いたファイル（失敗なら File()）
   File saveAs(const String& name);
+  // 保存に使う名前（前後の空白を落とし、PRESET_NAME_MAX 文字まで）
+  static String savedName(const String& name);
 
   const PresetLibrary& library() const { return _library; }
   String displayedName() const { return _name.getButtonText(); }
@@ -40,6 +42,7 @@ class PresetBar : public Component, private Timer {
   void timerCallback() override { refresh(); }
   void refresh();
   void showMenu();
+  void stepAndReport(int delta);
   void showSaveDialog();
   void confirmAndSave(const String& name);
   void showOpenDialog();

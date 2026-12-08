@@ -236,6 +236,7 @@ void EditorGUI::parameterGestureChanged(int parameterIndex, bool starting) {
 }
 
 void EditorGUI::updateStatus() {
+  _aiBar.dropIfOvertaken();
   const int index = _touched.load();
   const auto& params = _processor.getParameters();
   if (index < 0 || index >= params.size()) {

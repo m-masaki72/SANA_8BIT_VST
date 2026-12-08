@@ -321,6 +321,33 @@ class PresetFormatTests : public UnitTest {
       const auto broken = temp.dir.getChildFile("zz.json");
       expect(broken.replaceWithText("[]"));
       expect(bar.loadUserPreset(broken).isNotEmpty());
+
+      // 読めないファイルは ◀▶ で飛ばす
+      bar.loadPosition(FactoryPresets::count());
+      expectEquals(bar.displayedName(), String("Mine"));
+      expectEquals(bar.step(1).joinIntoString(","), String("zz.json"));
+      expectEquals(bar.displayedName(), FactoryPresets::getName(0));
+      expectEquals(bar.step(-1).joinIntoString(","), String("zz.json"));
+      expectEquals(bar.displayedName(), String("Mine"));
+
+      // 自作の音色の後は、ホストが同じ番号を選んでもファクトリーの音色に戻る
+      const int program = p.getCurrentProgram();
+      p.setCurrentProgram(program);
+      expect(p.getPresetFile() == File());
+      expectEquals(p.getPresetName(), FactoryPresets::getName(program));
+    }
+
+    beginTest("A long name is checked for overwriting under the name it is saved as");
+    {
+      TempDir temp;
+      PluginProcessor p;
+      sana_gui::PresetBar bar(p, PresetLibrary(temp.dir));
+      const auto longName = String::repeatedString("x", PresetFormat::PRESET_NAME_MAX + 20);
+      const auto saved = bar.saveAs(longName);
+      expect(saved.existsAsFile());
+      expect(bar.library().fileFor(sana_gui::PresetBar::savedName(longName)) == saved);
+      expect(bar.library().fileFor(longName) != saved, "the untruncated name would miss the file");
+      expect(bar.library().fileFor("  ") == File());
     }
   }
 };

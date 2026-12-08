@@ -12,12 +12,16 @@ Array<File> PresetLibrary::userPresets() const {
   return files;
 }
 
-File PresetLibrary::save(const String& name, const var& json) const {
+File PresetLibrary::fileFor(const String& name) const {
   const auto fileName = File::createLegalFileName(name.trim()).trim();
-  if (fileName.isEmpty() || !_directory.createDirectory()) {
+  return fileName.isEmpty() ? File() : _directory.getChildFile(fileName + ".json");
+}
+
+File PresetLibrary::save(const String& name, const var& json) const {
+  const auto file = fileFor(name);
+  if (file == File() || !_directory.createDirectory()) {
     return {};
   }
-  const auto file = _directory.getChildFile(fileName + ".json");
   // replaceWithText は一時ファイルに書いてから置き換える（途中で失敗しても元のファイルは残る）
   return file.replaceWithText(JSON::toString(json) + "\n", false, false, "\n") ? file : File();
 }

@@ -93,6 +93,8 @@ class AiBar : public Component, private Timer {
   void select(int index);  // AiSession::ORIGINAL か 0..
   void applySelected();
   void discardAll();
+  // 試聴中に音色が別の操作で変わっていたら、元に戻さずに案を捨てる（エディターが定期的に呼ぶ）
+  void dropIfOvertaken();
   String promptText();
 
   // 指示文をサーバーへ送る（結果はタイマーで受け取る）。送れなかったら理由を言って false
@@ -124,12 +126,15 @@ class AiBar : public Component, private Timer {
   void refresh();
   void updateTarget();
   void timerCallback() override { pollClient(); }
+  String loadAnswer(const String& text, int scope);
 
   PluginProcessor& _processor;
   AiSession _session;
   int _target = PresetFormat::SCOPE_LAYER1;
   String _targetName{"Layer 1"};
   bool _all = false;
+  int _requestScope = 0;          // 送ったときの変更範囲（答えはこれで読む）
+  bool _dropPendingResult = false;  // 送信中に JSON を貼ったら、届いた答えは捨てる
   String _status;
   std::optional<Help::Answer> _answer;
   std::unique_ptr<AiClient> _client = std::make_unique<AiClient>();

@@ -195,7 +195,15 @@ bool AiBar::send(const String& text) {
 }
 
 String AiBar::pasteText(const String& text) {
-  const auto problem = _session.loadText(text, scope());
+  const auto problem = loadAnswer(text, scope());
+  if (problem.isEmpty() && isTimerRunning()) {  // 答えを待っている間
+    _dropPendingResult = true;  // 貼った案を、後から届く答えで上書きしない
+  }
+  return problem;
+}
+
+String AiBar::loadAnswer(const String& text, int scope) {
+  const auto problem = _session.loadText(text, scope);
   if (problem.isEmpty() && _session.size() > 0) {
     say(L("案を ", "Here are ") + String(_session.size()) +
         L(" つ作りましたわ。番号を押して聴き比べてくださいまし。", " proposals. Press a number to listen."));
@@ -239,7 +247,19 @@ void AiBar::discardAll() {
   refresh();
 }
 
-String AiBar::promptText() { return AiPrompt::build(_processor, scope()); }
+void AiBar::dropIfOvertaken() {
+  if (_session.overtaken()) {
+    _session.forget();
+    refresh();
+  }
+}
+
+String AiBar::promptText() {
+  // 聴いている案ではなく、元の音色を伝える
+  _session.discard();
+  refresh();
+  return AiPrompt::build(_processor, scope());
+}
 
 bool AiBar::generate(const String& instruction) {
   if (instruction.trim().isEmpty()) {
@@ -251,11 +271,20 @@ bool AiBar::generate(const String& instruction) {
           "The AI server isn't set up yet. Use Copy prompt and Paste JSON in the gear menu."));
     return false;
   }
-  const auto body = AiClient::requestBody(AiClient::installId(_installIdFile), instruction, scope(),
+  if (_client->busy() || isTimerRunning()) {  // 前の答えをまだ受け取っていない
+    return false;
+  }
+  // 聴いている案ではなく、元の音色から作ってもらう
+  _session.discard();
+  refresh();
+  const int requestScope = scope();
+  const auto body = AiClient::requestBody(AiClient::installId(_installIdFile), instruction, requestScope,
                                           _processor.presetJson(_processor.getPresetName()));
   if (!_client->start(body)) {
     return false;
   }
+  _requestScope = requestScope;
+  _dropPendingResult = false;
   _log.add({true, instruction.trim()});
   _send.setEnabled(false);
   _status = L("考えていますわ…", "Generating...");
@@ -274,6 +303,9 @@ void AiBar::pollClient() {
   }
   stopTimer();
   _send.setEnabled(true);
+  if (std::exchange(_dropPendingResult, false)) {
+    return;  // 待っている間に JSON を貼ったので、この答えは使わない
+  }
   if (!result->ok) {
     say(result->error);
     if (onAiEvent) {
@@ -281,7 +313,7 @@ void AiBar::pollClient() {
     }
     return;
   }
-  const auto problem = pasteText(result->json);
+  const auto problem = loadAnswer(result->json, _requestScope);
   if (problem.isNotEmpty()) {
     say(problem);
     if (onAiEvent) {

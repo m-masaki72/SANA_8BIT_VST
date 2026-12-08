@@ -21,6 +21,9 @@ class PresetLibrary {
   // 自作の音色（*.json）を名前順に
   Array<File> userPresets() const;
 
+  // その名前で保存するときのファイル（名前が空なら File()）
+  File fileFor(const String& name) const;
+
   // 保存する（同じ名前は上書き）。書いたファイルを返し、失敗したら File()
   File save(const String& name, const var& json) const;
 

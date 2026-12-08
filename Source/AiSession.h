@@ -58,17 +58,28 @@ class AiSession {
   void audition(int index);
   // 案を Undo 1 回分として当てて聴き比べを終える
   bool apply(int index);
-  // 元に戻して聴き比べを終える
+  // 元に戻して聴き比べを終える（試聴の後で触った値はそのまま）
   void discard();
+  // 試聴中にパッチの編集やプリセットの読み込みで音色が変わったか（そうなら元には戻さない）
+  bool overtaken() const;
+  // 元に戻さずに聴き比べを終える
+  void forget();
 
  private:
+  // 自分が置いた値のまま残っているものだけを元に戻す
   void restoreOriginal();
+  // 今のパッチとつまみを「自分が置いた値」として覚える
+  void rememberPlaced();
   Proposal describe(PresetFormat::Result result) const;
 
   PluginProcessor& _processor;
   std::vector<Proposal> _proposals;
   Patch::Data _originalPatch;
   std::vector<std::pair<juce::AudioProcessorParameter*, float>> _originalParams;
+  juce::ValueTree _placedPatch;
+  std::vector<float> _placedParams;
+  juce::String _presetName;
+  juce::File _presetFile;
   int _auditioning = ORIGINAL;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AiSession)

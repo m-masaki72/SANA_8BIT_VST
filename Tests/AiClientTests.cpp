@@ -240,6 +240,51 @@ class AiClientTests : public UnitTest {
       bar.discardAll();
     }
 
+    beginTest("Generate sends the original sound and reads the answer in the scope it was sent with");
+    {
+      TempFile temp;
+      PluginProcessor p;
+      MockServer server;
+      sana_gui::AiBar bar(p);
+      bar.setInstallIdFile(temp.file);
+      bar.setClient(std::make_unique<AiClient>(TEST_URL, server.transport()));
+      bar.setTarget(PresetFormat::SCOPE_EFFECTS, "Effects");
+      const auto original = JSON::toString(p.presetJson(p.getPresetName()));
+
+      bar.pasteText(ANSWER);  // 1 案目（reverb 10）を聴いている
+      expect(bar.generate("a soft pad"));
+      expect(!bar.session().active(), "auditioning stops before sending");
+      expect(!bar.generate("again"), "one request at a time");
+      bar.setTarget(PresetFormat::SCOPE_ALL, "All");  // 待っている間に画面を変える
+      expect(bar.client().waitForResult(5000));
+      bar.pollClient();
+      expectEquals(JSON::toString(JSON::parse(server.body)["preset"]), original);
+      expectEquals(bar.session().size(), 3);
+      expect(bar.session().proposal(2).result.rejected.size() > 0, "still read in the effects scope");
+      bar.discardAll();
+    }
+
+    beginTest("Paste JSON while waiting wins over the answer that comes later");
+    {
+      TempFile temp;
+      PluginProcessor p;
+      MockServer server;
+      sana_gui::AiBar bar(p);
+      bar.setInstallIdFile(temp.file);
+      bar.setClient(std::make_unique<AiClient>(TEST_URL, server.transport()));
+      expect(bar.generate("a soft pad"));
+      expect(bar.client().waitForResult(5000));
+      expect(bar.pasteText(R"({"proposals": [{"name": "Mine", "effects": {"chorus": {"mix": 5}}}]})").isEmpty());
+      bar.pollClient();
+      expectEquals(bar.session().size(), 1);
+      expectEquals(bar.session().proposal(0).result.name, String("Mine"));
+      expect(bar.generate("next"), "the next request can go");
+      expect(bar.client().waitForResult(5000));
+      bar.pollClient();
+      expectEquals(bar.session().size(), 3);
+      bar.discardAll();
+    }
+
     beginTest("A failed Generate shows the reason and keeps the sound");
     {
       TempFile temp;

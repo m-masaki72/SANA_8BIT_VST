@@ -13,8 +13,8 @@ const int PROBLEM_LINES_MAX = 12;
 
 PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
     : _processor(processor), _library(std::move(library)) {
-  _prev.onClick = [this] { step(-1); };
-  _next.onClick = [this] { step(1); };
+  _prev.onClick = [this] { stepAndReport(-1); };
+  _next.onClick = [this] { stepAndReport(1); };
   _name.onClick = [this] { showMenu(); };
   _save.onClick = [this] { showSaveDialog(); };
   _open.onClick = [this] { showOpenDialog(); };
@@ -36,7 +36,32 @@ int PresetBar::currentPosition() const {
                                    FactoryPresets::count(), _library.userPresets());
 }
 
-void PresetBar::step(int delta) { loadPosition(currentPosition() + delta); }
+StringArray PresetBar::step(int delta) {
+  // 読めない自作ファイルは飛ばして、その向きの次の音色へ
+  const auto users = _library.userPresets();
+  const int factoryCount = FactoryPresets::count();
+  const int total = factoryCount + users.size();
+  StringArray skipped;
+  int position = currentPosition();
+  for (int i = 0; i < total; ++i) {
+    position = PresetLibrary::wrap(position + delta, factoryCount, users);
+    if (position < factoryCount || !PresetLibrary::read(users[position - factoryCount]).isVoid()) {
+      break;
+    }
+    skipped.add(users[position - factoryCount].getFileName());
+  }
+  loadPosition(position);
+  return skipped;
+}
+
+void PresetBar::stepAndReport(int delta) {
+  const auto skipped = step(delta);
+  if (!skipped.isEmpty()) {
+    showProblems("Preset", "Skipped (not a preset JSON):\n" + skipped.joinIntoString("\n"));
+  }
+}
+
+String PresetBar::savedName(const String& name) { return name.trim().substring(0, PresetFormat::PRESET_NAME_MAX); }
 
 void PresetBar::loadPosition(int position) {
   const auto users = _library.userPresets();
@@ -73,7 +98,7 @@ String PresetBar::loadUserPreset(const File& file) {
 }
 
 File PresetBar::saveAs(const String& name) {
-  const auto trimmed = name.trim().substring(0, PresetFormat::PRESET_NAME_MAX);
+  const auto trimmed = savedName(name);
   const auto file = _library.save(trimmed, _processor.presetJson(trimmed));
   if (file != File()) {
     _processor.setPresetSource(file.getFileNameWithoutExtension(), file);
@@ -157,8 +182,9 @@ void PresetBar::confirmAndSave(const String& name) {
       safe->showProblems("Save preset", "Could not save to " + safe->_library.directory().getFullPathName());
     }
   };
-  const auto file = _library.directory().getChildFile(File::createLegalFileName(name).trim() + ".json");
-  if (!file.existsAsFile()) {
+  // 保存するのと同じ（切り詰めた）名前で、もうあるかを見る
+  const auto file = _library.fileFor(savedName(name));
+  if (file == File() || !file.existsAsFile()) {
     save();
     return;
   }

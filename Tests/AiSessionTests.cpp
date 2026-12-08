@@ -126,6 +126,70 @@ class AiSessionTests : public UnitTest {
       expectEquals(stateOf(p), original);
     }
 
+    beginTest("Knobs touched while auditioning stay when the proposals go away");
+    {
+      PluginProcessor p;
+      AiSession session(p);
+      session.load(JSON::parse(ANSWER), PresetFormat::SCOPE_ALL);
+      session.audition(1);  // Soft: reverb 20 / chorus 35
+      setParam(p, "CHORUS_MIX", 60.0f);
+      session.audition(AiSession::ORIGINAL);
+      expectWithinAbsoluteError(getParam(p, "CHORUS_MIX"), 60.0f, 1e-3f);
+      expectWithinAbsoluteError(getParam(p, "REVERB_MIX"), defaultOf(p, "REVERB_MIX"), 1e-3f);
+      session.audition(1);
+      setParam(p, "REVERB_MIX", 70.0f);
+      session.discard();
+      expectWithinAbsoluteError(getParam(p, "REVERB_MIX"), 70.0f, 1e-3f);
+      expectWithinAbsoluteError(getParam(p, "CHORUS_MIX"), 60.0f, 1e-3f);
+    }
+
+    beginTest("Editing the pattern or loading a preset while auditioning ends it without going back");
+    {
+      PluginProcessor p;
+      AiSession session(p);
+      session.load(JSON::parse(ANSWER), PresetFormat::SCOPE_ALL);
+      session.audition(0);
+      expect(!session.overtaken());
+      setParam(p, "CHORUS_MIX", 10.0f);
+      expect(!session.overtaken(), "a knob alone is not taken as a new sound");
+
+      auto data = p.getPatch().snapshot();
+      data.layers[0].table.rows[(size_t)RowKind::Volume].steps = {1, 2, 3};
+      p.getPatch().beginTransaction("Edit");
+      p.getPatch().setAll(data);
+      expect(session.overtaken());
+      session.forget();
+      expect(!session.active());
+      expect(volumeSteps(p) == std::vector<int>{1, 2, 3});
+
+      session.load(JSON::parse(ANSWER), PresetFormat::SCOPE_ALL);
+      session.audition(1);
+      p.loadFactoryPreset(2);
+      expect(session.overtaken());
+
+      // エディターの定期処理で案が消え、読んだ音色はそのまま
+      sana_gui::AiBar bar(p);
+      bar.pasteText(ANSWER);
+      expect(bar.session().active());
+      p.loadFactoryPreset(4);
+      const auto loaded = stateOf(p);
+      bar.dropIfOvertaken();
+      expect(!bar.session().active());
+      expectEquals(stateOf(p), loaded);
+    }
+
+    beginTest("The copied prompt describes the original sound, not the auditioned one");
+    {
+      PluginProcessor p;
+      sana_gui::AiBar bar(p);
+      bar.setTarget(PresetFormat::SCOPE_ALL, "All");
+      const auto before = AiPrompt::build(p, bar.scope());
+      bar.pasteText(ANSWER);
+      bar.select(1);
+      expectEquals(bar.promptText(), before);
+      expect(!bar.session().active());
+    }
+
     beginTest("A second paste starts again from the original");
     {
       PluginProcessor p;
