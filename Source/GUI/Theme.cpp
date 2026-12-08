@@ -221,6 +221,275 @@ void SanaLookAndFeel::applyTheme(ThemeId id) {
   setColour(ComboBox::textColourId, t.text);
 
   setColour(Label::textColourId, t.text);
+
+  // 選ばれたトグルのランプ・メニューの選択・ツールチップ
+  setColour(ToggleButton::tickColourId, t.accent);
+  setColour(PopupMenu::backgroundColourId, t.widgetBackground);
+  setColour(PopupMenu::textColourId, t.text);
+  setColour(PopupMenu::headerTextColourId, t.panelTitle);
+  setColour(PopupMenu::highlightedBackgroundColourId, t.pageButton);
+  setColour(PopupMenu::highlightedTextColourId, t.text);
+  setColour(TooltipWindow::backgroundColourId, t.widgetBackground);
+  setColour(TooltipWindow::textColourId, t.text);
+  setColour(TooltipWindow::outlineColourId, t.accent);
+  setColour(TextEditor::backgroundColourId, t.widgetBackground);
+  setColour(TextEditor::outlineColourId, t.widgetOutline);
+  setColour(TextEditor::focusedOutlineColourId, t.accent);
+}
+
+// ---- ドット絵の部品 ----------------------------------------------------------
+
+namespace {
+constexpr float PX = SanaLookAndFeel::PIXEL;
+
+// 立体の面: 上と左を明るく、下と右を暗く（inset ならへこみで逆）
+void fillBevel(Graphics& g, Rectangle<float> r, Colour base, bool inset) {
+  if (r.getWidth() < PX * 2 || r.getHeight() < PX * 2) {
+    g.setColour(base);
+    g.fillRect(r);
+    return;
+  }
+  const auto light = base.brighter(0.45f);
+  const auto dark = base.darker(0.55f);
+  g.setColour(base);
+  g.fillRect(r);
+  g.setColour(inset ? dark : light);
+  g.fillRect(r.withHeight(PX));
+  g.fillRect(r.withWidth(PX));
+  g.setColour(inset ? light : dark);
+  g.fillRect(r.withTop(r.getBottom() - PX));
+  g.fillRect(r.withLeft(r.getRight() - PX));
+}
+
+// 角を 1 ドット欠いた枠（ドット絵の丸み）
+void drawPixelFrame(Graphics& g, Rectangle<float> r, Colour colour) {
+  g.setColour(colour);
+  g.fillRect(r.getX() + PX, r.getY(), r.getWidth() - PX * 2, PX);
+  g.fillRect(r.getX() + PX, r.getBottom() - PX, r.getWidth() - PX * 2, PX);
+  g.fillRect(r.getX(), r.getY() + PX, PX, r.getHeight() - PX * 2);
+  g.fillRect(r.getRight() - PX, r.getY() + PX, PX, r.getHeight() - PX * 2);
+}
+
+// 枠＋へこんだ面（入力欄・スライダーの溝）
+void drawWell(Graphics& g, Rectangle<float> r, Colour fill, Colour outline) {
+  drawPixelFrame(g, r, outline);
+  fillBevel(g, r.reduced(PX), fill, true);
+}
+
+// ドットの下向き三角（幅 5・3・1 ドット）
+void drawPixelArrow(Graphics& g, Point<float> centre, Colour colour) {
+  g.setColour(colour);
+  for (int row = 0; row < 3; ++row) {
+    const float w = PX * (float)(5 - row * 2);
+    g.fillRect(centre.x - w / 2.0f, centre.y - PX * 1.5f + PX * (float)row, w, PX);
+  }
+}
+
+Rectangle<float> snapped(Rectangle<float> r) {
+  return {std::round(r.getX()), std::round(r.getY()), std::round(r.getWidth()), std::round(r.getHeight())};
+}
+}  // namespace
+
+void SanaLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Colour& backgroundColour,
+                                           bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) {
+  const auto r = button.getLocalBounds().toFloat();
+  if (r.getWidth() < PX * 4 || r.getHeight() < PX * 4) {
+    g.setColour(backgroundColour);
+    g.fillRect(r);
+    return;
+  }
+  const bool on = button.getToggleState();
+  const bool pressed = shouldDrawButtonAsDown || on;
+  auto base = backgroundColour;
+  if (shouldDrawButtonAsHighlighted && !shouldDrawButtonAsDown) {
+    base = base.brighter(0.15f);
+  }
+  if (pressed) {
+    base = base.darker(0.15f);
+  }
+  // 選ばれているときの光: ボタンに選択色があればそれ、なければテーマのアクセント
+  const auto glow = button.isColourSpecified(TextButton::buttonOnColourId) &&
+                            button.findColour(TextButton::buttonOnColourId) != button.findColour(TextButton::buttonColourId)
+                        ? button.findColour(TextButton::buttonOnColourId)
+                        : findColour(accentColourId);
+  const float alpha = button.isEnabled() ? 1.0f : 0.5f;
+
+  drawPixelFrame(g, r, (on ? glow : findColour(panelOutlineColourId)).withMultipliedAlpha(alpha));
+  fillBevel(g, r.reduced(PX), base.withMultipliedAlpha(alpha), pressed);
+  if (on) {
+    const auto inner = r.reduced(PX * 2);
+    g.setColour(glow.withAlpha(0.12f * alpha));
+    g.fillRect(inner);
+    g.setColour(glow.withMultipliedAlpha(alpha));
+    g.fillRect(inner.withTop(inner.getBottom() - PX));  // 下の帯が光る
+  }
+}
+
+void SanaLookAndFeel::drawTickBox(Graphics& g, Component& component, float x, float y, float w, float h, bool ticked,
+                                  bool isEnabled, bool shouldDrawButtonAsHighlighted, bool) {
+  const float side = std::floor(std::min(w, h) / PX) * PX;
+  const auto r = snapped(Rectangle<float>(x, y, w, h).withSizeKeepingCentre(side, side));
+  const float alpha = isEnabled ? 1.0f : 0.5f;
+  auto outline = findColour(panelOutlineColourId);
+  if (shouldDrawButtonAsHighlighted) {
+    outline = outline.brighter(0.4f);
+  }
+  drawWell(g, r, findColour(TextButton::buttonColourId).withMultipliedAlpha(alpha), outline.withMultipliedAlpha(alpha));
+  if (ticked && side >= PX * 5) {
+    // 点いたランプ: アクセント色の四角と、左上の光
+    const auto lamp = r.reduced(PX * 2);
+    const auto colour = component.findColour(ToggleButton::tickColourId).withMultipliedAlpha(alpha);
+    g.setColour(colour);
+    g.fillRect(lamp);
+    g.setColour(colour.brighter(0.8f));
+    g.fillRect(lamp.getX(), lamp.getY(), PX, PX);
+  }
+}
+
+void SanaLookAndFeel::drawLinearSlider(Graphics& g, int x, int y, int width, int height, float sliderPos,
+                                       float minSliderPos, float maxSliderPos, Slider::SliderStyle style,
+                                       Slider& slider) {
+  if (style != Slider::LinearHorizontal || (float)width < PX * 8) {
+    LookAndFeel_V4::drawLinearSlider(g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
+    return;
+  }
+  const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
+  const float trackHeight = PX * 6;
+  const auto track = snapped(Rectangle<float>((float)x, (float)y + ((float)height - trackHeight) / 2.0f, (float)width,
+                                              trackHeight));
+  drawWell(g, track, slider.findColour(Slider::backgroundColourId).withMultipliedAlpha(alpha),
+           findColour(panelOutlineColourId).withMultipliedAlpha(alpha));
+
+  // メーターのマス: つまみより左は点き、右は暗い
+  const auto inner = track.reduced(PX * 2);
+  const auto lit = slider.findColour(Slider::trackColourId).withMultipliedAlpha(alpha);
+  const float step = CELL_WIDTH + PX;
+  for (float cx = inner.getX(); cx + CELL_WIDTH <= inner.getRight() + 0.01f; cx += step) {
+    const bool on = cx + CELL_WIDTH / 2.0f <= sliderPos;
+    g.setColour(on ? lit : lit.withMultipliedAlpha(0.15f));
+    g.fillRect(cx, inner.getY(), CELL_WIDTH, inner.getHeight());
+  }
+
+  // つまみ: 溝より少し大きい立体の四角
+  const float thumbWidth = PX * 4;
+  auto thumb = Rectangle<float>(thumbWidth, trackHeight + PX * 4)
+                   .withCentre({jlimit(track.getX() + thumbWidth / 2.0f, track.getRight() - thumbWidth / 2.0f, sliderPos),
+                                track.getCentreY()});
+  thumb = snapped(thumb);
+  drawPixelFrame(g, thumb, findColour(backgroundColourId).withMultipliedAlpha(alpha));
+  fillBevel(g, thumb.reduced(PX), slider.findColour(Slider::thumbColourId).withMultipliedAlpha(alpha),
+            slider.isMouseButtonDown());
+}
+
+void SanaLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int height, float sliderPosProportional,
+                                       float rotaryStartAngle, float rotaryEndAngle, Slider& slider) {
+  const auto bounds = Rectangle<int>(x, y, width, height).toFloat().reduced(PX * 2);
+  const float radius = std::min(bounds.getWidth(), bounds.getHeight()) / 2.0f;
+  if (radius < PX * 4) {
+    LookAndFeel_V4::drawRotarySlider(g, x, y, width, height, sliderPosProportional, rotaryStartAngle, rotaryEndAngle,
+                                     slider);
+    return;
+  }
+  const auto centre = bounds.getCentre();
+  const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
+  const auto lit = slider.findColour(Slider::trackColourId).withMultipliedAlpha(alpha);
+
+  // 目盛りのドット（値まで点く）
+  constexpr int DOTS = 11;
+  for (int i = 0; i < DOTS; ++i) {
+    const float proportion = (float)i / (float)(DOTS - 1);
+    const float angle = rotaryStartAngle + proportion * (rotaryEndAngle - rotaryStartAngle);
+    const auto p = centre.getPointOnCircumference(radius - PX, angle);
+    g.setColour(proportion <= sliderPosProportional + 0.001f ? lit : lit.withMultipliedAlpha(0.2f));
+    g.fillRect(snapped(Rectangle<float>(PX * 2, PX * 2).withCentre(p)));
+  }
+
+  // 本体と指し示す線
+  const float body = radius - PX * 4;
+  const auto face = slider.findColour(Slider::backgroundColourId).withMultipliedAlpha(alpha);
+  g.setColour(face.darker(0.55f));
+  g.fillEllipse(Rectangle<float>(body * 2, body * 2).withCentre(centre.translated(PX / 2, PX / 2)));
+  g.setColour(face.brighter(0.3f));
+  g.fillEllipse(Rectangle<float>(body * 2 - PX, body * 2 - PX).withCentre(centre));
+  const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
+  g.setColour(slider.findColour(Slider::thumbColourId).withMultipliedAlpha(alpha));
+  g.drawLine(Line<float>(centre.getPointOnCircumference(body * 0.25f, angle), centre.getPointOnCircumference(body - PX, angle)),
+             PX * 1.5f);
+}
+
+Label* SanaLookAndFeel::createSliderTextBox(Slider& slider) {
+  auto* label = LookAndFeel_V4::createSliderTextBox(slider);
+  label->setFont(dotFont(15.0f));  // 数値はドット絵フォント
+  label->setColour(Label::outlineColourId, Colours::transparentBlack);
+  label->setColour(Label::outlineWhenEditingColourId, findColour(accentColourId));
+  return label;
+}
+
+void SanaLookAndFeel::drawComboBox(Graphics& g, int width, int height, bool isButtonDown, int buttonX, int buttonY,
+                                   int buttonW, int buttonH, ComboBox& box) {
+  const auto r = Rectangle<float>((float)width, (float)height);
+  const float alpha = box.isEnabled() ? 1.0f : 0.5f;
+  auto outline = box.findColour(box.hasKeyboardFocus(true) ? ComboBox::focusedOutlineColourId : ComboBox::outlineColourId);
+  if (box.isMouseOver(true)) {
+    outline = outline.brighter(0.3f);
+  }
+  if (r.getWidth() < PX * 4 || r.getHeight() < PX * 4) {
+    g.setColour(box.findColour(ComboBox::backgroundColourId));
+    g.fillRect(r);
+    return;
+  }
+  drawWell(g, r, box.findColour(ComboBox::backgroundColourId).withMultipliedAlpha(alpha), outline.withMultipliedAlpha(alpha));
+  const auto arrowArea = Rectangle<int>(buttonX, buttonY, buttonW, buttonH).toFloat();
+  drawPixelArrow(g, arrowArea.getCentre().translated(0.0f, isButtonDown ? PX : 0.0f),
+                 box.findColour(ComboBox::arrowColourId).withMultipliedAlpha(alpha));
+}
+
+void SanaLookAndFeel::fillTextEditorBackground(Graphics& g, int width, int height, TextEditor& editor) {
+  const auto r = Rectangle<float>((float)width, (float)height);
+  if (r.getWidth() < PX * 4 || r.getHeight() < PX * 4 || dynamic_cast<AlertWindow*>(editor.getParentComponent()) != nullptr) {
+    LookAndFeel_V4::fillTextEditorBackground(g, width, height, editor);
+    return;
+  }
+  fillBevel(g, r.reduced(PX), editor.findColour(TextEditor::backgroundColourId), true);
+}
+
+void SanaLookAndFeel::drawTextEditorOutline(Graphics& g, int width, int height, TextEditor& editor) {
+  const auto r = Rectangle<float>((float)width, (float)height);
+  if (r.getWidth() < PX * 4 || r.getHeight() < PX * 4 || dynamic_cast<AlertWindow*>(editor.getParentComponent()) != nullptr) {
+    LookAndFeel_V4::drawTextEditorOutline(g, width, height, editor);
+    return;
+  }
+  if (!editor.isEnabled()) {
+    return;
+  }
+  const bool focused = editor.hasKeyboardFocus(true) && !editor.isReadOnly();
+  drawPixelFrame(g, r, editor.findColour(focused ? TextEditor::focusedOutlineColourId : TextEditor::outlineColourId));
+}
+
+void SanaLookAndFeel::drawPopupMenuItem(Graphics& g, const Rectangle<int>& area, bool isSeparator, bool isActive,
+                                        bool isHighlighted, bool isTicked, bool hasSubMenu, const String& text,
+                                        const String& shortcutKeyText, const Drawable* icon, const Colour* textColour) {
+  LookAndFeel_V4::drawPopupMenuItem(g, area, isSeparator, isActive, isHighlighted, isTicked, hasSubMenu, text,
+                                    shortcutKeyText, icon, textColour);
+  if (isHighlighted && isActive && !isSeparator) {
+    // 選んでいる行の左に光る帯
+    g.setColour(findColour(accentColourId));
+    g.fillRect(area.toFloat().withWidth(PX * 2).reduced(0.0f, PX));
+  }
+}
+
+void SanaLookAndFeel::drawTooltip(Graphics& g, const String& text, int width, int height) {
+  const auto r = Rectangle<float>((float)width, (float)height);
+  g.setColour(findColour(TooltipWindow::backgroundColourId));
+  g.fillRect(r.reduced(PX));
+  drawPixelFrame(g, r, findColour(TooltipWindow::outlineColourId));
+  // V4 と同じ大きさ・折り返しで書く（getTooltipBounds の大きさに収まる）
+  AttributedString s;
+  s.setJustification(Justification::centred);
+  s.append(text, Font(FontOptions(13.0f, Font::bold)), findColour(TooltipWindow::textColourId));
+  TextLayout layout;
+  layout.createLayoutWithBalancedLineLengths(s, 400.0f);
+  layout.draw(g, r);
 }
 
 }  // namespace sana_gui

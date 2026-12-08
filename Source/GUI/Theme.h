@@ -91,6 +91,30 @@ class SanaLookAndFeel : public LookAndFeel_V4 {
   void applyTheme(ThemeId id);
   ThemeId currentTheme() const { return _theme; }
 
+  // ドット絵の立体の部品（上と左が明るく、下と右が暗い。押す・選ぶとへこみ、選ばれたものは下の帯が光る）
+  void drawButtonBackground(Graphics&, Button&, const Colour& backgroundColour, bool shouldDrawButtonAsHighlighted,
+                            bool shouldDrawButtonAsDown) override;
+  void drawTickBox(Graphics&, Component&, float x, float y, float w, float h, bool ticked, bool isEnabled,
+                   bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+  void drawLinearSlider(Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
+                        float maxSliderPos, Slider::SliderStyle, Slider&) override;
+  void drawRotarySlider(Graphics&, int x, int y, int width, int height, float sliderPosProportional,
+                        float rotaryStartAngle, float rotaryEndAngle, Slider&) override;
+  Label* createSliderTextBox(Slider&) override;
+  void drawComboBox(Graphics&, int width, int height, bool isButtonDown, int buttonX, int buttonY, int buttonW,
+                    int buttonH, ComboBox&) override;
+  void fillTextEditorBackground(Graphics&, int width, int height, TextEditor&) override;
+  void drawTextEditorOutline(Graphics&, int width, int height, TextEditor&) override;
+  void drawPopupMenuItem(Graphics&, const Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted,
+                         bool isTicked, bool hasSubMenu, const String& text, const String& shortcutKeyText,
+                         const Drawable* icon, const Colour* textColour) override;
+  void drawTooltip(Graphics&, const String& text, int width, int height) override;
+
+  // ドット 1 つの大きさ（960x540 の基準座標。拡大するとドットも大きくなる）
+  static constexpr float PIXEL = 2.0f;
+  // 横のスライダーのマス 1 つの幅
+  static constexpr float CELL_WIDTH = 4.0f;
+
  private:
   ThemeId _theme = DEFAULT_THEME;
   // エディタが開いている間フォントを持っておく（描くたびに読み直さない）

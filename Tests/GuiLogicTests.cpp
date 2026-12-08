@@ -108,6 +108,115 @@ class GuiLogicTests : public UnitTest {
       editor->paintEntireComponent(g, true);
       expectWithinAbsoluteError(getParam(p, "VOLUME"), -5.0f, 1e-3f);
     }
+
+    beginTest("The pixel-art widgets draw inside their bounds and show their state");
+    {
+      sana_gui::SanaLookAndFeel lf;
+      // 部品を一回り大きい画像の真ん中に描き、外にはみ出していないか・状態で絵が変わるかを見る
+      const auto render = [](Component& c) {
+        constexpr int MARGIN = 8;
+        Image img(Image::ARGB, c.getWidth() + MARGIN * 2, c.getHeight() + MARGIN * 2, true);
+        Graphics g(img);
+        g.setOrigin(MARGIN, MARGIN);
+        c.paintEntireComponent(g, true);
+        return img;
+      };
+      const auto outsideIsEmpty = [](const Image& img, int w, int h) {
+        constexpr int MARGIN = 8;
+        for (int y = 0; y < img.getHeight(); ++y) {
+          for (int x = 0; x < img.getWidth(); ++x) {
+            const bool inside = x >= MARGIN && y >= MARGIN && x < MARGIN + w && y < MARGIN + h;
+            if (!inside && img.getPixelAt(x, y).getAlpha() != 0) {
+              return false;
+            }
+          }
+        }
+        return true;
+      };
+      const auto same = [](const Image& a, const Image& b) {
+        for (int y = 0; y < a.getHeight(); ++y) {
+          for (int x = 0; x < a.getWidth(); ++x) {
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) {
+              return false;
+            }
+          }
+        }
+        return true;
+      };
+
+      TextButton button("Wave");
+      button.setLookAndFeel(&lf);
+      button.setClickingTogglesState(true);
+      button.setBounds(0, 0, 80, 24);
+      const auto off = render(button);
+      button.setToggleState(true, dontSendNotification);
+      const auto on = render(button);
+      expect(outsideIsEmpty(off, 80, 24) && outsideIsEmpty(on, 80, 24));
+      expect(!same(off, on), "a toggled button looks different");
+      button.setLookAndFeel(nullptr);
+
+      ToggleButton toggle("Repeat");
+      toggle.setLookAndFeel(&lf);
+      toggle.setBounds(0, 0, 90, 20);
+      const auto unticked = render(toggle);
+      toggle.setToggleState(true, dontSendNotification);
+      const auto ticked = render(toggle);
+      expect(outsideIsEmpty(ticked, 90, 20));
+      expect(!same(unticked, ticked), "a ticked box lights up");
+      toggle.setLookAndFeel(nullptr);
+
+      Slider slider(Slider::LinearHorizontal, Slider::TextBoxLeft);
+      slider.setLookAndFeel(&lf);
+      slider.setRange(0.0, 1.0);
+      slider.setBounds(0, 0, 160, 20);
+      slider.setValue(0.0, dontSendNotification);
+      const auto low = render(slider);
+      slider.setValue(1.0, dontSendNotification);
+      const auto high = render(slider);
+      expect(outsideIsEmpty(low, 160, 20) && outsideIsEmpty(high, 160, 20));
+      expect(!same(low, high), "the meter cells follow the value");
+      slider.setLookAndFeel(nullptr);
+
+      Slider knob(Slider::RotaryHorizontalVerticalDrag, Slider::NoTextBox);
+      knob.setLookAndFeel(&lf);
+      knob.setRange(0.0, 1.0);
+      knob.setBounds(0, 0, 40, 40);
+      knob.setValue(0.0, dontSendNotification);
+      const auto knobLow = render(knob);
+      knob.setValue(1.0, dontSendNotification);
+      const auto knobHigh = render(knob);
+      expect(outsideIsEmpty(knobHigh, 40, 40));
+      expect(!same(knobLow, knobHigh), "the knob points to the value");
+      knob.setLookAndFeel(nullptr);
+
+      ComboBox combo;
+      combo.setLookAndFeel(&lf);
+      combo.addItemList({"Square", "Triangle"}, 1);
+      combo.setSelectedId(1, dontSendNotification);
+      combo.setBounds(0, 0, 100, 22);
+      expect(outsideIsEmpty(render(combo), 100, 22));
+      combo.setLookAndFeel(nullptr);
+
+      TextEditor editor;
+      editor.setLookAndFeel(&lf);
+      editor.setBounds(0, 0, 120, 24);
+      editor.setText("hello");
+      expect(outsideIsEmpty(render(editor), 120, 24));
+      editor.setLookAndFeel(nullptr);
+
+      // 小さすぎる部品・ツールチップ・メニューの行も落ちない
+      TextButton tiny;
+      tiny.setLookAndFeel(&lf);
+      tiny.setBounds(0, 0, 3, 3);
+      render(tiny);
+      tiny.setLookAndFeel(nullptr);
+      Image tip(Image::ARGB, 120, 30, true);
+      {
+        Graphics g(tip);
+        lf.drawTooltip(g, "Tooltip", 120, 30);
+        lf.drawPopupMenuItem(g, {0, 0, 120, 24}, false, true, true, true, false, "Item", {}, nullptr, nullptr);
+      }
+    }
   }
 };
 
