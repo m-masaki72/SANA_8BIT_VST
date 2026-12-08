@@ -9,9 +9,9 @@ namespace sana_gui {
 
 namespace {
 const int CAPTION_HEIGHT = 18;
-const int BUTTON_HEIGHT = 24;
+const int BUTTON_HEIGHT = CONTROL_H;
 const int INPUT_HEIGHT = 44;
-const int SEND_WIDTH = 48;
+const int SEND_WIDTH = 56;
 const int POLL_MS = 100;
 const float BUBBLE_FONT = 13.0f;
 
@@ -41,7 +41,7 @@ String hintFor(int scope) {
 TextLayout layoutOf(const String& text, float width, Colour colour) {
   AttributedString s;
   s.setWordWrap(AttributedString::byWord);
-  s.append(text, dotFont(BUBBLE_FONT), colour);
+  s.append(text, smallFont(BUBBLE_FONT), colour);
   TextLayout layout;
   layout.createLayout(s, width);
   return layout;
@@ -410,33 +410,34 @@ void AiBar::refresh() {
 
 void AiBar::paint(Graphics& g) {
   g.setColour(colourOf(*this, panelOutlineColourId));
-  g.drawRect(getLocalBounds(), 1);
+  drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
   g.setColour(colourOf(*this, panelTitleColourId));
-  g.setFont(dotFont(15.0f));
+  g.setFont(dotFont(FONT_DOT));
   g.drawText(L("SANA に頼む・聞く", "Ask SANA"), _caption, Justification::centredLeft, true);
 }
 
 void AiBar::resized() {
   // 縦に: 見出し / [この画面][音全体] / やりとり / [画面を出す] / 案 / 入力欄 [送る]
-  auto area = getLocalBounds().reduced(6, 4);
+  auto area = getLocalBounds().reduced(SP_M, SP_S);
   _caption = area.removeFromTop(CAPTION_HEIGHT);
   {
     auto row = area.removeFromTop(BUTTON_HEIGHT);
-    _wholeButton.setBounds(row.removeFromRight(row.getWidth() * 2 / 5));
-    _screenButton.setBounds(row);
+    _wholeButton.setBounds(row.removeFromRight(row.getWidth() / 2).withTrimmedLeft(SP_XS));
+    _screenButton.setBounds(row.withTrimmedRight(SP_XS));
   }
-  area.removeFromTop(4);
+  area.removeFromTop(SP_S);
   {
     auto input = area.removeFromBottom(INPUT_HEIGHT);
-    _send.setBounds(input.removeFromRight(SEND_WIDTH).withTrimmedLeft(4));
+    // 送るボタンは入力欄の下にそろえる（入力欄と同じ高さだと大きすぎる）
+    _send.setBounds(input.removeFromRight(SEND_WIDTH).withTrimmedLeft(SP_S).removeFromBottom(CONTROL_H));
     _instruction.setBounds(input);
   }
-  area.removeFromBottom(4);
+  area.removeFromBottom(SP_S);
   if (_session.active()) {
     auto actions = area.removeFromBottom(BUTTON_HEIGHT);
     _discard.setBounds(actions.removeFromRight(actions.getWidth() / 2).withTrimmedLeft(2));
     _apply.setBounds(actions.withTrimmedRight(2));
-    area.removeFromBottom(4);
+    area.removeFromBottom(SP_S);
     _lines.setBounds(area.removeFromBottom(std::min(ProposalLines::ROW_HEIGHT * _session.size(), area.getHeight() / 2)));
     area.removeFromBottom(2);
     auto cards = area.removeFromBottom(BUTTON_HEIGHT);
@@ -445,11 +446,11 @@ void AiBar::resized() {
     for (auto& card : _cards) {
       card.setBounds(cards.removeFromLeft(cardWidth).withTrimmedRight(2));
     }
-    area.removeFromBottom(4);
+    area.removeFromBottom(SP_S);
   }
   if (_showPlace.isVisible()) {
     _showPlace.setBounds(area.removeFromBottom(BUTTON_HEIGHT).removeFromLeft(110));
-    area.removeFromBottom(4);
+    area.removeFromBottom(SP_S);
   }
   _log.setBounds(area);
 }
@@ -532,10 +533,10 @@ void ProposalLines::paint(Graphics& g) {
     g.drawRect(row, 1);
     auto number = row.removeFromLeft(NUMBER_WIDTH);
     g.setColour(text);
-    g.setFont(dotFont(12.0f));
+    g.setFont(smallFont(FONT_SMALL));
     g.drawText(String(i + 1), number, Justification::centred, false);
 
-    g.setFont(FontOptions(11.0f));
+    g.setFont(smallFont(FONT_SMALL));
     if (proposal.rows.empty()) {
       g.setColour(text.withMultipliedAlpha(0.7f));
       g.drawText(proposal.result.name + "  " + L("設定 ", "") + String(proposal.changeCount()) + L(" か所", " settings"),

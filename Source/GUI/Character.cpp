@@ -249,9 +249,10 @@ const char* const BODY[CharacterView::SPRITE_SIZE] = {
     "..obbbbbbbbbbo..",  //
     "..obbbbbbbbbbo..",  //
     "...oooooooooo...",  //
-    "...o.o.o..o.o.o.",  //
+    "....o.o..o.o....",  //  足（左右対称）
     "................",  //
 };
+const float BUBBLE_FONT = 13.0f;
 const int FACE_X = 3;
 const int FACE_Y = 5;
 const int FACE_W = 10;
@@ -368,7 +369,7 @@ void CharacterView::paint(Graphics& g) {
   const int frame = (int)std::fmod(_now / frameMs(pose), 1.0e6);
   const auto rows = sprite(pose, frame);
 
-  auto area = getLocalBounds().reduced(4);
+  auto area = getLocalBounds().reduced(SP_M, SP_S);
   const int pixel = jmax(1, area.getHeight() / SPRITE_SIZE);
   const auto spriteArea =
       area.removeFromLeft(pixel * SPRITE_SIZE).withSizeKeepingCentre(pixel * SPRITE_SIZE, pixel * SPRITE_SIZE);
@@ -397,7 +398,7 @@ void CharacterView::paint(Graphics& g) {
   }
   if (pose == Pose::Sleeping) {
     g.setColour(text);
-    g.setFont(dotFont(12.0f));
+    g.setFont(smallFont(FONT_SMALL));
     g.drawText(frame == 0 ? "z" : "Z", spriteArea.getRight() - pixel * 3, spriteArea.getY(), pixel * 3, pixel * 3,
                Justification::centred);
   }
@@ -409,20 +410,30 @@ void CharacterView::paint(Graphics& g) {
   if (pose == Pose::Thinking) {
     speech += String::repeatedString(".", frame % 3 + 1);
   }
-  const auto bubble = area.withTrimmedLeft(8).toFloat();
-  Path path;
-  path.addRoundedRectangle(bubble, 6.0f);
+  // 吹き出しは字の行数ぶんの高さにして、キャラクターの縦の真ん中にそろえる
+  auto room = area.withTrimmedLeft(SP_M + SP_S);
+  const auto font = smallFont(BUBBLE_FONT);
+  AttributedString attributed;
+  attributed.append(speech, font, text);
+  attributed.setWordWrap(AttributedString::byWord);
+  TextLayout layout;
+  layout.createLayout(attributed, (float)(room.getWidth() - SP_M * 2));
+  const int textHeight = (int)std::ceil(layout.getHeight());
+  const auto bubble =
+      room.withSizeKeepingCentre(room.getWidth(), std::min(room.getHeight(), textHeight + SP_S * 2 + SP_XS * 2))
+          .toFloat();
+  const auto fill = background.interpolatedWith(outline, 0.15f);
+  g.setColour(fill);
+  g.fillRect(bubble.reduced(SanaLookAndFeel::PIXEL));
   // 吹き出しのしっぽ（キャラクターの方へ）
   const float tailY = bubble.getCentreY();
-  path.addTriangle(bubble.getX() - 7.0f, tailY, bubble.getX() + 1.0f, tailY - 6.0f, bubble.getX() + 1.0f,
-                   tailY + 6.0f);
-  g.setColour(background.interpolatedWith(outline, 0.15f));
-  g.fillPath(path);
-  g.setColour(outline);
-  g.strokePath(path, PathStrokeType(1.0f));
+  Path tail;
+  tail.addTriangle(bubble.getX() - 7.0f, tailY, bubble.getX() + 1.0f, tailY - 6.0f, bubble.getX() + 1.0f, tailY + 6.0f);
+  g.fillPath(tail);
+  drawPixelFrame(g, bubble, outline);
   g.setColour(text);
-  g.setFont(dotFont(13.0f));
-  g.drawFittedText(speech, bubble.reduced(8.0f, 4.0f).toNearestInt(), Justification::centredLeft, 5, 0.8f);
+  g.setFont(font);
+  g.drawFittedText(speech, bubble.reduced((float)SP_M, (float)SP_S).toNearestInt(), Justification::centredLeft, 5, 0.8f);
 }
 
 }  // namespace sana_gui

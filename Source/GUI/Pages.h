@@ -63,7 +63,10 @@ class Stepper : public Component {
   std::function<void(int dir)> onStep;
   TextButton& minus() { return _minus; }
   TextButton& plus() { return _plus; }
+  void paint(Graphics& g) override;
   void resized() override;
+  // 見出しがちょうど入る幅
+  int captionWidth() const;
 
  private:
   Label _caption, _value;
@@ -159,6 +162,7 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
 // レイヤーの「フィルター」: 明るさ（Cutoff の行を一定に。パッチへ書く）・種類・レゾナンス
 class LayerFilterPanel : public BaseComponent {
  public:
+  static constexpr int ROWS = 3;  // 明るさ・種類・クセ
   LayerFilterPanel(PluginProcessor& p, int layer);
   void resized() override;
   TextSlider& brightness() { return _brightness; }
@@ -226,7 +230,7 @@ class EffectsPage : public Component, private Timer {
   Rectangle<int> _cards;
   std::array<Rectangle<int>, CARD_COUNT> _cardBounds;
   std::array<std::unique_ptr<TileStrip>, CARD_COUNT> _types;
-  std::array<std::vector<std::unique_ptr<Component>>, CARD_COUNT> _panels;
+  std::array<std::vector<std::unique_ptr<ParameterListPanel>>, CARD_COUNT> _panels;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsPage)
 };

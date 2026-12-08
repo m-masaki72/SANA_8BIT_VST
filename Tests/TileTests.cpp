@@ -39,11 +39,11 @@ class TileTests : public UnitTest {
         expectEquals(sana_gui::matchEffectType(p, types), 1, sana_gui::boxTitle(box));
         expect(sana_test::findParam(p, firstId) != nullptr);
       }
-      // 既定の音: CIRCUIT は Clean、ECHO・CHORUS・REVERB は Off
+      // 既定の音: CIRCUIT は Clean、CHORUS・REVERB は Off。ECHO は型に Off が無く（オン・オフはスイッチ）、切った既定はどれでもない
       PluginProcessor fresh;
       expectEquals(sana_gui::matchEffectType(fresh, sana_gui::effectTypes(sana_gui::Box::Circuit)), 0);
       expectEquals(sana_gui::matchEffectType(fresh, sana_gui::effectTypes(sana_gui::Box::Chorus)), 0);
-      expectEquals(sana_gui::matchEffectType(fresh, sana_gui::effectTypes(sana_gui::Box::Echo)), 0);
+      expectEquals(sana_gui::matchEffectType(fresh, sana_gui::effectTypes(sana_gui::Box::Echo)), -1);
       expectEquals(sana_gui::matchEffectType(fresh, sana_gui::effectTypes(sana_gui::Box::Reverb)), 0);
       for (const auto box : {sana_gui::Box::Layer1, sana_gui::Box::Mixer, sana_gui::Box::Out}) {
         expect(sana_gui::effectTypes(box).empty());

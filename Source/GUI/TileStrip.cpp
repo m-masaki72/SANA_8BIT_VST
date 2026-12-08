@@ -9,7 +9,8 @@ namespace sana_gui {
 
 namespace {
 constexpr int POLL_HZ = 10;
-constexpr int GAP = 3;
+constexpr int GAP = SP_S;
+constexpr int MAX_TILE_WIDTH = 140;
 constexpr float MATCH_TOLERANCE = 1.0e-3f;
 
 RangedAudioParameter* findParameter(AudioProcessor& p, const String& id) {
@@ -93,12 +94,18 @@ Rectangle<int> TileStrip::titleBounds() const {
 
 void TileStrip::paint(Graphics& g) {
   if (vertical()) {
-    g.setColour(colourOf(*this, panelOutlineColourId));
-    g.drawRect(getLocalBounds(), 1);
+    drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
   }
   g.setColour(colourOf(*this, panelTitleColourId));
-  g.setFont(FontOptions(12.0f));
-  g.drawFittedText(caption(), titleBounds().reduced(vertical() ? 4 : 0, 0), Justification::centredLeft, 1);
+  g.setFont(smallFont(FONT_SMALL));
+  g.drawFittedText(caption(), titleBounds().reduced(vertical() ? SP_M : 0, 0), Justification::centredLeft, 1);
+}
+
+int TileStrip::preferredHeight() const {
+  if (!vertical()) {
+    return STRIP_HEIGHT;
+  }
+  return ROW_H + (int)_tiles.size() * (TILE_HEIGHT + GAP) + GAP;
 }
 
 void TileStrip::paintOverChildren(Graphics& g) {
@@ -115,18 +122,19 @@ void TileStrip::resized() {
   auto area = getLocalBounds();
   const int count = (int)_tiles.size();
   if (vertical()) {
-    area.removeFromTop(TILE_HEIGHT);
-    area = area.reduced(GAP + 1, 0);
+    area.removeFromTop(ROW_H);
+    area = area.reduced(GAP, 0);
     for (auto& tile : _tiles) {
-      tile->setBounds(area.removeFromTop(TILE_HEIGHT).reduced(0, 1));
+      tile->setBounds(area.removeFromTop(TILE_HEIGHT));
       area.removeFromTop(GAP);
     }
     return;
   }
+  // 横は幅いっぱいに等分（広すぎると押す場所が遠くなるので上限あり）
   area.removeFromTop(CAPTION_HEIGHT);
-  const int width = std::min(90, (area.getWidth() - GAP * (count - 1)) / count);
+  const int width = std::min(MAX_TILE_WIDTH, (area.getWidth() - GAP * (count - 1)) / count);
   for (auto& tile : _tiles) {
-    tile->setBounds(area.removeFromLeft(width).reduced(0, 2));
+    tile->setBounds(area.removeFromLeft(width));
     area.removeFromLeft(GAP);
   }
 }
@@ -169,8 +177,8 @@ std::vector<EffectType> effectTypes(Box box) {
                "Two slightly detuned copies",
                {{"CHORUS_RATE", 0.1f}, {"CHORUS_DEPTH", 5.0f}, {"CHORUS_DETUNE", 15.0f}, {"CHORUS_WIDTH", 100.0f}, {"CHORUS_MIX", 50.0f}}}};
     case Box::Echo:
-      return {{"Off", "No echo", {{"ECHO_ENABLE", 0.0f}}},
-              {"Slap",
+      // オン・オフはパネルのスイッチ（ここに Off を置くと、切るたびに設定が型で上書きされる）
+      return {{"Slap",
                "One short repeat",
                {{"ECHO_ENABLE", 1.0f}, {"ECHO_DURATION", 0.08f}, {"ECHO_REPEAT", 1.0f}, {"ECHO_VOLUMEOFFSET", 50.0f}, {"ECHO_PINGPONG", 0.0f}}},
               {"Echo",
@@ -229,6 +237,7 @@ std::unique_ptr<TileStrip> makeEffectTypeStrip(PluginProcessor& p, Box box) {
     return nullptr;
   }
   auto strip = std::make_unique<TileStrip>("Type");
+  strip->setVertical(true);
   StringArray names, tooltips;
   for (const auto& type : types) {
     names.add(type.name);

@@ -5,7 +5,7 @@
 namespace {
 const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
-const int PANEL_MARGIN = 3;
+const int PANEL_MARGIN = sana_gui::SP_S;
 const int TOP_BAR_HEIGHT = 40;
 const int TOOL_BUTTON_WIDTH = 56;
 const int TAB_HEIGHT = 30;
@@ -84,7 +84,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   _effectsPage.onBoxChanged = [this](Box box) { _flowMap.setFocus(box); };
   _settingsPage.onClose = [this] { showScreen(_lastTab); };
 
-  _statusLine.setFont(sana_gui::dotFont(13.0f));
+  _statusLine.setFont(sana_gui::smallFont(13.0f));
   _statusLine.setJustificationType(Justification::centredLeft);
   _statusLine.setText(L("いま触っている: —", "Now touching: -"), dontSendNotification);
 
@@ -282,10 +282,11 @@ void EditorGUI::layoutContent() {
   }
   {
     auto area = bounds.removeFromTop(TOP_BAR_HEIGHT);
-    _menuButton.setBounds(area.removeFromLeft(TOP_BAR_HEIGHT).reduced(4));
-    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2, 4));
-    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(2, 4));
-    _presetBar.setBounds(area.reduced(4, 4));
+    // 上の段のボタンはどれも高さ 32（プリセットの中のボタンは自分で 2 ずつ縮める）
+    _menuButton.setBounds(area.removeFromLeft(TOP_BAR_HEIGHT).reduced(sana_gui::SP_S));
+    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_S));
+    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_S));
+    _presetBar.setBounds(area.reduced(sana_gui::SP_S, sana_gui::SP_XS));
   }
   // 右: チャット（下にキャラクター）
   {

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "FlowMap.h"
+#include "Theme.h"
 
 class PluginProcessor;
 
@@ -25,7 +26,7 @@ namespace sana_gui {
 
 class TileStrip : public Component, private Timer {
  public:
-  static constexpr int TILE_HEIGHT = 22;
+  static constexpr int TILE_HEIGHT = CONTROL_H;
   static constexpr int CAPTION_HEIGHT = 16;
   static constexpr int STRIP_HEIGHT = CAPTION_HEIGHT + TILE_HEIGHT;  // 横長のときの高さ
 
@@ -54,14 +55,19 @@ class TileStrip : public Component, private Timer {
   // 表示中の今の型を読み直す（タイマーから。テストからも）
   void poll();
 
+  // 縦に積む（エフェクトの型）。縦のときに全部のタイルがちょうど入る高さ
+  void setVertical(bool vertical) { _vertical = vertical; resized(); repaint(); }
+  int preferredHeight() const;
+
  private:
   void timerCallback() override { poll(); }
   void updateTimer();
-  bool vertical() const { return getHeight() > getWidth(); }
+  bool vertical() const { return _vertical; }
   Rectangle<int> titleBounds() const;
 
   String _title;
   int _current = -1;
+  bool _vertical = false;
   std::vector<std::unique_ptr<TextButton>> _tiles;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TileStrip)

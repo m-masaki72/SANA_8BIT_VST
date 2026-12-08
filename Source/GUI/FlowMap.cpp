@@ -10,10 +10,9 @@
 namespace sana_gui {
 
 namespace {
-constexpr int PAD = 6;
+constexpr int PAD = SP_S;
 constexpr int CAPTION_HEIGHT = 20;
 constexpr int ARROW_HEIGHT = 12;
-constexpr float CORNER = 5.0f;
 
 std::atomic<int> forcedJapanese{-1};
 
@@ -210,7 +209,7 @@ void FlowMap::paint(Graphics& g) {
   const auto text = findColour(Label::textColourId);
   const auto line = colourOf(*this, flowLineColourId);
   g.setColour(colourOf(*this, panelTitleColourId));
-  g.setFont(dotFont(13.0f));
+  g.setFont(dotFont(FONT_DOT));
   g.drawText(L("いまの音の流れ", "Signal flow"), _caption, Justification::centredLeft, false);
 
   // 矢印（L1・L2 は両方から「重ねる」へ）
@@ -229,30 +228,29 @@ void FlowMap::paint(Graphics& g) {
     const auto& status = _status[(size_t)i];
     Colour accent = box == Box::Layer1 || box == Box::Layer2 ? colourOf(*this, layerColourId(i)) : line;
     g.setColour(colourOf(*this, lit ? pageButtonColourId : backgroundColourId));
-    g.fillRoundedRectangle(b, CORNER);
+    g.fillRect(b.reduced(SanaLookAndFeel::PIXEL));
     if (!status.active) {
       Path outline;
-      outline.addRoundedRectangle(b.reduced(0.5f), CORNER);
+      outline.addRectangle(b.reduced(0.5f));
       Path dashed;
       const float dashes[] = {3.0f, 3.0f};
       PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
       g.setColour(line.withAlpha(0.6f));
       g.fillPath(dashed);
     } else {
-      g.setColour(lit ? accent : line.withAlpha(0.5f));
-      g.drawRoundedRectangle(b.reduced(0.5f), CORNER, 1.0f);
+      drawPixelFrame(g, b, lit ? accent : line.withAlpha(0.5f));
     }
     if (box == _focus) {
-      g.setColour(colourOf(*this, focusColourId));
-      g.drawRoundedRectangle(b.reduced(1.0f), CORNER, 2.0f);
+      // 選んでいる箱は太い枠（エフェクト画面のカードと同じ）
+      drawPixelFrame(g, b, colourOf(*this, focusColourId), 2);
     }
-    const float alpha = !status.active ? 0.45f : (lit ? 1.0f : 0.6f);
-    auto inner = _bounds[(size_t)i].reduced(5, 2);
+    const float alpha = !status.active ? DISABLED_ALPHA : (lit ? 1.0f : 0.6f);
+    auto inner = _bounds[(size_t)i].reduced(SP_S + SP_XS, SP_XS);
     g.setColour((box == Box::Layer1 || box == Box::Layer2 ? accent : text).withAlpha(alpha));
-    g.setFont(dotFont(14.0f));
+    g.setFont(dotFont(FONT_DOT));
     g.drawText(boxTitle(box), inner.removeFromTop(inner.getHeight() / 2), Justification::bottomLeft, true);
     g.setColour(text.withAlpha(alpha * 0.8f));
-    g.setFont(dotFont(11.0f));
+    g.setFont(smallFont(FONT_SMALL));
     g.drawFittedText(status.summary, inner, Justification::topLeft, 1, 0.8f);
   }
 }

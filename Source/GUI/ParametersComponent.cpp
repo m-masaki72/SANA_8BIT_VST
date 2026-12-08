@@ -25,7 +25,7 @@ VibratoParametersComponent::VibratoParametersComponent(VibratoParameters* vibrat
 }
 
 void VibratoParametersComponent::resized() {
-  const auto compHeight = rowHeight(4);
+  const auto compHeight = rowHeight();
   auto bounds = contentBounds();
 
   updateState();
@@ -65,7 +65,7 @@ MidiEchoParametersComponent::MidiEchoParametersComponent(MidiEchoParameters* mid
 }
 
 void MidiEchoParametersComponent::resized() {
-  const auto compHeight = rowHeight(4);
+  const auto compHeight = rowHeight();
   auto bounds = contentBounds();
 
   updateState();
@@ -98,7 +98,7 @@ FilterParametersComponent::FilterParametersComponent(FilterParameters* filterPar
 }
 
 void FilterParametersComponent::resized() {
-  const auto compHeight = rowHeight(4);
+  const auto compHeight = rowHeight();
   auto bounds = contentBounds();
 
   updateState();
@@ -113,8 +113,8 @@ void FilterParametersComponent::updateState() {
   lowcutFreqSlider.setAlpha(sana_gui::enabledAlpha(_filterParamsPtr->LowcutEnable->get()));
 }
 
-ParameterListPanel::ParameterListPanel(String title, const std::vector<Item>& items, int rows)
-    : BaseComponent(std::move(title)), _rows(rows > 0 ? rows : (int)items.size()) {
+ParameterListPanel::ParameterListPanel(String title, const std::vector<Item>& items)
+    : BaseComponent(std::move(title)) {
   for (const auto& item : items) {
     std::unique_ptr<ParameterWidget> widget;
     if (auto* f = dynamic_cast<AudioParameterFloat*>(item.param)) {
@@ -166,7 +166,7 @@ void ParameterListPanel::updateShown() {
 }
 
 void ParameterListPanel::resized() {
-  const auto compHeight = rowHeight((float)std::max(_rows, 1));
+  const auto compHeight = rowHeight();
   auto bounds = contentBounds();
   for (int i = 0; i < shownCount(); ++i) {
     _items[(size_t)i]->setBounds(bounds.removeFromTop(compHeight));

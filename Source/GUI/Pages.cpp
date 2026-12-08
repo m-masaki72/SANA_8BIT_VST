@@ -7,14 +7,18 @@
 namespace sana_gui {
 
 namespace {
-constexpr int MARGIN = 3;
-constexpr int BAR_HEIGHT = 28;
-constexpr int TAB_HEIGHT = 26;
-constexpr int HINT_HEIGHT = 16;
+constexpr int MARGIN = SP_S;
+constexpr int BAR_HEIGHT = CONTROL_H + 2 * SP_XS;  // レイヤー・ステップ・速さの段
+constexpr int TAB_HEIGHT = CONTROL_H + 2 * SP_XS;  // 行のタブの段
+constexpr int HINT_HEIGHT = 18;
 constexpr int LABEL_WIDTH = 84;
-constexpr int CARD_TITLE_HEIGHT = 22;
-constexpr int EFFECT_CARD_HEIGHT = 46;
+constexpr int CARD_TITLE_HEIGHT = 26;
+constexpr int EFFECT_CARD_HEIGHT = 48;
 constexpr int TYPE_WIDTH = 112;
+constexpr int LAYER_BUTTON_WIDTH = 40;
+constexpr int GROUP_GAP = 16;  // ステップと速さの組の間（くっつくと押し間違える）
+constexpr int ENABLE_LAYER_WIDTH = 180;
+constexpr int MIX_INDEX = 1;  // CHORUS / REVERB のパネルで「混ぜる」の位置
 
 using StepTable::RowKind;
 
@@ -26,7 +30,7 @@ struct Entry {
 
 // パネルを作り、つまみの場所を Places へ登録する
 std::unique_ptr<ParameterListPanel> makeList(Places& places, ParamPlace base, const String& title,
-                                             const std::vector<Entry>& entries, int rows = 0) {
+                                             const std::vector<Entry>& entries) {
   std::vector<ParameterListPanel::Item> items;
   for (const auto& e : entries) {
     items.push_back({e.param, e.label.toStdString(), e.unit.toStdString()});
@@ -35,9 +39,18 @@ std::unique_ptr<ParameterListPanel> makeList(Places& places, ParamPlace base, co
     place.label = e.label;
     places.add(e.param, place);
   }
-  auto panel = std::make_unique<ParameterListPanel>(title, items, rows);
+  auto panel = std::make_unique<ParameterListPanel>(title, items);
   panel->setLabelWidth(LABEL_WIDTH);
   return panel;
+}
+
+// 混ぜる量（Mix）が 0 なら、Mix 以外は効かないので暗くする
+void dimUnlessMixed(ParameterListPanel& panel, AudioParameterFloat* mix) {
+  for (int i = 0; i < panel.itemCount(); ++i) {
+    if (i != MIX_INDEX) {
+      panel.setCondition(i, [mix] { return mix->get() > 0.0f; });
+    }
+  }
 }
 
 String rowTitle(RowKind kind) {
@@ -101,8 +114,12 @@ String Places::describe(const ParamPlace& place) {
 //==============================================================================
 Stepper::Stepper(String caption) {
   _caption.setText(caption, dontSendNotification);
-  _caption.setJustificationType(Justification::centredRight);
+  _caption.setJustificationType(Justification::centredLeft);
+  _caption.setBorderSize(BorderSize<int>(0));
+  _caption.setFont(dotFont(FONT_DOT));
   _value.setJustificationType(Justification::centred);
+  _value.setBorderSize(BorderSize<int>(0));
+  _value.setFont(dotFont(FONT_DOT));
   _minus.onClick = [this] {
     if (onStep) {
       onStep(-1);
@@ -121,12 +138,22 @@ Stepper::Stepper(String caption) {
 
 void Stepper::setText(const String& text) { _value.setText(text, dontSendNotification); }
 
+// 見出し・−・値・＋を 1 つの枠で囲み、隣の組と見分ける
+void Stepper::paint(Graphics& g) {
+  drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
+}
+
+int Stepper::captionWidth() const {
+  return (int)std::ceil(GlyphArrangement::getStringWidth(_caption.getFont(), _caption.getText())) + SP_M;
+}
+
 void Stepper::resized() {
-  auto area = getLocalBounds();
-  const int button = std::min(24, area.getHeight());
-  _caption.setBounds(area.removeFromLeft(std::min(62, area.getWidth() / 3)));
-  _minus.setBounds(area.removeFromLeft(button).reduced(1));
-  _plus.setBounds(area.removeFromRight(button).reduced(1));
+  auto area = getLocalBounds().reduced(SP_XS);
+  const int button = std::min(CONTROL_H, area.getHeight());
+  area.removeFromLeft(SP_S);
+  _caption.setBounds(area.removeFromLeft(std::min(captionWidth(), area.getWidth() / 2)));
+  _minus.setBounds(area.removeFromLeft(button));
+  _plus.setBounds(area.removeFromRight(button));
   _value.setBounds(area);
 }
 
@@ -472,35 +499,44 @@ void WavePage::resized() {
   {
     auto top = area.removeFromTop(BAR_HEIGHT);
     for (auto& button : _layerButtons) {
-      button.setBounds(top.removeFromLeft(40).reduced(1));
+      button.setBounds(top.removeFromLeft(LAYER_BUTTON_WIDTH).reduced(SP_XS));
     }
-    if (_enableLayer.isVisible()) {
-      _enableLayer.setBounds(top.removeFromRight(130).reduced(1));
-      top.removeFromRight(8);
-    }
-    top.removeFromLeft(8);
-    _steps.setBounds(top.removeFromLeft(std::min(170, top.getWidth() / 2)));
-    top.removeFromLeft(8);
-    _speed.setBounds(top.removeFromLeft(std::min(220, top.getWidth())));
+    top.removeFromLeft(SP_L);
+    // 組 = 枠 + 見出し + −/+（CONTROL_H 角）+ 値。値の幅は中身に合わせる
+    const auto group = [&top](Stepper& s, int valueWidth, int maxWidth) {
+      const int width = std::min(SP_XS * 2 + SP_S + s.captionWidth() + CONTROL_H * 2 + valueWidth, maxWidth);
+      s.setBounds(top.removeFromLeft(std::min(width, top.getWidth())));
+    };
+    group(_steps, 44, top.getWidth() / 2);
+    top.removeFromLeft(GROUP_GAP);
+    group(_speed, 110, top.getWidth());
   }
-  area.removeFromTop(MARGIN);
+  area.removeFromTop(SP_S);
   {
     auto tabs = area.removeFromTop(TAB_HEIGHT);
-    _once.setBounds(tabs.removeFromRight(72).reduced(1));
-    _loop.setBounds(tabs.removeFromRight(72).reduced(1));
+    _once.setBounds(tabs.removeFromRight(72).reduced(SP_XS));
+    _loop.setBounds(tabs.removeFromRight(72).reduced(SP_XS));
+    tabs.removeFromRight(SP_L);
     const int tabWidth = std::min(84, tabs.getWidth() / SimpleSteps::ROW_TAB_COUNT);
     for (auto& button : _rowButtons) {
-      button.setBounds(tabs.removeFromLeft(tabWidth).reduced(1));
+      button.setBounds(tabs.removeFromLeft(tabWidth).reduced(SP_XS));
     }
   }
-  _tiles.setBounds(area.removeFromBottom(TileStrip::STRIP_HEIGHT + MARGIN).withTrimmedTop(MARGIN));
+  _tiles.setBounds(area.removeFromBottom(TileStrip::STRIP_HEIGHT + SP_S).withTrimmedTop(SP_S));
   _hint = area.removeFromBottom(HINT_HEIGHT);
-  _bars.setBounds(area.withTrimmedTop(MARGIN));
+  _bars.setBounds(area.withTrimmedTop(SP_S));
+  // レイヤーがオフなら、棒の上の真ん中に「オンにする」を出す（上の段に置くと見落とす）
+  if (_enableLayer.isVisible()) {
+    const auto bars = _bars.getBounds();
+    _enableLayer.setBounds(Rectangle<int>(std::min(ENABLE_LAYER_WIDTH, bars.getWidth()), CONTROL_H)
+                               .withCentre({bars.getCentreX(), bars.getY() + SP_M + CONTROL_H / 2}));
+    _enableLayer.toFront(false);
+  }
 }
 
 void WavePage::paint(Graphics& g) {
   g.setColour(colourOf(*this, gridColourId).brighter(0.6f));
-  g.setFont(dotFont(12.0f));
+  g.setFont(smallFont(FONT_SMALL));
   const auto hint = _row == RowKind::Wave
                         ? L("マスを押す = 形を選ぶ・ホイール = 形を順に・なぞる = 同じ形で塗る", "Click a step to pick its shape, scroll to cycle, drag to paint")
                         : L("棒を押す・なぞると値が変わりますわ", "Click or drag the bars to change the values");
@@ -572,7 +608,7 @@ void LayerFilterPanel::updateState() {
 }
 
 void LayerFilterPanel::resized() {
-  const auto h = rowHeight(3.0f);
+  const auto h = rowHeight();
   auto bounds = contentBounds();
   _brightness.setBounds(bounds.removeFromTop(h));
   _type.setBounds(bounds.removeFromTop(h));
@@ -619,15 +655,19 @@ void LayerPage::resized() {
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
     auto column = area.removeFromLeft(width).reduced(MARGIN, 0);
     _titles[(size_t)layer] = column.removeFromTop(CARD_TITLE_HEIGHT);
-    const int h = column.getHeight();
-    _balance[(size_t)layer]->setBounds(column.removeFromTop(h * 38 / 100).reduced(0, 1));
-    _vibrato[(size_t)layer]->setBounds(column.removeFromTop(h * 36 / 100).reduced(0, 1));
-    _filters[(size_t)layer]->setBounds(column.reduced(0, 1));
+    // 行の高さはどのパネルも同じ。パネルは中身の高さで上から詰める
+    const auto place = [&column](Component& panel, int height) {
+      panel.setBounds(column.removeFromTop(std::min(height, column.getHeight())));
+      column.removeFromTop(SP_XS);
+    };
+    place(*_balance[(size_t)layer], _balance[(size_t)layer]->preferredHeight());
+    place(*_vibrato[(size_t)layer], _vibrato[(size_t)layer]->preferredHeight());
+    place(*_filters[(size_t)layer], BaseComponent::heightFor(LayerFilterPanel::ROWS));
   }
 }
 
 void LayerPage::paint(Graphics& g) {
-  g.setFont(dotFont(18.0f));
+  g.setFont(dotFont(FONT_PAGE));
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
     g.setColour(colourOf(*this, layerColourId(layer)));
     g.drawText(L("レイヤー ", "Layer ") + String(layer + 1), _titles[(size_t)layer], Justification::centredLeft);
@@ -644,9 +684,10 @@ EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
     _types[(size_t)i] = makeEffectTypeStrip(p, box);
     switch (box) {
       case Box::Circuit:
+        // 機種は左の型（Clean / NES …）で選ぶ。パネルに同じ選択欄を置かない
+        places.add(p.circuitParameters.Model, {Screen::Effects, box, -1, boxTitle(box), L("種類", "Type")});
         panels.push_back(makeList(places, base, boxTitle(box),
-                                  {{p.circuitParameters.Model, L("機種", "Model"), ""},
-                                   {p.circuitParameters.Drive, L("歪み", "Drive"), "%"},
+                                  {{p.circuitParameters.Drive, L("歪み", "Drive"), "%"},
                                    {p.circuitParameters.Mix, L("混ぜる", "Mix"), "%"},
                                    {p.circuitParameters.LowCut, L("低音カット", "Low cut"), "Hz"},
                                    {p.circuitParameters.HiCut, L("高音カット", "Hi cut"), "Hz"},
@@ -659,8 +700,8 @@ EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
                                    {p.chorusParameters.Mix, L("混ぜる", "Mix"), "%"},
                                    {p.chorusParameters.Rate, L("速さ", "Rate"), "Hz"},
                                    {p.chorusParameters.Detune, L("ずらし", "Detune"), "ct"},
-                                   {p.chorusParameters.Width, L("広がり", "Width"), "%"}},
-                                  7));
+                                   {p.chorusParameters.Width, L("広がり", "Width"), "%"}}));
+        dimUnlessMixed(*panels.back(), p.chorusParameters.Mix);
         break;
       case Box::Echo:
         panels.push_back(makeList(places, base, boxTitle(box),
@@ -668,24 +709,23 @@ EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
                                    {p.midiEchoParameters.EchoDuration, L("間隔", "Time"), "sec"},
                                    {p.midiEchoParameters.EchoRepeat, L("回数", "Repeat"), ""},
                                    {p.midiEchoParameters.VolumeOffset, L("残り方", "Feedback"), "%"},
-                                   {p.midiEchoParameters.PingPong, L("左右に", "Ping-pong"), ""}},
-                                  7));
+                                   {p.midiEchoParameters.PingPong, L("左右に", "Ping-pong"), ""}}));
         break;
       case Box::Reverb:
         panels.push_back(makeList(places, base, boxTitle(box),
                                   {{p.reverbParameters.Size, L("広さ", "Size"), "%"},
                                    {p.reverbParameters.Mix, L("混ぜる", "Mix"), "%"},
-                                   {p.reverbParameters.Damping, L("こもり", "Damping"), "%"}},
-                                  7));
+                                   {p.reverbParameters.Damping, L("こもり", "Damping"), "%"}}));
+        dimUnlessMixed(*panels.back(), p.reverbParameters.Mix);
         break;
       case Box::Out:
-        panels.push_back(makeList(places, base, boxTitle(box), {{p.chipOscParameters.VolumeLevel, L("音量", "Volume"), "dB"}}, 7));
-        panels.push_back(makeList(places, base, L("カット", "Cut"),
-                                  {{p.filterParameters.HicutEnable, L("高音カット", "Hi cut"), ""},
+        // 音量とカットを 1 枚に（途中のスイッチはすぐ下の周波数だけを暗くする）
+        panels.push_back(makeList(places, base, boxTitle(box),
+                                  {{p.chipOscParameters.VolumeLevel, L("音量", "Volume"), "dB"},
+                                   {p.filterParameters.HicutEnable, L("高音カット", "Hi cut"), ""},
                                    {p.filterParameters.HicutFreq, L("高音の境", "Hi freq"), "Hz"},
                                    {p.filterParameters.LowcutEnable, L("低音カット", "Low cut"), ""},
-                                   {p.filterParameters.LowcutFreq, L("低音の境", "Low freq"), "Hz"}},
-                                  7));
+                                   {p.filterParameters.LowcutFreq, L("低音の境", "Low freq"), "Hz"}}));
         break;
       case Box::Layer1:
       case Box::Layer2:
@@ -753,21 +793,22 @@ void EffectsPage::resized() {
     auto cards = _cards;
     const int width = cards.getWidth() / CARD_COUNT;
     for (int i = 0; i < CARD_COUNT; ++i) {
-      _cardBounds[(size_t)i] = cards.removeFromLeft(width).reduced(2);
+      // 右の SP_M は次のカードへの矢印の場所
+      _cardBounds[(size_t)i] = cards.removeFromLeft(width).withTrimmedRight(SP_M).reduced(0, SP_XS);
     }
   }
-  area.removeFromTop(MARGIN * 2);
+  area.removeFromTop(SP_M);
   const int i = indexOf(_box);
-  if (_types[(size_t)i] != nullptr) {
-    _types[(size_t)i]->setBounds(area.removeFromLeft(TYPE_WIDTH));
-    area.removeFromLeft(MARGIN * 2);
+  if (auto* types = _types[(size_t)i].get()) {
+    // 型の枠は中身の高さだけ（下端まで伸ばさない）
+    auto column = area.removeFromLeft(TYPE_WIDTH);
+    types->setBounds(column.removeFromTop(std::min(types->preferredHeight(), column.getHeight())));
+    area.removeFromLeft(SP_M);
   }
-  auto& panels = _panels[(size_t)i];
-  if (!panels.empty()) {
-    const int width = std::min(300, area.getWidth() / (int)panels.size());
-    for (auto& panel : panels) {
-      panel->setBounds(area.removeFromLeft(width).reduced(MARGIN, 0));
-    }
+  // パネルは残りの幅いっぱい、高さは中身に合わせる
+  for (auto& panel : _panels[(size_t)i]) {
+    panel->setBounds(area.removeFromTop(std::min(panel->preferredHeight(), area.getHeight())));
+    area.removeFromTop(SP_M);
   }
 }
 
@@ -778,19 +819,20 @@ void EffectsPage::paint(Graphics& g) {
     const auto status = boxStatus(_processor, box);
     const bool selected = box == _box;
     g.setColour(colourOf(*this, pageButtonColourId).withAlpha(selected ? 0.9f : 0.35f));
-    g.fillRoundedRectangle(r, 5.0f);
-    g.setColour(selected ? colourOf(*this, focusColourId) : colourOf(*this, panelOutlineColourId));
-    g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, selected ? 2.0f : 1.0f);
-    const float alpha = status.active ? 1.0f : 0.45f;
+    g.fillRect(r.reduced(SanaLookAndFeel::PIXEL));
+    // 選んでいる箱は FlowMap と同じ太い枠
+    drawPixelFrame(g, r, selected ? colourOf(*this, focusColourId) : colourOf(*this, panelOutlineColourId), selected ? 2 : 1);
+    const float alpha = status.active ? 1.0f : DISABLED_ALPHA;
+    const auto text = r.reduced((float)SP_M, (float)SP_S);
     g.setColour(colourOf(*this, panelTitleColourId).withAlpha(alpha));
-    g.setFont(dotFont(15.0f));
-    g.drawText(boxTitle(box), r.reduced(6.0f, 3.0f).removeFromTop(r.getHeight() * 0.5f), Justification::centredLeft, true);
+    g.setFont(dotFont(FONT_DOT));
+    g.drawText(boxTitle(box), text.withHeight(text.getHeight() * 0.55f), Justification::centredLeft, true);
     g.setColour(findColour(Label::textColourId).withAlpha(alpha * 0.85f));
-    g.setFont(dotFont(11.0f));
-    g.drawText(status.summary, r.reduced(6.0f, 3.0f).removeFromBottom(r.getHeight() * 0.45f), Justification::centredLeft, true);
+    g.setFont(smallFont(FONT_SMALL));
+    g.drawText(status.summary, text.withTrimmedTop(text.getHeight() * 0.55f), Justification::centredLeft, true);
     if (i + 1 < CARD_COUNT) {
       g.setColour(colourOf(*this, flowLineColourId));
-      const float x = r.getRight() - 1.0f, y = r.getCentreY();
+      const float x = r.getRight() + 1.0f, y = r.getCentreY();
       Path arrow;
       arrow.addTriangle(x, y - 4.0f, x, y + 4.0f, x + 5.0f, y);
       g.fillPath(arrow);
@@ -826,8 +868,7 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
                              {{p.voicingParameters.VoicingSwitch, L("鳴らし方", "Voicing"), ""},
                               {p.voicingParameters.StepTime, L("ポルタメント", "Portamento"), "sec"},
                               {p.optionsParameters.PitchStandard, L("チューニング", "Tuning"), "Hz"},
-                              {p.optionsParameters.PitchBendRange, L("ベンド幅", "Bend range"), ""}},
-                             5));
+                              {p.optionsParameters.PitchBendRange, L("ベンド幅", "Bend range"), ""}}));
   // ポルタメントの時間は、鳴らし方が PORTAMENTO のときだけ効く
   _panels.back()->setCondition(1, [voicing = p.voicingParameters.VoicingSwitch] {
     return voicing->getIndex() == VOICING_PORTAMENTO;
@@ -840,8 +881,7 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
                                 {params.CutoffKeytrack, L("鍵盤で明るさ", "Key track"), "%"},
                                 {params.CutoffDepth, L("明るさの幅", "Cutoff depth"), "%"},
                                 {params.ArpeggioDepth, L("アルペジオ幅", "Arp depth"), "%"},
-                                {params.PitchDepth, L("音程の幅", "Pitch depth"), "%"}},
-                               5));
+                                {params.PitchDepth, L("音程の幅", "Pitch depth"), "%"}}));
   }
   for (auto& panel : _panels) {
     panel->setLabelWidth(100);
@@ -858,24 +898,25 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
 
 void SettingsPage::resized() {
   auto area = getLocalBounds().reduced(MARGIN);
-  auto top = area.removeFromTop(CARD_TITLE_HEIGHT + 4);
-  _close.setBounds(top.removeFromRight(72).reduced(1));
+  auto top = area.removeFromTop(CARD_TITLE_HEIGHT + SP_S);
+  _close.setBounds(top.removeFromRight(72).withSizeKeepingCentre(72, CONTROL_H));
   _title = top;
-  area.removeFromTop(MARGIN);
+  area.removeFromTop(SP_S);
   // 鳴らし方を上に横いっぱい、レイヤーは下に左右で並べる（3 つ横並びだとスライダーが細くなりすぎる）
-  _panels.front()->setBounds(area.removeFromTop(std::min(area.getHeight() / 2, 170)).reduced(MARGIN, 0));
-  area.removeFromTop(MARGIN);
+  auto& playing = *_panels.front();
+  playing.setBounds(area.removeFromTop(std::min(playing.preferredHeight(), area.getHeight())));
+  area.removeFromTop(SP_M);
   const int layers = (int)_panels.size() - 1;
-  const int width = area.getWidth() / std::max(layers, 1);
-  const int height = std::min(area.getHeight(), 200);
+  const int width = (area.getWidth() + SP_M) / std::max(layers, 1);
   for (size_t i = 1; i < _panels.size(); ++i) {
-    _panels[i]->setBounds(area.removeFromLeft(width).withHeight(height).reduced(MARGIN, 0));
+    auto column = area.removeFromLeft(width).withTrimmedRight(i + 1 < _panels.size() ? SP_M : 0);
+    _panels[i]->setBounds(column.withHeight(std::min(_panels[i]->preferredHeight(), column.getHeight())));
   }
 }
 
 void SettingsPage::paint(Graphics& g) {
   g.setColour(colourOf(*this, panelTitleColourId));
-  g.setFont(dotFont(18.0f));
+  g.setFont(dotFont(FONT_PAGE));
   g.drawText(screenTitle(Screen::Settings), _title, Justification::centredLeft);
 }
 

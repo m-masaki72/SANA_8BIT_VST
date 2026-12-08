@@ -29,9 +29,15 @@ class BaseComponent : public Component, private juce::Timer {
   // 同期の後に呼ばれる。パラメータに応じた見た目（有効/無効の透明度など）を更新する
   virtual void updateState() {}
 
-  // 見出しを除いた領域と、それを rows 等分した1行の高さ
-  Rectangle<int> contentBounds() const { return getLocalBounds().withTrimmedTop((int)sana_gui::HEADER_HEIGHT); }
-  std::int32_t rowHeight(float rows) const { return std::int32_t(((float)getHeight() - sana_gui::HEADER_HEIGHT) / rows); }
+  // 見出しと枠の内側を除いた領域。行はどのパネルも ROW_H で上から詰める
+  Rectangle<int> contentBounds() const {
+    return getLocalBounds().withTrimmedTop((int)sana_gui::HEADER_HEIGHT).reduced(sana_gui::SP_S, 0);
+  }
+  static constexpr std::int32_t rowHeight() { return sana_gui::ROW_H; }
+
+ public:
+  // rows 行を並べたパネルの高さ（見出し + 行 + 下の余白）
+  static constexpr int heightFor(int rows) { return (int)sana_gui::HEADER_HEIGHT + rows * sana_gui::ROW_H + sana_gui::SP_M; }
 
  private:
   void timerCallback() override {
@@ -107,9 +113,10 @@ class ParameterListPanel : public BaseComponent {
     std::string unit;
   };
 
-  // rows: 行の高さを決める行数（0 なら項目の数）。パネルの高さが違っても行の高さをそろえるため
-  ParameterListPanel(String title, const std::vector<Item>& items, int rows = 0);
+  ParameterListPanel(String title, const std::vector<Item>& items);
   void resized() override;
+  // 今出している項目がちょうど入る高さ
+  int preferredHeight() const { return heightFor(shownCount()); }
 
   int itemCount() const { return (int)_items.size(); }
   ParameterWidget& item(int index) { return *_items[(size_t)index]; }
@@ -134,7 +141,6 @@ class ParameterListPanel : public BaseComponent {
   std::vector<std::unique_ptr<ParameterWidget>> _items;
   std::vector<std::function<bool()>> _conditions;
   std::vector<bool> _active;
-  int _rows;
   int _basic = 0;
   bool _expanded = false;
 };

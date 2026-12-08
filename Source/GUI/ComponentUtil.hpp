@@ -8,7 +8,7 @@
 
 // 各パネル共通の見た目（パラメータパネルとスコープで共有する）
 namespace sana_gui {
-constexpr float HEADER_HEIGHT = 24.0f;
+constexpr float HEADER_HEIGHT = 22.0f;
 
 // 色は panel の LookAndFeel（テーマ）から引く
 inline void paintPanelHeader(Graphics& g, const Component& panel, const String& text) {
@@ -19,9 +19,9 @@ inline void paintPanelHeader(Graphics& g, const Component& panel, const String& 
     drawPixelFrame(g, Rectangle<float>(x, y, width, height), colourOf(panel, panelOutlineColourId));
   }
   {  // ヘッダー描画（字の幅は切り上げて左右に余白を足す。ぴったりだと最後の字が落ちる）
-    g.setFont(dotFont(20.0f));
-    const float pad = 6.0f;
-    auto x = 14.f, y = 0.0f;
+    g.setFont(dotFont(FONT_PANEL));  // ページの見出し（FONT_PAGE）より小さく
+    const float pad = (float)SP_S;
+    auto x = (float)SP_M, y = 0.0f;
     auto width = std::ceil(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)) + pad * 2, height = HEADER_HEIGHT;
     width = std::min(width, (float)bounds.getWidth() - x * 2);
     g.setColour(colourOf(panel, backgroundColourId));
@@ -43,7 +43,14 @@ void setParameter(Param* param, Value value, bool alreadyInGesture = false) {
     param->endChangeGesture();
   }
 }
-inline float enabledAlpha(bool enabled) { return enabled ? 1.0f : 0.4f; }
+inline float enabledAlpha(bool enabled) { return enabled ? 1.0f : DISABLED_ALPHA; }
+
+// ラベル・チェック・コンボの左端をそろえる（字の左端 = 部品の左端 + LABEL_INSET）
+constexpr int LABEL_INSET = 4;
+inline void alignLabel(Label& label) {
+  label.setJustificationType(Justification::centredLeft);
+  label.setBorderSize(BorderSize<int>(1, LABEL_INSET, 1, 2));
+}
 }  // namespace sana_gui
 
 // パラメータと結び付いたウィジェット。GUI 操作は自分でパラメータへ書き込み、
@@ -84,7 +91,7 @@ class TextSlider : public ParameterWidget {
     }
 
     label.setText(labelName, dontSendNotification);
-    label.setJustificationType(Justification::centred);
+    sana_gui::alignLabel(label);
     label.setEditable(false, false, false);
 
     addAndMakeVisible(slider);
@@ -142,7 +149,7 @@ class TextSlider : public ParameterWidget {
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
+    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(0, LOCAL_MARGIN));
     slider.setBounds(bounds.reduced(LOCAL_MARGIN));
   }
 
@@ -198,7 +205,7 @@ class TextSelector : public ParameterWidget {
     addAndMakeVisible(selector);
 
     label.setText(labelName, dontSendNotification);
-    label.setJustificationType(Justification::centred);
+    sana_gui::alignLabel(label);
     label.setEditable(false, false, false);
     addAndMakeVisible(label);
   }
@@ -207,8 +214,8 @@ class TextSelector : public ParameterWidget {
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
-    selector.setBounds(bounds.reduced(LOCAL_MARGIN * 2));
+    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(0, LOCAL_MARGIN));
+    selector.setBounds(bounds.reduced(LOCAL_MARGIN));
   }
 
   virtual int getSelectedItemIndex() {
@@ -250,8 +257,7 @@ class SwitchButton : public ParameterWidget {
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    bounds.removeFromLeft((int)(LABEL_WIDTH * 0.2));
-    button.setBounds(bounds.reduced(LOCAL_MARGIN));
+    button.setBounds(bounds.reduced(0, LOCAL_MARGIN));  // チェックの左端をラベルの字にそろえる
   }
 
   virtual void setToggleState(bool flag) {

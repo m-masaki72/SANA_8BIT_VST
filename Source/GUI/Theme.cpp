@@ -195,6 +195,8 @@ Font dotFont(float height) {
   return Font(FontOptions(dot->typeface).withHeight(height));
 }
 
+Font smallFont(float height) { return Font(FontOptions(height)); }
+
 void SanaLookAndFeel::applyTheme(ThemeId id) {
   _theme = id;
   const auto t = themeOf(id);
@@ -323,7 +325,7 @@ void SanaLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Co
   }
   const bool on = button.getToggleState();
   const bool hover = shouldDrawButtonAsHighlighted && !shouldDrawButtonAsDown;
-  const float alpha = button.isEnabled() ? 1.0f : 0.4f;
+  const float alpha = button.isEnabled() ? 1.0f : DISABLED_ALPHA;
   // 選ばれているときの色: ボタンに選択色があればそれ、なければテーマのアクセント
   const auto glow = (button.isColourSpecified(TextButton::buttonOnColourId) &&
                              button.findColour(TextButton::buttonOnColourId) != button.findColour(TextButton::buttonColourId)
@@ -390,14 +392,15 @@ void SanaLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Co
 }
 
 void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool shouldDrawButtonAsDown) {
-  const auto font = getTextButtonFont(button, button.getHeight());
+  // ボタンの字はドット絵の 16px（低すぎるボタンだけ普通の字）
+  const auto font = button.getHeight() >= 20 ? dotFont(FONT_DOT) : smallFont((float)button.getHeight() * 0.6f);
   g.setFont(font);
   const bool on = button.getToggleState();
   auto colour = button.findColour(on ? TextButton::textColourOnId : TextButton::textColourOffId);
   if (on && buttonRole(button) == ButtonRole::Tab) {
     colour = findColour(backgroundColourId);  // 塗りつぶしたタブの上は背景の色で抜く
   }
-  g.setColour(colour.withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.4f));
+  g.setColour(colour.withMultipliedAlpha(button.isEnabled() ? 1.0f : DISABLED_ALPHA));
 
   // V4 と同じ余白（押すボタンはへこんだぶん 1 ドット下げる）
   const int yIndent = jmin(4, button.proportionOfHeight(0.3f));
@@ -417,7 +420,7 @@ void SanaLookAndFeel::drawTickBox(Graphics& g, Component& component, float x, fl
                                   bool isEnabled, bool shouldDrawButtonAsHighlighted, bool) {
   const float side = std::floor(std::min(w, h) / PX) * PX;
   const auto r = snapped(Rectangle<float>(x, y, w, h).withSizeKeepingCentre(side, side));
-  const float alpha = isEnabled ? 1.0f : 0.5f;
+  const float alpha = isEnabled ? 1.0f : DISABLED_ALPHA;
   auto outline = findColour(panelOutlineColourId);
   if (shouldDrawButtonAsHighlighted) {
     outline = outline.brighter(0.4f);
@@ -441,7 +444,7 @@ void SanaLookAndFeel::drawLinearSlider(Graphics& g, int x, int y, int width, int
     LookAndFeel_V4::drawLinearSlider(g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
     return;
   }
-  const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
+  const float alpha = slider.isEnabled() ? 1.0f : DISABLED_ALPHA;
   const float trackHeight = std::min(PX * 8, std::floor((float)height / PX) * PX);
   const auto track = snapped(Rectangle<float>((float)x, (float)y + ((float)height - trackHeight) / 2.0f, (float)width,
                                               trackHeight));
@@ -479,7 +482,7 @@ void SanaLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int
     return;
   }
   const auto centre = bounds.getCentre();
-  const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
+  const float alpha = slider.isEnabled() ? 1.0f : DISABLED_ALPHA;
   const auto lit = slider.findColour(Slider::trackColourId).withMultipliedAlpha(alpha);
 
   // 目盛りのドット（値まで点く）
@@ -507,7 +510,7 @@ void SanaLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int
 
 Label* SanaLookAndFeel::createSliderTextBox(Slider& slider) {
   auto* label = LookAndFeel_V4::createSliderTextBox(slider);
-  label->setFont(dotFont(15.0f));  // 数値はドット絵フォント
+  label->setFont(dotFont(FONT_DOT));  // 数値はドット絵フォント
   label->setColour(Label::outlineColourId, Colours::transparentBlack);
   label->setColour(Label::outlineWhenEditingColourId, findColour(accentColourId));
   return label;
@@ -516,7 +519,7 @@ Label* SanaLookAndFeel::createSliderTextBox(Slider& slider) {
 void SanaLookAndFeel::drawComboBox(Graphics& g, int width, int height, bool isButtonDown, int buttonX, int buttonY,
                                    int buttonW, int buttonH, ComboBox& box) {
   const auto r = Rectangle<float>((float)width, (float)height);
-  const float alpha = box.isEnabled() ? 1.0f : 0.5f;
+  const float alpha = box.isEnabled() ? 1.0f : DISABLED_ALPHA;
   auto outline = box.findColour(box.hasKeyboardFocus(true) ? ComboBox::focusedOutlineColourId : ComboBox::outlineColourId);
   if (box.isMouseOver(true)) {
     outline = outline.brighter(0.3f);

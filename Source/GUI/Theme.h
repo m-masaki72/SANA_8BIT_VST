@@ -81,8 +81,24 @@ struct DotTypeface {
   Typeface::Ptr typeface;
 };
 
-// 見出し・数値・キャラクターのせりふの字（本文は今のフォント）
+// 見出し・数値の字（本文は今のフォント）。ドット絵の字は FONT_DOT の大きさだけで使う（小さいとにじむ）
 Font dotFont(float height);
+// 小さい字（案内・要約・せりふ）。ドット絵ではない普通の字
+Font smallFont(float height);
+
+// 余白と大きさの決まり（960x540 の基準座標）。配置の数値はここから取る
+constexpr int SP_XS = 2;
+constexpr int SP_S = 4;
+constexpr int SP_M = 8;
+constexpr int SP_L = 12;
+constexpr int ROW_H = 24;      // パネルの 1 行（上から詰めて並べる）
+constexpr int CONTROL_H = 28;  // ボタン・ステッパー・タイルの高さ
+constexpr float FONT_PAGE = 20.0f;   // ページの見出し
+constexpr float FONT_PANEL = 18.0f;  // パネルの見出し
+constexpr float FONT_DOT = 16.0f;    // ボタン・数値・箱の名前
+constexpr float FONT_SMALL = 12.0f;  // 案内・要約
+// 効いていない部品の薄さ（どこでもこれ）
+constexpr float DISABLED_ALPHA = 0.4f;
 
 // ボタンの役割（描き分け）。Action は立体、選ぶものは平らにして選ばれた形で見分ける
 enum class ButtonRole {

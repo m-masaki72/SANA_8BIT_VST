@@ -120,7 +120,7 @@ void StepBars::paint(Graphics& g) {
   const float cellWidth = area.getWidth() / (float)n;
 
   g.setColour(colourOf(*this, panelOutlineColourId));
-  g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 4.0f, 1.0f);
+  drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
   const float zeroY = area.getBottom() - area.getHeight() * (0.0f - (float)range.min) / span;
   if (centred(_kind)) {
     g.setColour(grid);
@@ -134,7 +134,7 @@ void StepBars::paint(Graphics& g) {
   }
 
   const bool showValues = _kind != RowKind::Wave && cellWidth >= VALUE_MIN_CELL;
-  g.setFont(dotFont(12.0f));
+  g.setFont(smallFont(FONT_SMALL));
   for (int i = 0; i < n; ++i) {
     auto cell = Rectangle<float>(area.getX() + cellWidth * (float)i, area.getY(), cellWidth, area.getHeight())
                     .reduced(cellWidth > 8.0f ? GAP * 0.5f : 0.0f, 0.0f);
