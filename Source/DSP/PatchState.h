@@ -49,6 +49,10 @@ const juce::Identifier& patchType();
 class ParameterAction : public juce::UndoableAction {
  public:
   ParameterAction(juce::RangedAudioParameter& parameter, float newNormalisedValue);
+  // もう値を変えた後で記録する（old から new へ。最初の perform は何も書かない）
+  ParameterAction(juce::RangedAudioParameter& parameter, float oldNormalisedValue, float newNormalisedValue);
+  // Undo・Redo・プリセットの適用で値を書いている最中か（GestureUndo がその変更を記録しないため）
+  static bool applying();
 
   bool perform() override;
   bool undo() override;
@@ -60,6 +64,7 @@ class ParameterAction : public juce::UndoableAction {
   juce::RangedAudioParameter& _parameter;
   float _oldValue;
   float _newValue;
+  bool _alreadySet = false;  // 記録だけの操作（値はもう入っている）。最初の perform では書かない
 };
 
 // パッチの持ち主。編集・Undo はメッセージスレッドから、acquire はオーディオスレッドから
@@ -78,6 +83,8 @@ class State : private juce::ValueTree::Listener {
   void setLayerPalette(int layer, const Wave::Palette& palette);
   void setAll(const Data& data);
   void setParameter(juce::RangedAudioParameter& parameter, float normalisedValue);
+  // もう old から今の値へ変えたパラメータを、Undo の新しい 1 操作として記録する
+  void recordParameter(juce::RangedAudioParameter& parameter, float oldNormalisedValue);
   // 試聴（AI の案の聴き比べ）: Undo の履歴に残さず中身を差し替える。履歴は消さない
   void preview(const Data& data);
 
@@ -105,6 +112,22 @@ class State : private juce::ValueTree::Listener {
   juce::UndoManager _undo;
   Handoff<Data> _handoff;
   bool _publishing = true;  // まとめて書き換える間は止め、最後に 1 回だけ渡す
+};
+
+// GUI のつまみ・スイッチ・選択（ジェスチャーで挟んだ変更）を、つかんでから離すまでで Undo の 1 操作にする。
+// メッセージスレッドのジェスチャーだけを見る（オーディオスレッドやホストの自動化は記録しない）
+class GestureUndo : private juce::AudioProcessorParameter::Listener {
+ public:
+  GestureUndo(State& state, const juce::Array<juce::AudioProcessorParameter*>& parameters);
+  ~GestureUndo() override;
+
+ private:
+  void parameterValueChanged(int, float) override {}
+  void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
+
+  State& _state;
+  juce::Array<juce::AudioProcessorParameter*> _parameters;
+  std::vector<float> _startValues;  // ジェスチャー中でなければ負
 };
 
 }  // namespace Patch

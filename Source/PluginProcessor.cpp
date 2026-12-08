@@ -77,9 +77,12 @@ PluginProcessor ::PluginProcessor ()
   for (auto* p : legacyKnobs()) {
     p->addListener(this);
   }
+  gestureUndo = std::make_unique<Patch::GestureUndo>(patch, getParameters());
+  markClean();
 }
 
 PluginProcessor ::~PluginProcessor () {
+  gestureUndo.reset();
   for (auto* p : legacyKnobs()) {
     p->removeListener(this);
   }
@@ -179,12 +182,18 @@ void PluginProcessor::loadFactoryPreset(int index) {
     presetName = FactoryPresets::getName(index);
     presetFile = File();
   }
+  markClean();
 }
 
 void PluginProcessor::setPresetSource(const String& name, const File& file) {
   presetName = name;
   presetFile = file;
+  markClean();
 }
+
+void PluginProcessor::markClean() { cleanJson = JSON::toString(presetJson({}), true); }
+
+bool PluginProcessor::isModified() { return JSON::toString(presetJson({}), true) != cleanJson; }
 
 var PluginProcessor::presetJson(const String& name) {
   return PresetFormat::encode(name, patch.snapshot(), [this](const String& id) { return findParameter(id); });
@@ -406,6 +415,7 @@ void PluginProcessor::setStateInformation(const void* data,
     currentProgIndex = presetsParameters.ProgramIndex->get();
     presetName = xmlState->getStringAttribute(PRESET_NAME_ATTRIBUTE, FactoryPresets::getName(currentProgIndex));
     presetFile = File();
+    markClean();
   }
 }
 

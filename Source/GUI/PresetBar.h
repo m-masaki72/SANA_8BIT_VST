@@ -43,6 +43,8 @@ class PresetBar : public Component, private Timer {
   void refresh();
   void showMenu();
   void stepAndReport(int delta);
+  // 変更が保存されていなければ、別の音色を読む前に確かめてから then を呼ぶ
+  void confirmDiscard(std::function<void()> then);
   void showSaveDialog();
   void confirmAndSave(const String& name);
   void showOpenDialog();

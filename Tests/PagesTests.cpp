@@ -393,6 +393,114 @@ class PagesTests : public UnitTest {
       f.render(48000, {sana_test::ProcessorFixture::noteOff(0, 60)});
       expectEquals(monitor.step(0, (int)RowKind::Volume), -1);
     }
+
+    beginTest("A knob gesture is one undo, and patch edits are not recorded twice");
+    {
+      PluginProcessor p;
+      auto& patch = p.getPatch();
+      juce::RangedAudioParameter* mix = p.chorusParameters.Mix;
+      const float before = mix->getValue();
+      const float after = mix->convertTo0to1(42.0f);
+      patch.undoManager().clearUndoHistory();
+      mix->beginChangeGesture();
+      mix->setValueNotifyingHost(mix->convertTo0to1(20.0f));  // ドラッグの途中
+      mix->setValueNotifyingHost(after);
+      mix->endChangeGesture();
+      expect(patch.undo());
+      expectWithinAbsoluteError(mix->getValue(), before, 1.0e-6f);
+      expect(!patch.undo(), "one transaction per gesture");
+      expect(patch.redo());
+      expectWithinAbsoluteError(mix->getValue(), after, 1.0e-6f);
+
+      // 値が変わらないジェスチャー（クリックだけ）は残さない
+      patch.undoManager().clearUndoHistory();
+      mix->beginChangeGesture();
+      mix->endChangeGesture();
+      expect(!patch.undoManager().canUndo());
+
+      // パッチ経由の変更（AI の適用など）は 1 回だけ
+      patch.beginTransaction("Set");
+      patch.setParameter(*mix, before);
+      expect(patch.undo());
+      expect(!patch.undo());
+    }
+
+    beginTest("The preset name gets a star after an edit, until the sound is loaded or saved");
+    {
+      PluginProcessor p;
+      expect(!p.isModified());
+      sana_test::setParam(p, "CHORUS_MIX", 33.0f);
+      expect(p.isModified());
+      p.loadFactoryPreset(1);
+      expect(!p.isModified());
+      StepTable::Table table;
+      table.rows[(size_t)RowKind::Volume].steps = {15, 3};
+      p.getPatch().setLayerTable(0, table);
+      expect(p.isModified());
+      p.setPresetSource("Mine", File());
+      expect(!p.isModified());
+      MemoryBlock state;
+      p.getStateInformation(state);
+      PluginProcessor q;
+      q.setStateInformation(state.getData(), (int)state.getSize());
+      expect(!q.isModified(), "a restored project is not shown as edited");
+    }
+
+    beginTest("Wave page: the step count follows the shown row, L2 can be turned on from it");
+    {
+      PluginProcessor p;
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
+      StepTable::Table table;
+      table.rows[(size_t)RowKind::Volume].steps.assign(16, 10);
+      table.rows[(size_t)RowKind::Pitch].steps.assign(4, 0);
+      p.getPatch().setLayerTable(0, table);
+      page.selectRow(RowKind::Pitch);
+      page.refreshFromPatch();
+      expectEquals(page.stepsControl().text(), String(4));
+      page.changeStepCount(+1);
+      const auto data = p.getPatch().snapshot();
+      const int next = SimpleSteps::nextStepCount(4, +1);
+      expectEquals((int)data.layers[0].table.row(RowKind::Pitch).steps.size(), next);
+      expectEquals((int)data.layers[0].table.row(RowKind::Volume).steps.size(), next, "every row follows");
+
+      // L2 がオフなら「オンにする」が出て、押すとオン（Undo 1 回）
+      sana_test::setParam(p, "L2_LAYER_ENABLE", 0.0f);
+      page.showLayer(1);
+      expect(page.enableLayerButton().isVisible());
+      p.getPatch().undoManager().clearUndoHistory();
+      page.enableLayerButton().onClick();
+      expect(p.layer2Parameters.Enable->get());
+      expect(!page.enableLayerButton().isVisible());
+      expect(p.getPatch().undo());
+      expect(!p.layer2Parameters.Enable->get());
+      page.showLayer(0);
+      expect(!page.enableLayerButton().isVisible(), "L1 is on");
+    }
+
+    beginTest("Settings: portamento time is dimmed unless voicing is PORTAMENTO; the flow map focus clears");
+    {
+      TempDir tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      auto& panel = editor.settingsPage().panel(0);
+      p.voicingParameters.VoicingSwitch->setValueNotifyingHost(
+          p.voicingParameters.VoicingSwitch->convertTo0to1((float)VOICING_POLY));
+      panel.updateState();
+      expect(!panel.itemActive(1));
+      expect(panel.itemActive(0));
+      p.voicingParameters.VoicingSwitch->setValueNotifyingHost(
+          p.voicingParameters.VoicingSwitch->convertTo0to1((float)VOICING_PORTAMENTO));
+      panel.updateState();
+      expect(panel.itemActive(1));
+
+      editor.showBox(Box::Reverb);
+      expect(editor.flowMap().focus() == Box::Reverb);
+      editor.showScreen(Screen::Layer);
+      expect(editor.flowMap().focus() == Box::Count, "no stale frame on the layer screen");
+      render(editor);
+    }
   }
 };
 

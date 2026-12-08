@@ -184,6 +184,8 @@ void EditorGUI::showScreen(Screen screen) {
     _flowMap.setFocus(_wavePage.currentLayer() == 0 ? Box::Layer1 : Box::Layer2);
   } else if (screen == Screen::Effects) {
     _flowMap.setFocus(_effectsPage.currentBox());
+  } else {
+    _flowMap.setFocus(Box::Count);  // レイヤー・詳しい設定は 1 つの箱ではないので、前の箱の枠を消す
   }
   updateAiTarget();
 }

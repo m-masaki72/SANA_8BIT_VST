@@ -49,7 +49,7 @@ class ProposalLines : public Component {
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProposalLines)
 };
 
-// やりとりの吹き出し（新しいものを下に。入りきらない古いものは出さない）
+// やりとりの吹き出し（新しいものを下に。入りきらない古いものはホイールでさかのぼる）
 class ChatLog : public Component {
  public:
   struct Message {
@@ -61,9 +61,15 @@ class ChatLog : public Component {
   void add(Message message);
   const std::vector<Message>& messages() const { return _messages; }
   void paint(Graphics& g) override;
+  void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
+  // 下からさかのぼった量（px。0 = いちばん新しいところ）
+  float scroll() const { return _scroll; }
+  // 全部の吹き出しの高さ（px）
+  float contentHeight() const;
 
  private:
   std::vector<Message> _messages;
+  float _scroll = 0.0f;
 };
 
 class AiBar : public Component, private Timer {
@@ -132,7 +138,7 @@ class AiBar : public Component, private Timer {
   AiSession _session;
   int _target = PresetFormat::SCOPE_LAYER1;
   String _targetName{"Layer 1"};
-  bool _all = false;
+  bool _all = true;  // 既定は音全体（EditorSettings::aiAll と同じ）
   int _requestScope = 0;          // 送ったときの変更範囲（答えはこれで読む）
   bool _dropPendingResult = false;  // 送信中に JSON を貼ったら、届いた答えは捨てる
   String _status;

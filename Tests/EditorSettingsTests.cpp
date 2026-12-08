@@ -52,7 +52,7 @@ class EditorSettingsTests : public UnitTest {
       xml.setAttribute("showCharacter", 0);
       const auto s = EditorSettings::fromXml(&xml);
       expectEquals(s.scale, EditorSettings::MAX_SCALE);
-      expect(s.showKeyboard && s.characterVoice && !s.aiAll);
+      expect(s.showKeyboard && s.characterVoice && s.aiAll);  // 無い項目は既定（AI は音全体）
 
       xml.setAttribute("scale", 0.1);
       expectEquals(EditorSettings::fromXml(&xml).scale, EditorSettings::MIN_SCALE);

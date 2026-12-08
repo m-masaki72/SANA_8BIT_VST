@@ -26,7 +26,7 @@ const std::vector<Topic>& table() {
        "glide time. AI proposals never change it.",
        Screen::Settings, Box::Mixer},
       {"voicing",
-       {"鳴らし方", "モノ", "ポリ", "mono", "poly", "voicing", "同時", "和音", "単音"},
+       {"鳴らし方", "モノ", "ポリ", "mono", "poly", "voicing"},
        true,
        "「鳴らし方」は、和音で鳴らす（POLY）か、1 音ずつ鳴らす（MONO）か、すべらせる（PORTAMENTO）かですわ。"
        "「詳しい設定」にありますの。",
@@ -147,18 +147,34 @@ const std::vector<Topic>& table() {
   return topics;
 }
 
-const char* const QUESTION_MARKS[] = {"？", "?",    "どこ",  "とは", "って何", "ってなに", "何",  "なに",  "どう",
-                                      "教えて", "使い方", "わから", "わかん", "ヘルプ", "help", "how",  "what", "where"};
-}  // namespace
+// これがあれば質問（「〜はどこ？」「〜とは」）
+const char* const STRONG_QUESTION_MARKS[] = {"どこ",   "とは",   "って何", "ってなに", "教えて", "使い方",  "わから",
+                                             "わかん", "ヘルプ", "help",   "where",    "what is", "how do", "how to"};
+// これだけなら、音を変えるお願い（「もっと明るくできる？」）でなければ質問
+const char* const WEAK_QUESTION_MARKS[] = {"？", "?", "何", "なに", "どう", "how", "what"};
+// 音を変えるお願いの言葉（AI に回す）
+const char* const REQUEST_MARKS[] = {"もっと", "して", "ぽく", "っぽ", "たい", "にする", "make", "more", "add", "less"};
 
-bool looksLikeQuestion(const String& text) {
-  const auto lower = text.toLowerCase();
-  for (const auto* mark : QUESTION_MARKS) {
+
+template <size_t N>
+bool containsAny(const String& lower, const char* const (&marks)[N]) {
+  for (const auto* mark : marks) {
     if (lower.contains(String::fromUTF8(mark))) {
       return true;
     }
   }
   return false;
+}
+
+bool looksLikeRequest(const String& lower) { return containsAny(lower, REQUEST_MARKS); }
+}  // namespace
+
+bool looksLikeQuestion(const String& text) {
+  const auto lower = text.toLowerCase();
+  if (containsAny(lower, STRONG_QUESTION_MARKS)) {
+    return true;
+  }
+  return containsAny(lower, WEAK_QUESTION_MARKS) && !looksLikeRequest(lower);
 }
 
 std::optional<Answer> answer(const String& text) {
@@ -167,8 +183,10 @@ std::optional<Answer> answer(const String& text) {
     return std::nullopt;
   }
   const bool question = looksLikeQuestion(lower);
+  // 質問でなければ、言葉だけで答える話題（鳴らし方など）でも、音を変えるお願いなら AI に回す
+  const bool request = !question && looksLikeRequest(lower);
   for (const auto& topic : table()) {
-    if (!question && !topic.always) {
+    if (!question && (!topic.always || request)) {
       continue;
     }
     for (const auto* word : topic.words) {

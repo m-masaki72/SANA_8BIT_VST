@@ -48,6 +48,8 @@ class AiSession {
 
   bool active() const { return !_proposals.empty(); }
   int size() const { return (int)_proposals.size(); }
+  // 最後の load で、今の音と何も変わらないので外した案の数
+  int droppedUnchanged() const { return _droppedUnchanged; }
   const Proposal& proposal(int index) const { return _proposals[(size_t)index]; }
   // 今鳴らしている案（ORIGINAL は元）
   int auditioning() const { return _auditioning; }
@@ -74,6 +76,7 @@ class AiSession {
 
   PluginProcessor& _processor;
   std::vector<Proposal> _proposals;
+  int _droppedUnchanged = 0;
   Patch::Data _originalPatch;
   std::vector<std::pair<juce::AudioProcessorParameter*, float>> _originalParams;
   juce::ValueTree _placedPatch;

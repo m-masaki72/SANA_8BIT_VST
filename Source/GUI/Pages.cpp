@@ -165,6 +165,15 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
   _once.onClick = [this] { setLoops(false); };
   addAndMakeVisible(_loop);
   addAndMakeVisible(_once);
+  _enableLayer.setTooltip(L("このレイヤーはオフなので、今は鳴りませんの", "This layer is off, so you won't hear it"));
+  _enableLayer.onClick = [this] {
+    auto* enable = _processor.layerParameters()[(size_t)_layer]->Enable;
+    _patch.beginTransaction(layerName(_layer) + " On");
+    _patch.setParameter(*enable, 1.0f);
+    status(layerName(_layer) + L(" をオン", " on"));
+    refreshLayerEnabled();
+  };
+  addChildComponent(_enableLayer);
 
   _steps.onStep = [this](int dir) { changeStepCount(dir); };
   _steps.minus().setTooltip(L("ステップを減らす（全部の行）", "Fewer steps (every row)"));
@@ -195,6 +204,19 @@ WavePage::~WavePage() {
 void WavePage::showLayer(int layer) {
   _layer = jlimit(0, Patch::LAYER_COUNT - 1, layer);
   refreshFromPatch();
+  refreshLayerEnabled();
+}
+
+void WavePage::refreshLayerEnabled() {
+  const bool off = !_processor.layerParameters()[(size_t)_layer]->Enable->get();
+  const auto text = layerName(_layer) + L(" をオンにする", ": turn on");
+  if (_enableLayer.getButtonText() != text) {
+    _enableLayer.setButtonText(text);
+  }
+  if (_enableLayer.isVisible() != off) {
+    _enableLayer.setVisible(off);
+    resized();
+  }
 }
 
 void WavePage::selectRow(RowKind kind) {
@@ -227,7 +249,8 @@ void WavePage::refreshFromPatch() {
   _loop.setEnabled(!empty);
   _once.setEnabled(!empty);
 
-  const int count = SimpleSteps::stepCount(_data);
+  // 棒に見えている数（この行の長さ。空の行なら全体の長さ）
+  const int count = row.isEmpty() ? SimpleSteps::stepCount(_data) : _bars.count();
   _steps.setText(count > 0 ? String(count) : String("-"));
   refreshSpeed();
   repaint(_hint);
@@ -315,12 +338,14 @@ void WavePage::setLoops(bool loop) {
 
 void WavePage::changeStepCount(int dir) {
   auto data = _patch.snapshot();
-  const int current = SimpleSteps::stepCount(data);
-  if (current == 0) {
+  if (SimpleSteps::stepCount(data) == 0) {
     return;  // 全部の行が空（伸ばす行が無い）
   }
+  // 見えている行の数から 1 段動かし、全部の行をその数にそろえる
+  const auto& shown = data.layers[(size_t)_layer].table.row(_row);
+  const int current = shown.isEmpty() ? SimpleSteps::stepCount(data) : (int)shown.steps.size();
   const int next = SimpleSteps::nextStepCount(current, dir);
-  if (next == current) {
+  if (next == current && SimpleSteps::stepCount(data) == current) {
     return;
   }
   SimpleSteps::setStepCount(data, next);
@@ -449,6 +474,10 @@ void WavePage::resized() {
     for (auto& button : _layerButtons) {
       button.setBounds(top.removeFromLeft(40).reduced(1));
     }
+    if (_enableLayer.isVisible()) {
+      _enableLayer.setBounds(top.removeFromRight(130).reduced(1));
+      top.removeFromRight(8);
+    }
     top.removeFromLeft(8);
     _steps.setBounds(top.removeFromLeft(std::min(170, top.getWidth() / 2)));
     top.removeFromLeft(8);
@@ -459,8 +488,9 @@ void WavePage::resized() {
     auto tabs = area.removeFromTop(TAB_HEIGHT);
     _once.setBounds(tabs.removeFromRight(72).reduced(1));
     _loop.setBounds(tabs.removeFromRight(72).reduced(1));
+    const int tabWidth = std::min(84, tabs.getWidth() / SimpleSteps::ROW_TAB_COUNT);
     for (auto& button : _rowButtons) {
-      button.setBounds(tabs.removeFromLeft(std::min(84, tabs.getWidth() / SimpleSteps::ROW_TAB_COUNT)).reduced(1));
+      button.setBounds(tabs.removeFromLeft(tabWidth).reduced(1));
     }
   }
   _tiles.setBounds(area.removeFromBottom(TileStrip::STRIP_HEIGHT + MARGIN).withTrimmedTop(MARGIN));
@@ -742,7 +772,6 @@ void EffectsPage::resized() {
 }
 
 void EffectsPage::paint(Graphics& g) {
-  const String arrow = String::fromUTF8("\xe2\x86\x92");
   for (int i = 0; i < CARD_COUNT; ++i) {
     const auto box = BOXES[i];
     const auto r = _cardBounds[(size_t)i].toFloat();
@@ -761,7 +790,10 @@ void EffectsPage::paint(Graphics& g) {
     g.drawText(status.summary, r.reduced(6.0f, 3.0f).removeFromBottom(r.getHeight() * 0.45f), Justification::centredLeft, true);
     if (i + 1 < CARD_COUNT) {
       g.setColour(colourOf(*this, flowLineColourId));
-      g.drawText(arrow, Rectangle<float>(r.getRight() - 2.0f, r.getY(), 6.0f, r.getHeight()), Justification::centred);
+      const float x = r.getRight() - 1.0f, y = r.getCentreY();
+      Path arrow;
+      arrow.addTriangle(x, y - 4.0f, x, y + 4.0f, x + 5.0f, y);
+      g.fillPath(arrow);
     }
   }
 }
@@ -796,6 +828,10 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
                               {p.optionsParameters.PitchStandard, L("チューニング", "Tuning"), "Hz"},
                               {p.optionsParameters.PitchBendRange, L("ベンド幅", "Bend range"), ""}},
                              5));
+  // ポルタメントの時間は、鳴らし方が PORTAMENTO のときだけ効く
+  _panels.back()->setCondition(1, [voicing = p.voicingParameters.VoicingSwitch] {
+    return voicing->getIndex() == VOICING_PORTAMENTO;
+  });
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
     auto& params = *p.layerParameters()[(size_t)layer];
     _panels.push_back(makeList(places, {Screen::Settings, layer == 0 ? Box::Layer1 : Box::Layer2, layer, {}, {}},

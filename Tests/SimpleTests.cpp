@@ -158,6 +158,15 @@ class HelpTests : public UnitTest {
       expect(sana_gui::Help::looksLikeQuestion("where is portamento?"));
       expect(sana_gui::Help::looksLikeQuestion(String::fromUTF8("ポルタメントってどこ？")));
       expect(!sana_gui::Help::looksLikeQuestion(String::fromUTF8("もっと明るくして")));
+      // 「？」が付いていても、音を変えるお願いは AI に回す
+      expect(!sana_gui::Help::looksLikeQuestion(String::fromUTF8("もっと明るくできる？")));
+      expect(!sana_gui::Help::looksLikeQuestion("can you make it softer?"));
+      // 言葉だけで答える話題（鳴らし方など）でも、お願いなら答えない
+      expect(!sana_gui::Help::answer(String::fromUTF8("和音っぽくして")).has_value());
+      expect(!sana_gui::Help::answer(String::fromUTF8("モノにしてもっと太く")).has_value());
+      // はっきりした質問は、お願いの言葉が混ざっていても答える
+      expect(sana_gui::Help::answer(String::fromUTF8("ポルタメントをかけたいけどどこ？")).has_value());
+      expect(sana_gui::Help::answer("mono").has_value());
     }
 
     beginTest("Portamento points to the detailed settings");

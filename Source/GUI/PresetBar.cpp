@@ -2,6 +2,7 @@
 
 #include "../DSP/FactoryPresets.h"
 #include "../PluginProcessor.h"
+#include "FlowMap.h"
 
 namespace sana_gui {
 
@@ -13,8 +14,8 @@ const int PROBLEM_LINES_MAX = 12;
 
 PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
     : _processor(processor), _library(std::move(library)) {
-  _prev.onClick = [this] { stepAndReport(-1); };
-  _next.onClick = [this] { stepAndReport(1); };
+  _prev.onClick = [this] { confirmDiscard([this] { stepAndReport(-1); }); };
+  _next.onClick = [this] { confirmDiscard([this] { stepAndReport(1); }); };
   _name.onClick = [this] { showMenu(); };
   _save.onClick = [this] { showSaveDialog(); };
   _open.onClick = [this] { showOpenDialog(); };
@@ -52,6 +53,23 @@ StringArray PresetBar::step(int delta) {
   }
   loadPosition(position);
   return skipped;
+}
+
+void PresetBar::confirmDiscard(std::function<void()> then) {
+  if (!_processor.isModified()) {
+    then();
+    return;
+  }
+  AlertWindow::showAsync(
+      MessageBoxOptions::makeOptionsOkCancel(
+          MessageBoxIconType::QuestionIcon, L("音色", "Preset"),
+          L("今の変更は保存されていません。別の音色を読みますか？", "The changes to this sound are not saved. Load another preset?"),
+          L("読む", "Load"), L("やめる", "Cancel"), this),
+      [safe = Component::SafePointer<PresetBar>(this), next = std::move(then)](int r) {
+        if (safe != nullptr && r == 1) {
+          next();
+        }
+      });
 }
 
 void PresetBar::stepAndReport(int delta) {
@@ -108,7 +126,8 @@ File PresetBar::saveAs(const String& name) {
 }
 
 void PresetBar::refresh() {
-  const auto name = _processor.getPresetName();
+  // 保存していない変更があれば名前の後ろに「*」
+  const auto name = _processor.getPresetName() + (_processor.isModified() ? " *" : "");
   if (_name.getButtonText() != name) {
     _name.setButtonText(name);
   }
@@ -154,7 +173,11 @@ void PresetBar::showMenu() {
                          }
                          return;
                        }
-                       safe->loadPosition(id - 1);
+                       safe->confirmDiscard([safe, position = id - 1] {
+                         if (safe != nullptr) {
+                           safe->loadPosition(position);
+                         }
+                       });
                      });
 }
 
@@ -207,10 +230,15 @@ void PresetBar::showOpenDialog() {
                           if (safe == nullptr || chooser.getResult() == File()) {
                             return;
                           }
-                          const auto problems = safe->loadUserPreset(chooser.getResult());
-                          if (problems.isNotEmpty()) {
-                            safe->showProblems("Open preset", problems);
-                          }
+                          safe->confirmDiscard([safe, file = chooser.getResult()] {
+                            if (safe == nullptr) {
+                              return;
+                            }
+                            const auto problems = safe->loadUserPreset(file);
+                            if (problems.isNotEmpty()) {
+                              safe->showProblems("Open preset", problems);
+                            }
+                          });
                         });
 }
 

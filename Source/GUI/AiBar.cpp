@@ -54,14 +54,36 @@ void ChatLog::add(Message message) {
   if ((int)_messages.size() > MAX_MESSAGES) {
     _messages.erase(_messages.begin());
   }
+  _scroll = 0.0f;  // 新しい吹き出しが見えるように戻す
   repaint();
+}
+
+float ChatLog::contentHeight() const {
+  const auto bubbleWidth = (float)getWidth() * 0.86f;
+  float height = 0.0f;
+  for (const auto& m : _messages) {
+    height += layoutOf(m.text, bubbleWidth - 12.0f, Colours::white).getHeight() + 8.0f + 6.0f;
+  }
+  return height;
+}
+
+void ChatLog::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& wheel) {
+  const float hidden = std::max(0.0f, contentHeight() - (float)getHeight());
+  const float step = BUBBLE_FONT * 3.0f;
+  const float next = jlimit(0.0f, hidden, _scroll + (wheel.deltaY > 0.0f ? step : wheel.deltaY < 0.0f ? -step : 0.0f));
+  if (!exactlyEqual(next, _scroll)) {
+    _scroll = next;
+    repaint();
+  }
 }
 
 void ChatLog::paint(Graphics& g) {
   const auto text = findColour(Label::textColourId);
   const auto ai = colourOf(*this, aiAccentColourId);
   const auto bubbleWidth = (float)getWidth() * 0.86f;
-  float bottom = (float)getHeight();
+  const float hidden = std::max(0.0f, contentHeight() - (float)getHeight());
+  _scroll = std::min(_scroll, hidden);
+  float bottom = (float)getHeight() + _scroll;
   for (auto it = _messages.rbegin(); it != _messages.rend() && bottom > 0.0f; ++it) {
     const auto layout = layoutOf(it->text, bubbleWidth - 12.0f, text);
     const float width = std::min(bubbleWidth, layout.getWidth() + 12.0f);
@@ -76,6 +98,18 @@ void ChatLog::paint(Graphics& g) {
     }
     layout.draw(g, bubble.reduced(6.0f, 4.0f));
     bottom -= height + 6.0f;
+  }
+  // 上や下に隠れた吹き出しがあることを、端をぼかして示す
+  const auto background = colourOf(*this, backgroundColourId);
+  const float fade = 14.0f;
+  if (_scroll < hidden) {
+    g.setGradientFill(ColourGradient(background, 0.0f, 0.0f, background.withAlpha(0.0f), 0.0f, fade, false));
+    g.fillRect(0.0f, 0.0f, (float)getWidth(), fade);
+  }
+  if (_scroll > 0.0f) {
+    const float h = (float)getHeight();
+    g.setGradientFill(ColourGradient(background.withAlpha(0.0f), 0.0f, h - fade, background, 0.0f, h, false));
+    g.fillRect(0.0f, h - fade, (float)getWidth(), fade);
   }
 }
 
@@ -206,11 +240,24 @@ String AiBar::pasteText(const String& text) {
 }
 
 String AiBar::loadAnswer(const String& text, int scope) {
-  const auto problem = _session.loadText(text, scope);
+  auto problem = _session.loadText(text, scope);
+  const auto scopeHint = scope != PresetFormat::SCOPE_ALL
+                             ? L("「音全体」にすると、この画面の外も変えられますの。",
+                                 " Choose Everything to let SANA change the rest of the sound too.")
+                             : String();
   if (problem.isEmpty() && _session.size() > 0) {
-    say(L("案を ", "Here are ") + String(_session.size()) +
-        L(" つ作りましたわ。番号を押して聴き比べてくださいまし。", " proposals. Press a number to listen."));
+    const bool one = _session.size() == 1;
+    say(L("案を ", one ? "Here is " : "Here are ") + String(_session.size()) +
+        L(" つ作りましたわ。番号を押して聴き比べてくださいまし。",
+          one ? " proposal. Press 1 to listen." : " proposals. Press a number to listen."));
+    if (_session.droppedUnchanged() > 0) {
+      say(String(_session.droppedUnchanged()) +
+          L(" つの案は今の音と変わらないので外しましたわ。", " proposal(s) did not change the sound and were left out.") +
+          scopeHint);
+    }
     select(0);
+  } else if (problem.isNotEmpty() && _session.droppedUnchanged() > 0) {
+    problem = L("どの案も今の音と変わりませんでしたの。", "None of the proposals changes the sound.") + scopeHint;
   }
   refresh();
   return problem;
@@ -253,13 +300,17 @@ void AiBar::discardAll() {
 void AiBar::dropIfOvertaken() {
   if (_session.overtaken()) {
     _session.forget();
+    say(L("音を触ったので、聴き比べは今の音のまま終えましたわ。", "You edited the sound, so the comparison ended with the sound as it is now."));
     refresh();
   }
 }
 
 String AiBar::promptText() {
   // 聴いている案ではなく、元の音色を伝える
-  _session.discard();
+  if (_session.active()) {
+    _session.discard();
+    say(L("聴き比べていた案は捨てて、元の音に戻しましたわ。", "The proposals were discarded and the original sound is back."));
+  }
   refresh();
   return AiPrompt::build(_processor, scope());
 }
@@ -278,7 +329,10 @@ bool AiBar::generate(const String& instruction) {
     return false;
   }
   // 聴いている案ではなく、元の音色から作ってもらう
-  _session.discard();
+  if (_session.active()) {
+    _session.discard();
+    say(L("聴き比べていた案は捨てて、元の音から作りますわ。", "The proposals were discarded; starting again from the original sound."));
+  }
   refresh();
   const int requestScope = scope();
   const auto body = AiClient::requestBody(AiClient::installId(_installIdFile), instruction, requestScope,
@@ -481,10 +535,11 @@ void ProposalLines::paint(Graphics& g) {
     g.setFont(dotFont(12.0f));
     g.drawText(String(i + 1), number, Justification::centred, false);
 
-    g.setFont(FontOptions(9.0f));
+    g.setFont(FontOptions(11.0f));
     if (proposal.rows.empty()) {
-      g.setColour(text.withMultipliedAlpha(0.6f));
-      g.drawText(String(proposal.changeCount()) + " knob changes, no lines", row.reduced(4, 0), Justification::centredLeft, true);
+      g.setColour(text.withMultipliedAlpha(0.7f));
+      g.drawText(proposal.result.name + "  " + L("設定 ", "") + String(proposal.changeCount()) + L(" か所", " settings"),
+                 row.reduced(4, 0), Justification::centredLeft, true);
       continue;
     }
     const int cells = cellsPerRow();
@@ -494,7 +549,7 @@ void ProposalLines::paint(Graphics& g) {
       const auto [layer, kind] = proposal.rows[(size_t)k];
       auto cell = row.removeFromLeft(CELL_WIDTH).reduced(2, 1);
       g.setColour(text.withMultipliedAlpha(0.6f));
-      g.drawText("L" + String(layer + 1) + " " + shortRowName(kind), cell.removeFromTop(10), Justification::centredLeft, false);
+      g.drawText("L" + String(layer + 1) + " " + shortRowName(kind), cell.removeFromTop(12), Justification::centredLeft, false);
       const auto box = cell.toFloat().reduced(1.0f, 2.0f);
       g.setColour(text.withMultipliedAlpha(0.3f));
       drawMiniRow(g, box, original.layers[(size_t)layer].table.row(kind), kind, 1.0f);

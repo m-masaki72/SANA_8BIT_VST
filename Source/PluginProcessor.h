@@ -64,7 +64,10 @@ class PluginProcessor : public BaseAudioProcessor,
   // 自作の音色のファイルは ◀▶ の位置を決めるためだけに持つ（保存しない）
   String getPresetName() const { return presetName; }
   File getPresetFile() const { return presetFile; }
+  // 読んだ・保存した音色として覚え直す（以後の変更で isModified になる）
   void setPresetSource(const String& name, const File& file);
+  // 最後に読んだ・保存した時から音が変わったか（音色名の「*」と、切り替える前の確認に使う）
+  bool isModified();
   // ファクトリープリセットを読む（同じ番号でも読み直す。Undo の履歴は消す）
   void loadFactoryPreset(int index);
   // 今の音色を共通形式（JSON）の全項目にする
@@ -191,6 +194,11 @@ class PluginProcessor : public BaseAudioProcessor,
   void handleAsyncUpdate() override { syncPatchWithKnobs(); }
 
   Patch::State patch;
+  // GUI のつまみの操作を Undo の 1 操作にする（パラメータを全部足した後で作る）
+  std::unique_ptr<Patch::GestureUndo> gestureUndo;
+  // 最後に読んだ・保存した時の音（共通形式の JSON 文字列）
+  String cleanJson;
+  void markClean();
   String presetName;
   File presetFile;
   // voiceEngine に写したパッチ（オーディオスレッドだけが触る）

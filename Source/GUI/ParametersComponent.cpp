@@ -133,6 +133,19 @@ ParameterListPanel::ParameterListPanel(String title, const std::vector<Item>& it
     }
   }
   _basic = itemCount();
+  _conditions.resize(_items.size());
+  _active.assign(_items.size(), true);
+}
+
+void ParameterListPanel::setCondition(int index, std::function<bool()> condition) {
+  if (index >= 0 && index < itemCount()) {
+    _conditions[(size_t)index] = std::move(condition);
+    updateState();
+  }
+}
+
+bool ParameterListPanel::itemActive(int index) const {
+  return index >= 0 && index < itemCount() && _active[(size_t)index];
 }
 
 void ParameterListPanel::setBasicCount(int basic) {
@@ -165,9 +178,9 @@ void ParameterListPanel::updateState() {
   bool nextOn = true;
   for (size_t i = 0; i < _items.size(); ++i) {
     auto* sw = dynamic_cast<SwitchButton*>(_items[i].get());
-    if (i > 0) {
-      _items[i]->setAlpha(sana_gui::enabledAlpha(panelOn && nextOn));
-    }
+    const bool on = (i == 0 || (panelOn && nextOn)) && (_conditions[i] == nullptr || _conditions[i]());
+    _active[i] = on;
+    _items[i]->setAlpha(sana_gui::enabledAlpha(on));
     nextOn = true;
     if (sw != nullptr) {
       if (i == 0) {

@@ -262,12 +262,25 @@ class AiSessionTests : public UnitTest {
     {
       PluginProcessor p;
       AiSession session(p);
-      session.load(JSON::parse(ANSWER), PresetFormat::SCOPE_EFFECTS);
+      expect(session.load(JSON::parse(ANSWER), PresetFormat::SCOPE_EFFECTS).isEmpty());
+      // 範囲の外（layer 1・master）だけを変える Bright と Odd は、聴いても同じなので並べない
+      expectEquals(session.droppedUnchanged(), 2);
+      expectEquals(session.size(), 1);
+      expectEquals(session.proposal(0).result.name, String("Soft"));
       session.audition(0);
       expect(volumeSteps(p) != std::vector<int>{15, 12, 9, 6});
-      expect(session.proposal(0).result.rejected.joinIntoString("\n").contains("outside the scope"));
-      session.audition(1);
       expectWithinAbsoluteError(getParam(p, "CHORUS_MIX"), 35.0f, 1e-3f);
+      // 範囲の中も変える案は残し、外の部分だけ棄てる
+      expect(session.load(JSON::parse(R"({"proposals": [{"name": "Y", "layers": {"master": {"volume": 40}},
+                                                         "effects": {"chorus": {"mix": 10}}}]})"),
+                          PresetFormat::SCOPE_EFFECTS)
+                 .isEmpty());
+      expect(session.proposal(0).result.rejected.joinIntoString("\n").contains("outside the scope"));
+      // 全部が範囲の外なら、案が無いと答える
+      expect(session.load(JSON::parse(R"({"proposals": [{"name": "X", "layers": {"master": {"volume": 40}}}]})"),
+                          PresetFormat::SCOPE_EFFECTS)
+                 .isNotEmpty());
+      expect(!session.active());
     }
 
     beginTest("The AI bar pastes, selects the first proposal and applies it");
@@ -298,6 +311,8 @@ class AiSessionTests : public UnitTest {
       sana_gui::AiBar bar(p);
       bool reported = false;
       bar.onAllChanged = [&reported](bool all) { reported = all; };
+      expectEquals(bar.scope(), (int)PresetFormat::SCOPE_ALL);  // 既定は音全体
+      bar.setAll(false);
       expectEquals(bar.scope(), (int)PresetFormat::SCOPE_LAYER1);
       bar.setTarget(PresetFormat::SCOPE_EFFECTS, "Effects");
       expectEquals(bar.scope(), (int)PresetFormat::SCOPE_EFFECTS);
@@ -342,7 +357,11 @@ class AiSessionTests : public UnitTest {
         EditorGUI editor(p, temp.file);
         using sana_gui::Box;
         using sana_gui::Screen;
-        expect(!editor.aiBar().all());
+        expect(editor.aiBar().all());  // 既定は音全体
+        expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_ALL);
+        editor.aiBar().setAll(false);
+        editor.aiBar().onAllChanged(false);
+        expect(!sana_gui::EditorSettings::load(temp.file).aiAll);
         expectEquals(editor.aiBar().scope(), (int)PresetFormat::SCOPE_LAYER1);  // 最初は波形の画面の L1
         const std::pair<Box, int> expected[] = {
             {Box::Layer1, PresetFormat::SCOPE_LAYER1},
@@ -422,12 +441,16 @@ class AiSessionTests : public UnitTest {
     beginTest("Settings keep the AI All switch (old aiScope values are ignored)");
     {
       sana_gui::EditorSettings s;
-      expect(!s.aiAll);
-      s.aiAll = true;
-      expect(sana_gui::EditorSettings::fromXml(s.toXml().get()).aiAll);
-      auto xml = sana_gui::EditorSettings().toXml();
+      expect(s.aiAll);  // 既定は音全体
+      s.aiAll = false;
+      expect(!sana_gui::EditorSettings::fromXml(s.toXml().get()).aiAll);
+      auto xml = s.toXml();
       xml->setAttribute("aiScope", 15);
       expect(!sana_gui::EditorSettings::fromXml(xml.get()).aiAll);
+      // 保存していない古い設定ファイルは音全体になる
+      auto old = sana_gui::EditorSettings().toXml();
+      old->removeAttribute("aiAll");
+      expect(sana_gui::EditorSettings::fromXml(old.get()).aiAll);
     }
   }
 };

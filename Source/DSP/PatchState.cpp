@@ -52,12 +52,28 @@ Data fromValueTree(const juce::ValueTree& tree) {
 }
 
 //==============================================================================
+namespace {
+thread_local int applyingDepth = 0;
+}  // namespace
+
 ParameterAction::ParameterAction(juce::RangedAudioParameter& parameter, float newNormalisedValue)
     : _parameter(parameter),
       _oldValue(parameter.getValue()),
       _newValue(juce::jlimit(0.0f, 1.0f, newNormalisedValue)) {}
 
+ParameterAction::ParameterAction(juce::RangedAudioParameter& parameter, float oldNormalisedValue,
+                                 float newNormalisedValue)
+    : _parameter(parameter),
+      _oldValue(juce::jlimit(0.0f, 1.0f, oldNormalisedValue)),
+      _newValue(juce::jlimit(0.0f, 1.0f, newNormalisedValue)),
+      _alreadySet(true) {}
+
+bool ParameterAction::applying() { return applyingDepth > 0; }
+
 bool ParameterAction::perform() {
+  if (std::exchange(_alreadySet, false)) {
+    return true;  // 値はもう入っている（Redo のときは書く）
+  }
   set(_newValue);
   return true;
 }
@@ -68,6 +84,7 @@ bool ParameterAction::undo() {
 }
 
 void ParameterAction::set(float normalisedValue) {
+  const juce::ScopedValueSetter<int> applyingNow(applyingDepth, applyingDepth + 1);
   _parameter.beginChangeGesture();
   _parameter.setValueNotifyingHost(normalisedValue);
   _parameter.endChangeGesture();
@@ -127,6 +144,15 @@ void State::setParameter(juce::RangedAudioParameter& parameter, float normalised
   _undo.perform(new ParameterAction(parameter, normalisedValue));
 }
 
+void State::recordParameter(juce::RangedAudioParameter& parameter, float oldNormalisedValue) {
+  const float now = parameter.getValue();
+  if (juce::exactlyEqual(now, oldNormalisedValue)) {
+    return;
+  }
+  _undo.beginNewTransaction(parameter.getName(64));
+  _undo.perform(new ParameterAction(parameter, oldNormalisedValue, now));
+}
+
 bool State::undo() {
   _publishing = false;
   const bool done = _undo.undo();
@@ -141,6 +167,39 @@ bool State::redo() {
   _publishing = true;
   publish();
   return done;
+}
+
+//==============================================================================
+GestureUndo::GestureUndo(State& state, const juce::Array<juce::AudioProcessorParameter*>& parameters)
+    : _state(state), _parameters(parameters), _startValues((size_t)parameters.size(), -1.0f) {
+  for (auto* p : _parameters) {
+    p->addListener(this);
+  }
+}
+
+GestureUndo::~GestureUndo() {
+  for (auto* p : _parameters) {
+    p->removeListener(this);
+  }
+}
+
+void GestureUndo::parameterGestureChanged(int parameterIndex, bool gestureIsStarting) {
+  if (ParameterAction::applying() || !juce::MessageManager::existsAndIsCurrentThread() || parameterIndex < 0 ||
+      parameterIndex >= _parameters.size()) {
+    return;
+  }
+  auto* param = dynamic_cast<juce::RangedAudioParameter*>(_parameters[parameterIndex]);
+  if (param == nullptr) {
+    return;
+  }
+  auto& start = _startValues[(size_t)parameterIndex];
+  if (gestureIsStarting) {
+    start = param->getValue();
+  } else if (start >= 0.0f) {
+    const float old = start;
+    start = -1.0f;
+    _state.recordParameter(*param, old);
+  }
 }
 
 void State::publish() {

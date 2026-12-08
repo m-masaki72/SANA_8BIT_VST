@@ -161,6 +161,7 @@ juce::String AiSession::loadText(const juce::String& text, int scope) {
 
 juce::String AiSession::load(const juce::var& json, int scope) {
   juce::String problem;
+  _droppedUnchanged = 0;
   const auto items = PresetFormat::proposals(json, problem);
   if (items.isEmpty()) {
     return problem.isNotEmpty() ? problem : juce::String("No proposals in the JSON.");
@@ -179,11 +180,17 @@ juce::String AiSession::load(const juce::var& json, int scope) {
   for (const auto& item : items) {
     auto result = _processor.decodePreset(item, options);
     if (result.ok) {
-      _proposals.push_back(describe(std::move(result)));
+      auto proposal = describe(std::move(result));
+      // 範囲の外だけを変える案などは、聴いても元の音と同じなので並べない
+      if (proposal.changeCount() == 0) {
+        ++_droppedUnchanged;
+        continue;
+      }
+      _proposals.push_back(std::move(proposal));
     }
   }
   if (_proposals.empty()) {
-    return "No proposal could be read.";
+    return _droppedUnchanged > 0 ? juce::String("No proposal changes the sound.") : juce::String("No proposal could be read.");
   }
   _auditioning = ORIGINAL;
   _presetName = _processor.getPresetName();

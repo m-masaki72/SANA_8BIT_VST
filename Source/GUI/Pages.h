@@ -108,6 +108,8 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   TextButton& rowButton(int index) { return _rowButtons[(size_t)index]; }
   TextButton& loopButton() { return _loop; }
   TextButton& onceButton() { return _once; }
+  // 表示中のレイヤーがオフのときだけ出る「オンにする」
+  TextButton& enableLayerButton() { return _enableLayer; }
 
   std::function<void(int layer)> onLayerChanged;
   std::function<void(const String&)> onStatus;
@@ -121,7 +123,11 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override { triggerAsyncUpdate(); }
   void valueTreeChildOrderChanged(ValueTree&, int, int) override { triggerAsyncUpdate(); }
   void handleAsyncUpdate() override { refreshFromPatch(); }
-  void timerCallback() override { refreshSpeed(); }
+  void timerCallback() override {
+    refreshSpeed();
+    refreshLayerEnabled();
+  }
+  void refreshLayerEnabled();
   void showShapeMenu(int step, Rectangle<int> cell);
   void refreshTiles(const Patch::Layer& layer);
   void refreshSpeed();
@@ -141,6 +147,7 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   Stepper _steps, _speed;
   std::array<TextButton, 4> _rowButtons;
   TextButton _loop, _once;
+  TextButton _enableLayer;
   StepBars _bars;
   TileStrip _tiles{""};
   Rectangle<int> _hint;
@@ -231,6 +238,7 @@ class SettingsPage : public Component {
   TextButton& closeButton() { return _close; }
   std::function<void()> onClose;
   int panelCount() const { return (int)_panels.size(); }
+  ParameterListPanel& panel(int index) { return *_panels[(size_t)index]; }
   void resized() override;
   void paint(Graphics& g) override;
 

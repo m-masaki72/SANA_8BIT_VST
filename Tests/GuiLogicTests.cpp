@@ -2,6 +2,7 @@
 
 #include "TestHelpers.h"
 #include "EditorGUI.h"
+#include "GUI/AiBar.h"
 #include "GUI/Pages.h"
 #include "GUI/ParametersComponent.h"
 #include "GUI/Theme.h"
@@ -26,6 +27,19 @@ Component* findByName(Component& root, const String& name) {
       return child;
     }
     if (auto* found = findByName(*child, name)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+template <typename T>
+T* findFirst(Component& root) {
+  for (auto* child : root.getChildren()) {
+    if (auto* found = dynamic_cast<T*>(child)) {
+      return found;
+    }
+    if (auto* found = findFirst<T>(*child)) {
       return found;
     }
   }
@@ -232,7 +246,8 @@ class GuiLogicTests : public UnitTest {
       }
     }
 
-    // SANA_SCREENSHOT_DIR を付けたときだけ、各画面を 2 倍の PNG で書き出す（デザインの見直し用。通常のテストでは何もしない）
+    // SANA_SCREENSHOT_DIR を付けたときだけ、各画面を 2 倍の PNG で書き出す（デザインの見直し用。通常のテストでは何もしない）。
+    // SANA_SCREENSHOT_ALL も付けると、プリセット・行・箱・AI・日本語・等倍まで撮る（隅々までのレビュー用）
     const auto shotDir = SystemStats::getEnvironmentVariable("SANA_SCREENSHOT_DIR", {});
     if (shotDir.isNotEmpty()) {
       beginTest("Screenshots of every screen");
@@ -240,33 +255,154 @@ class GuiLogicTests : public UnitTest {
       dir.createDirectory();
       const auto settings = File::getSpecialLocation(File::tempDirectory)
                                 .getChildFile("sana_shot_" + String::toHexString(Random::getSystemRandom().nextInt()) + ".xml");
-      {
+      const bool all = SystemStats::getEnvironmentVariable("SANA_SCREENSHOT_ALL", {}).isNotEmpty();
+      const std::pair<sana_gui::Screen, const char*> screens[] = {{sana_gui::Screen::Wave, "wave"},
+                                                                  {sana_gui::Screen::Layer, "layer"},
+                                                                  {sana_gui::Screen::Effects, "effects"},
+                                                                  {sana_gui::Screen::Settings, "settings"}};
+      const std::pair<StepTable::RowKind, const char*> rows[] = {{StepTable::RowKind::Volume, "volume"},
+                                                                 {StepTable::RowKind::Pitch, "pitch"},
+                                                                 {StepTable::RowKind::Wave, "wave"},
+                                                                 {StepTable::RowKind::Arpeggio, "arp"}};
+      const std::pair<sana_gui::Box, const char*> boxes[] = {
+          {sana_gui::Box::Mixer, "mixer"}, {sana_gui::Box::Circuit, "circuit"}, {sana_gui::Box::Chorus, "chorus"},
+          {sana_gui::Box::Echo, "echo"},   {sana_gui::Box::Reverb, "reverb"},   {sana_gui::Box::Out, "out"}};
+
+      // プリセットごとにエディタを作り直す（テストの中では画面の更新が走らないので、作るときの状態で撮る）
+      const auto withEditor = [&](int program, const std::function<void(EditorGUI&, const std::function<void(const String&, float)>&)>& body) {
         PluginProcessor p;
+        if (program > 0) {
+          p.setCurrentProgram(program);
+        }
         EditorGUI editor(p, settings);
-        const std::pair<sana_gui::Screen, const char*> screens[] = {{sana_gui::Screen::Wave, "wave"},
-                                                                    {sana_gui::Screen::Layer, "layer"},
-                                                                    {sana_gui::Screen::Effects, "effects"},
-                                                                    {sana_gui::Screen::Settings, "settings"}};
-        for (const auto& [screen, shotName] : screens) {
-          editor.showScreen(screen);
-          const auto img = editor.createComponentSnapshot(editor.getLocalBounds(), true, 2.0f);
-          const auto file = dir.getChildFile(String("screen_") + shotName + ".png");
+        const auto shot = [&](const String& shotName, float scale) {
+          const auto img = editor.createComponentSnapshot(editor.getLocalBounds(), true, scale);
+          const auto file = dir.getChildFile(shotName + ".png");
           file.deleteFile();
           FileOutputStream out(file);
           PNGImageFormat png;
           expect(out.openedOk() && png.writeImageToStream(img, out));
+        };
+        body(editor, shot);
+      };
+      const auto wavePage = [](EditorGUI& editor) {
+        return dynamic_cast<sana_gui::WavePage*>(findByName(editor, "WavePage"));
+      };
+
+      withEditor(0, [&](EditorGUI& editor, const auto& shot) {
+        for (const auto& [screen, shotName] : screens) {
+          editor.showScreen(screen);
+          shot(String("screen_") + shotName, 2.0f);
         }
         // 波形の行（型を選んで塗る画面）
         editor.showScreen(sana_gui::Screen::Wave);
-        if (auto* page = dynamic_cast<sana_gui::WavePage*>(findByName(editor, "WavePage"))) {
+        if (auto* page = wavePage(editor)) {
           page->selectRow(StepTable::RowKind::Wave);
-          const auto img = editor.createComponentSnapshot(editor.getLocalBounds(), true, 2.0f);
-          const auto file = dir.getChildFile("screen_wave_row.png");
-          file.deleteFile();
-          FileOutputStream out(file);
-          PNGImageFormat png;
-          expect(out.openedOk() && png.writeImageToStream(img, out));
+          shot("screen_wave_row", 2.0f);
         }
+      });
+
+      if (all) {
+        const int chordArp = 13, c64Pad = 15, chipKick = 17;
+        // 中身の多いプリセットで、行・レイヤー・箱を全部
+        withEditor(chordArp, [&](EditorGUI& editor, const auto& shot) {
+          for (int layer = 0; layer < 2; ++layer) {
+            editor.showScreen(sana_gui::Screen::Wave);
+            if (auto* page = wavePage(editor)) {
+              editor.showBox(layer == 0 ? sana_gui::Box::Layer1 : sana_gui::Box::Layer2);  // タブのボタンや FlowMap の枠もそろう
+              for (const auto& [row, rowName] : rows) {
+                page->selectRow(row);
+                shot("full_chordarp_wave_l" + String(layer + 1) + "_" + rowName, 2.0f);
+              }
+              page->selectRow(StepTable::RowKind::Volume);
+              editor.showBox(sana_gui::Box::Layer1);
+            }
+          }
+          editor.showScreen(sana_gui::Screen::Layer);
+          shot("full_chordarp_layer", 2.0f);
+          for (const auto& [box, boxName] : boxes) {
+            editor.showBox(box);
+            shot(String("full_chordarp_box_") + boxName, 2.0f);
+          }
+          editor.showScreen(sana_gui::Screen::Settings);
+          shot("full_chordarp_settings", 2.0f);
+          // 等倍（実際の画面の大きさ）
+          for (const auto& [screen, shotName] : screens) {
+            editor.showScreen(screen);
+            shot(String("full_1x_") + shotName, 1.0f);
+          }
+        });
+        withEditor(c64Pad, [&](EditorGUI& editor, const auto& shot) {
+          editor.showScreen(sana_gui::Screen::Wave);
+          shot("full_c64pad_wave", 2.0f);
+          editor.showScreen(sana_gui::Screen::Layer);
+          shot("full_c64pad_layer", 2.0f);
+          editor.showScreen(sana_gui::Screen::Effects);
+          shot("full_c64pad_effects", 2.0f);
+        });
+        withEditor(chipKick, [&](EditorGUI& editor, const auto& shot) {
+          editor.showScreen(sana_gui::Screen::Wave);
+          shot("full_chipkick_wave", 2.0f);
+          if (auto* page = wavePage(editor)) {
+            page->selectRow(StepTable::RowKind::Pitch);
+            shot("full_chipkick_wave_pitch", 2.0f);
+            page->selectRow(StepTable::RowKind::Wave);
+            shot("full_chipkick_wave_wave", 2.0f);
+          }
+        });
+
+        // AI: チャットで質問した後、提案を貼った後（音全体）、2 案目を聴いているところ、この画面の範囲で貼ったとき
+        withEditor(chordArp, [&](EditorGUI& editor, const auto& shot) {
+          auto* bar = findFirst<sana_gui::AiBar>(editor);
+          if (bar == nullptr) {
+            logMessage("AiBar not found; AI shots skipped");
+            return;
+          }
+          editor.showScreen(sana_gui::Screen::Wave);
+          bar->send("where is portamento?");
+          shot("full_ai_help", 2.0f);
+          const char* const answer = R"({"proposals": [
+              {"name": "Bright", "explanation": "brighter lead with a short pluck",
+               "oscillators": [{"layer": 1, "palette": ["Square25", null],
+                                "rows": [{"row": "volume", "steps": [15, 12, 9, 6]}]}]},
+              {"name": "Soft", "explanation": "soft pad with chorus and a little room",
+               "effects": {"reverb": {"mix": 20}, "chorus": {"mix": 35}}},
+              {"name": "Odd", "explanation": "odd wobbly echo", "layers": {"master": {"volume": 40}},
+               "effects": {"echo": {"wobble": 1}}}]})";
+          bar->setAll(true);
+          bar->pasteText(answer);
+          shot("full_ai_proposals", 2.0f);
+          bar->select(1);
+          shot("full_ai_proposal2", 2.0f);
+          editor.showScreen(sana_gui::Screen::Effects);
+          shot("full_ai_proposal2_effects", 2.0f);
+          bar->discardAll();
+          editor.showScreen(sana_gui::Screen::Wave);
+          bar->setAll(false);
+          bar->pasteText(answer);
+          shot("full_ai_proposals_scoped", 2.0f);
+          bar->discardAll();
+        });
+
+        // 日本語（文字は作るときに決まるので、エディタを作り直す）
+        sana_gui::forceJapanese(1);
+        withEditor(chordArp, [&](EditorGUI& editor, const auto& shot) {
+          for (const auto& [screen, shotName] : screens) {
+            editor.showScreen(screen);
+            shot(String("full_ja_") + shotName, 2.0f);
+          }
+          editor.showScreen(sana_gui::Screen::Wave);
+          if (auto* page = wavePage(editor)) {
+            page->selectRow(StepTable::RowKind::Wave);
+            shot("full_ja_wave_row", 2.0f);
+            page->selectRow(StepTable::RowKind::Volume);
+          }
+          if (auto* bar = findFirst<sana_gui::AiBar>(editor)) {
+            bar->send(String::fromUTF8("ポルタメントはどこ？"));
+            shot("full_ja_ai_help", 2.0f);
+          }
+        });
+        sana_gui::forceJapanese(0);  // テストは英語で確かめる（TestMain と同じ）
       }
       settings.deleteFile();
     }

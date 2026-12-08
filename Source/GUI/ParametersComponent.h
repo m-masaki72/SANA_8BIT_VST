@@ -121,15 +121,19 @@ class ParameterListPanel : public BaseComponent {
   int shownCount() const { return _expanded ? itemCount() : _basic; }
   // ラベルの幅（日本語の長い名前用）
   void setLabelWidth(int width);
-
- protected:
-  // スイッチで切れている項目を暗くする（先頭のスイッチは残り全部、途中のスイッチはすぐ下の 1 項目）
+  // 項目 index が効くのは condition() が true のときだけ（そうでなければ暗くする）
+  void setCondition(int index, std::function<bool()> condition);
+  // 項目 index が今効いているか（暗くしていないか）
+  bool itemActive(int index) const;
+  // スイッチで切れている項目と条件に合わない項目を暗くする（先頭のスイッチは残り全部、途中のスイッチはすぐ下の 1 項目）
   void updateState() override;
 
  private:
   void updateShown();
 
   std::vector<std::unique_ptr<ParameterWidget>> _items;
+  std::vector<std::function<bool()>> _conditions;
+  std::vector<bool> _active;
   int _rows;
   int _basic = 0;
   bool _expanded = false;

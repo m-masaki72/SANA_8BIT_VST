@@ -33,7 +33,7 @@ EditorSettings EditorSettings::fromXml(const XmlElement* xml) {
   s.scale = std::isfinite(scale) ? jlimit(MIN_SCALE, MAX_SCALE, scale) : 1.0f;
   s.showKeyboard = xml->getBoolAttribute(SHOW_KEYBOARD, true);
   s.characterVoice = xml->getBoolAttribute(CHARACTER_VOICE, true);
-  s.aiAll = xml->getBoolAttribute(AI_ALL, false);
+  s.aiAll = xml->getBoolAttribute(AI_ALL, true);
   return s;
 }
 

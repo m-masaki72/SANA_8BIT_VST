@@ -162,7 +162,7 @@ void FlowMap::setScreen(Screen screen) {
 }
 
 void FlowMap::setFocus(Box box) {
-  if (box != Box::Count && box != _focus) {
+  if (box != _focus) {  // Box::Count = どれも選んでいない
     _focus = box;
     repaint();
   }

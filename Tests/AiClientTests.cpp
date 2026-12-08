@@ -19,7 +19,7 @@ const char* const TEST_SECRET = "0123456789abcdef0123456789abcdef0123456789abcde
 const char* const ANSWER = R"({"proposals": [
     {"name": "Bright", "explanation": "brighter", "effects": {"reverb": {"mix": 10}}},
     {"name": "Soft", "explanation": "soft", "effects": {"chorus": {"mix": 35}}},
-    {"name": "Odd", "explanation": "odd", "layers": {"master": {"volume": 40}}}]})";
+    {"name": "Odd", "explanation": "odd", "effects": {"reverb": {"mix": 30}}, "layers": {"master": {"volume": 40}}}]})";
 
 struct TempFile {
   File file = File::getSpecialLocation(File::tempDirectory)
@@ -221,6 +221,7 @@ class AiClientTests : public UnitTest {
       bar.setInstallIdFile(temp.file);
       bar.setClient(std::make_unique<AiClient>(TEST_URL, server.transport()));
       bar.setTarget(PresetFormat::SCOPE_EFFECTS, "Effects");
+      bar.setAll(false);
 
       expect(!bar.generate("   "));
       expect(bar.statusText().contains("Write the sound"));
@@ -249,6 +250,7 @@ class AiClientTests : public UnitTest {
       bar.setInstallIdFile(temp.file);
       bar.setClient(std::make_unique<AiClient>(TEST_URL, server.transport()));
       bar.setTarget(PresetFormat::SCOPE_EFFECTS, "Effects");
+      bar.setAll(false);
       const auto original = JSON::toString(p.presetJson(p.getPresetName()));
 
       bar.pasteText(ANSWER);  // 1 案目（reverb 10）を聴いている
