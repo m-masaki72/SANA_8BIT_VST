@@ -142,6 +142,7 @@ class AiBar : public Component, private Timer {
   int _requestScope = 0;          // 送ったときの変更範囲（答えはこれで読む）
   bool _dropPendingResult = false;  // 送信中に JSON を貼ったら、届いた答えは捨てる
   String _status;
+  uint32_t _explained = 0;  // 説明をチャットに残した案（1 ビット 1 案。読み込むたびに 0）
   std::optional<Help::Answer> _answer;
   std::unique_ptr<AiClient> _client = std::make_unique<AiClient>();
   File _installIdFile = AiClient::defaultInstallIdFile();

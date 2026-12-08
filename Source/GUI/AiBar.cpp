@@ -152,7 +152,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
     setButtonRole(_cards[(size_t)i], ButtonRole::Toggle);
   }
   _apply.setButtonText(L("これにする", "Apply"));
-  _apply.setTooltip(L("聴いている案にする（↶ で戻せます）", "Apply the proposal you hear (Undo takes it back)"));
+  _apply.setTooltip(L("聴いている案にする（「戻す」で戻せます）", "Apply the proposal you hear (Undo takes it back)"));
   _apply.onClick = [this] { applySelected(); };
   _discard.setButtonText(L("やめる", "Discard"));
   _discard.setTooltip(L("案を全部捨てて、元の音に戻す", "Throw the proposals away and go back"));
@@ -241,6 +241,7 @@ String AiBar::pasteText(const String& text) {
 
 String AiBar::loadAnswer(const String& text, int scope) {
   auto problem = _session.loadText(text, scope);
+  _explained = 0;
   const auto scopeHint = scope != PresetFormat::SCOPE_ALL
                              ? L("「音全体」にすると、この画面の外も変えられますの。",
                                  " Choose Everything to let SANA change the rest of the sound too.")
@@ -276,6 +277,11 @@ void AiBar::select(int index) {
       text << " (" << proposal.result.rejected.size() << L(" 個は使えませんでしたの", " ignored") << ")";
     }
     _status = text;
+    if ((_explained & (1u << index)) == 0 && proposal.result.explanation.isNotEmpty()) {
+      // 説明は吹き出しだけだと消えるので、案ごとに 1 回だけチャットにも残す
+      _explained |= 1u << index;
+      _log.add({false, String(index + 1) + ". " + proposal.result.name + ": " + proposal.result.explanation});
+    }
     if (onAiEvent) {
       onAiEvent(Event::Selected, proposal.result.explanation);
     }
@@ -284,7 +290,7 @@ void AiBar::select(int index) {
 
 void AiBar::applySelected() {
   if (_session.apply(_session.auditioning())) {
-    say(L("この音にしましたわ。↶ で元に戻せますの。", "Applied. Undo takes it back."));
+    say(L("この音にしましたわ。上の「戻す」で元に戻せますの。", "Applied. Undo takes it back."));
   }
   refresh();
 }
@@ -321,8 +327,8 @@ bool AiBar::generate(const String& instruction) {
     return false;
   }
   if (!_client->configured()) {
-    say(L("AI サーバーがまだ用意されていませんの。⚙ の「プロンプトをコピー」と「JSON を貼り付け」を使ってくださいまし。",
-          "The AI server isn't set up yet. Use Copy prompt and Paste JSON in the gear menu."));
+    say(L("AI サーバーがまだ用意されていませんの。≡ の「AI に渡す文をコピー」と「AI の答え（JSON）を貼る」を使ってくださいまし。",
+          "The AI server isn't set up yet. Use Copy prompt and Paste JSON in the ≡ menu."));
     return false;
   }
   if (_client->busy() || isTimerRunning()) {  // 前の答えをまだ受け取っていない
@@ -459,11 +465,11 @@ void AiBar::resized() {
 namespace {
 String shortRowName(StepTable::RowKind kind) {
   switch (kind) {
-    case StepTable::RowKind::Volume: return "Vol";
-    case StepTable::RowKind::Arpeggio: return "Arp";
-    case StepTable::RowKind::Pitch: return "Pitch";
-    case StepTable::RowKind::Wave: return "Wave";
-    case StepTable::RowKind::Cutoff: return "Cut";
+    case StepTable::RowKind::Volume: return L("音量", "Vol");
+    case StepTable::RowKind::Arpeggio: return L("アルペ", "Arp");
+    case StepTable::RowKind::Pitch: return L("音程", "Pitch");
+    case StepTable::RowKind::Wave: return L("形", "Shape");
+    case StepTable::RowKind::Cutoff: return L("明るさ", "Bright");
   }
   return {};
 }

@@ -55,8 +55,8 @@ class PresetBar : public Component, private Timer {
   TextButton _prev{"<"};
   TextButton _name;
   TextButton _next{">"};
-  TextButton _save{"Save"};
-  TextButton _open{"Open"};
+  TextButton _save;
+  TextButton _open;
   std::unique_ptr<AlertWindow> _saveWindow;
   std::unique_ptr<FileChooser> _chooser;
 

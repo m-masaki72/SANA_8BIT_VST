@@ -45,6 +45,8 @@ class TileStrip : public Component, private Timer {
 
   std::function<void(int index)> onPick;
   std::function<int()> currentProvider;
+  // true の間は見出しを「オフ」にする（ECHO のように型と別にオン・オフがある箱）
+  std::function<bool()> offProvider;
 
   void paint(Graphics& g) override;
   void paintOverChildren(Graphics& g) override;
@@ -67,6 +69,7 @@ class TileStrip : public Component, private Timer {
 
   String _title;
   int _current = -1;
+  bool _off = false;
   bool _vertical = false;
   std::vector<std::unique_ptr<TextButton>> _tiles;
 

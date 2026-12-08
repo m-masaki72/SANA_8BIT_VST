@@ -57,7 +57,7 @@ String rowTitle(RowKind kind) {
   switch (kind) {
     case RowKind::Volume: return L("音量", "Volume");
     case RowKind::Pitch: return L("音程", "Pitch");
-    case RowKind::Wave: return L("波形", "Wave");
+    case RowKind::Wave: return L("形", "Shape");  // タブの「波形をつくる」と分ける
     case RowKind::Arpeggio: return L("アルペジオ", "Arpeggio");
     case RowKind::Cutoff: return L("明るさ", "Brightness");
   }
@@ -897,7 +897,7 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
       onClose();
     }
   };
-  addAndMakeVisible(_close);
+  addChildComponent(_close);  // 設定はタブになったので閉じるは出さない（onClose は残す）
 }
 
 void SettingsPage::resized() {

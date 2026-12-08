@@ -18,10 +18,24 @@ std::atomic<int> forcedJapanese{-1};
 
 String percent(float value) { return String(roundToInt(value)) + "%"; }
 
+// 「L1 100% · L2 —」: 鳴っているレイヤーの音量（切ったレイヤーは —）
+BoxStatus mixerStatus(PluginProcessor& p) {
+  String text;
+  bool any = false;
+  for (int i = 0; i < 2; ++i) {
+    const auto& params = *p.layerParameters()[(size_t)i];
+    const bool on = params.Enable->get();
+    any = any || on;
+    text << (i > 0 ? String::fromUTF8(" · ") : String()) << "L" << (i + 1) << " "
+         << (on ? percent(params.Level->get()) : String::fromUTF8("—"));
+  }
+  return {text, any};
+}
+
 BoxStatus layerStatus(PluginProcessor& p, int layer) {
   const auto& params = *p.layerParameters()[(size_t)layer];
   if (!params.Enable->get()) {
-    return {"OFF", false};
+    return {L("オフ", "OFF"), false};
   }
   const auto data = p.getPatch().snapshot().layers[(size_t)layer];
   const int tile = SimpleSteps::matchWaveTile(data);
@@ -73,7 +87,7 @@ String screenTitle(Screen screen) {
     case Screen::Wave: return L("波形をつくる", "Wave");
     case Screen::Layer: return L("レイヤー", "Layers");
     case Screen::Effects: return L("エフェクト", "Effects");
-    case Screen::Settings: return L("詳しい設定", "Settings");
+    case Screen::Settings: return L("設定", "Settings");
     case Screen::Count: break;
   }
   return {};
@@ -123,22 +137,22 @@ BoxStatus boxStatus(PluginProcessor& p, Box box) {
   switch (box) {
     case Box::Layer1: return layerStatus(p, 0);
     case Box::Layer2: return layerStatus(p, 1);
-    case Box::Mixer: return {p.voicingParameters.VoicingSwitch->getCurrentChoiceName(), true};
+    case Box::Mixer: return mixerStatus(p);
     case Box::Circuit: {
       const auto& c = p.circuitParameters;
       return {c.Model->getCurrentChoiceName(), circuitActive(c)};
     }
     case Box::Chorus: {
       const float mix = p.chorusParameters.Mix->get();
-      return mix > 0.0f ? BoxStatus{"Mix " + percent(mix), true} : BoxStatus{"OFF", false};
+      return mix > 0.0f ? BoxStatus{L("ミックス ", "Mix ") + percent(mix), true} : BoxStatus{L("オフ", "OFF"), false};
     }
     case Box::Echo: {
       const auto& e = p.midiEchoParameters;
-      return e.IsEchoEnable->get() ? BoxStatus{String(e.EchoRepeat->get()) + "x", true} : BoxStatus{"OFF", false};
+      return e.IsEchoEnable->get() ? BoxStatus{String(e.EchoRepeat->get()) + L(" 回", "x"), true} : BoxStatus{L("オフ", "OFF"), false};
     }
     case Box::Reverb: {
       const float mix = p.reverbParameters.Mix->get();
-      return mix > 0.0f ? BoxStatus{"Mix " + percent(mix), true} : BoxStatus{"OFF", false};
+      return mix > 0.0f ? BoxStatus{L("ミックス ", "Mix ") + percent(mix), true} : BoxStatus{L("オフ", "OFF"), false};
     }
     case Box::Out: return {String(p.chipOscParameters.VolumeLevel->get(), 1) + " dB", true};
     case Box::Count: break;

@@ -17,12 +17,15 @@ PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
   _prev.onClick = [this] { confirmDiscard([this] { stepAndReport(-1); }); };
   _next.onClick = [this] { confirmDiscard([this] { stepAndReport(1); }); };
   _name.onClick = [this] { showMenu(); };
+  _save.setButtonText(L("保存", "Save"));
+  _open.setButtonText(L("開く", "Open"));
   _save.onClick = [this] { showSaveDialog(); };
   _open.onClick = [this] { showOpenDialog(); };
   _prev.setTooltip("Previous preset");
   _next.setTooltip("Next preset");
-  _save.setTooltip("Save the sound as a preset (JSON) in " + _library.directory().getFullPathName());
-  _open.setTooltip("Open a preset (JSON)");
+  _save.setTooltip(L("今の音を音色（JSON）として保存します: ", "Save the sound as a preset (JSON) in ") +
+                   _library.directory().getFullPathName());
+  _open.setTooltip(L("音色（JSON）を開きます", "Open a preset (JSON)"));
   for (auto* c : std::initializer_list<Component*>{&_prev, &_name, &_next, &_save, &_open}) {
     addAndMakeVisible(c);
   }
@@ -182,10 +185,10 @@ void PresetBar::showMenu() {
 }
 
 void PresetBar::showSaveDialog() {
-  _saveWindow = std::make_unique<AlertWindow>("Save preset", "Name of the preset:", MessageBoxIconType::NoIcon, this);
+  _saveWindow = std::make_unique<AlertWindow>(L("音色を保存", "Save preset"), L("音色の名前:", "Name of the preset:"), MessageBoxIconType::NoIcon, this);
   _saveWindow->addTextEditor("name", _processor.getPresetName());
-  _saveWindow->addButton("Save", 1, KeyPress(KeyPress::returnKey));
-  _saveWindow->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+  _saveWindow->addButton(L("保存", "Save"), 1, KeyPress(KeyPress::returnKey));
+  _saveWindow->addButton(L("やめる", "Cancel"), 0, KeyPress(KeyPress::escapeKey));
   _saveWindow->enterModalState(true, ModalCallbackFunction::create([safe = Component::SafePointer<PresetBar>(this)](int r) {
                                  if (safe == nullptr || safe->_saveWindow == nullptr) {
                                    return;

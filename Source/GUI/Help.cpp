@@ -77,8 +77,8 @@ const std::vector<Topic>& table() {
       {"wave",
        {"波形", "矩形", "三角", "ノコギリ", "ノイズ", "wave", "square", "triangle", "saw", "noise"},
        false,
-       "音の形は「波形をつくる」の「波形」の行ですわ。下の型を押すと全部がその形に、マスを押すとそこだけ変わりますの。",
-       "The sound's shape is the Wave row on the Wave screen. A tile below sets every step; clicking a step paints "
+       "音の形は「波形をつくる」の「形」の行ですわ。下の型を押すと全部がその形に、マスを押すとそこだけ変わりますの。",
+       "The sound's shape is the Shape row on the Wave screen. A tile below sets every step; clicking a step paints "
        "just that one.",
        Screen::Wave, Box::Count},
       {"vibrato",
@@ -133,14 +133,14 @@ const std::vector<Topic>& table() {
       {"ai",
        {"プロンプト", "prompt", "json", "貼り付け", "paste", "chatgpt", "チャットgpt"},
        false,
-       "ほかの AI チャットで作るなら、⚙ の「プロンプトをコピー」を貼り付けて、答えの JSON を ⚙ の「JSON を貼り付け」で読みますの。",
-       "To use another AI chat: Copy prompt from the gear menu, paste it there, then Paste JSON from the gear menu.",
+       "ほかの AI チャットで作るなら、≡ の「AI に渡す文をコピー」を貼り付けて、答えの JSON を ≡ の「AI の答え（JSON）を貼る」で読みますの。",
+       "To use another AI chat: Copy prompt from the ≡ menu, paste it there, then Paste JSON from the same menu.",
        Screen::Count, Box::Count},
       {"undo",
        {"元に戻", "もとに戻", "取り消", "undo", "やり直"},
        false,
-       "左上の ↶ で 1 つ前に戻れますわ。AI の案を聴いている間に押すと、聴く前の音に戻りますの。",
-       "The undo arrow at the top left takes one step back. While listening to AI proposals it returns to the sound "
+       "上の「戻す」で 1 つ前に戻れますわ。AI の案を聴いている間に押すと、聴く前の音に戻りますの。",
+       "Undo at the top takes one step back. While listening to AI proposals it returns to the sound "
        "before them.",
        Screen::Count, Box::Count},
   };

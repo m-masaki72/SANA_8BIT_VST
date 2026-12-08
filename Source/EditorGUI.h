@@ -14,9 +14,25 @@
 
 class PluginProcessor;
 
+// ≡ の 3 本線を描くメニューボタン（⚙ の字はフォントによって「...」に化けるので描く）
+class MenuButton : public TextButton {
+ public:
+  MenuButton() { setTitle("Menu"); }
+
+  void paintButton(Graphics& g, bool highlighted, bool down) override {
+    TextButton::paintButton(g, highlighted, down);
+    constexpr float px = sana_gui::SanaLookAndFeel::PIXEL;
+    const auto area = getLocalBounds().toFloat().withSizeKeepingCentre(px * 7.0f, px * 5.0f);
+    g.setColour(findColour(TextButton::textColourOffId));
+    for (int i = 0; i < 3; ++i) {
+      g.fillRect(area.getX(), area.getY() + px * 2.0f * (float)i, area.getWidth(), px);
+    }
+  }
+};
+
 // G12 の画面。部品はすべて等倍（BASE_WIDTH × 高さ）の content に並べ、content ごと拡大縮小する
-//   上: ⚙・Undo・Redo・プリセット
-//   左: いまの音の流れ（FlowMap）  真ん中: タブ（波形をつくる / レイヤー / エフェクト）と画面、下に「いま触っている」
+//   上: ≡・戻す・やり直す・プリセット
+//   左: いまの音の流れ（FlowMap）  真ん中: タブ（波形をつくる / レイヤー / エフェクト / 設定）と画面、下に「いま触っている」
 //   右: SANA とのチャット（AiBar）と、その下のキャラクター
 class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::Listener, private Timer {
  public:
@@ -91,9 +107,9 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
 
   Content _content;
   MidiKeyboardComponent _keyboard;
-  TextButton _menuButton{String::fromUTF8("⚙")};
-  TextButton _undoButton{"Undo"};
-  TextButton _redoButton{"Redo"};
+  MenuButton _menuButton;
+  TextButton _undoButton{sana_gui::L("戻す", "Undo")};
+  TextButton _redoButton{sana_gui::L("やり直す", "Redo")};
   sana_gui::PresetBar _presetBar;
   std::array<TextButton, sana_gui::TAB_COUNT> _tabs;
   sana_gui::FlowMap _flowMap;

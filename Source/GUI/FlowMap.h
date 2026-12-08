@@ -26,7 +26,7 @@ constexpr int BOX_COUNT = (int)Box::Count;
 
 // 画面: 上のタブ 3 つと、⚙ / チャットから開く「詳しい設定」
 enum class Screen { Wave, Layer, Effects, Settings, Count };
-constexpr int TAB_COUNT = 3;
+constexpr int TAB_COUNT = 4;  // 詳しい設定もタブ
 
 // 日本語の OS なら ja、それ以外は en（テストでは forceJapanese で固定する）
 bool japanese();

@@ -23,7 +23,6 @@ const int MENU_SHOW_KEYBOARD = 201;
 const int MENU_CHARACTER_VOICE = 202;
 const int MENU_COPY_PROMPT = 203;
 const int MENU_PASTE_JSON = 204;
-const int MENU_SETTINGS = 205;
 
 using sana_gui::L;
 }  // namespace
@@ -326,8 +325,6 @@ void EditorGUI::showMenu() {
   menu.addItem(MENU_COPY_PROMPT, L("AI に渡す文をコピー", "Copy prompt"));
   menu.addItem(MENU_PASTE_JSON, L("AI の答え（JSON）を貼る", "Paste JSON"));
   menu.addSeparator();
-  menu.addItem(MENU_SETTINGS, L("詳しい設定", "More settings"));
-  menu.addSeparator();
   menu.addItem(-1, String("Version ") + JucePlugin_VersionString, false);
 
   menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&_menuButton),
@@ -345,10 +342,6 @@ void EditorGUI::showMenu() {
                          if (problem.isNotEmpty()) {
                            safe->_aiBar.say(problem);
                          }
-                         return;
-                       }
-                       if (result == MENU_SETTINGS) {
-                         safe->showScreen(Screen::Settings);
                          return;
                        }
                        auto s = safe->settings();

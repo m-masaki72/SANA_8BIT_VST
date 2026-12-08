@@ -84,7 +84,20 @@ class TextSlider : public ParameterWidget {
                Slider::TextEntryBoxPosition::TextBoxLeft) {
     slider.setRange(start, end, degree);
     slider.setValue(value, dontSendNotification);
-    slider.setTextValueSuffix(std::string(" ") + unit);
+    if (unit == "Hz") {
+      // 1000 Hz 以上は kHz で短く出す（打ち込みは「2.5k」「2500」どちらでも）
+      slider.textFromValueFunction = [this](double v) {
+        return v >= 1000.0 ? String(v / 1000.0, 1) + " kHz"
+                           : String(v, slider.getNumDecimalPlacesToDisplay()) + " Hz";
+      };
+      slider.valueFromTextFunction = [](const String& text) {
+        const double v = text.retainCharacters("0123456789.-").getDoubleValue();
+        return text.containsIgnoreCase("k") ? v * 1000.0 : v;
+      };
+      slider.updateText();
+    } else {
+      slider.setTextValueSuffix(std::string(" ") + unit);
+    }
 
     if (pivot > 0.0f) {
       slider.setSkewFactorFromMidPoint(pivot);
