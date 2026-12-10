@@ -153,6 +153,7 @@ juce_add_plugin(SANA_8bit_VST
     PRODUCT_NAME "SANA_8bit_VST"
     PLUGIN_NAME "SANA_8bit_VST"
     DESCRIPTION "SANA_8bit_VST"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon/sana_icon.png"
 )
 
 # Generate JuceHeader.h for legacy compatibility

@@ -4,34 +4,33 @@ SANA 8BIT VST
 Overview  
 This is Simple VSTi Synthesizer for chiptune.
 
-![screenshot](./ScreenShot/SANA_Screen_Shot.jpg)
+![screenshot](./ScreenShot/SANA_V3.png)
 
 ## Description
 "SANA 8BIT VST" is a chiptune synthesizer plugin built with the [JUCE](https://juce.com/) framework.
-It has an oscillator (NES-style square/triangle/noise, pure and quantized waveforms), ADSR envelope, pitch sweep, vibrato, echo, a 16-step wave pattern sequencer and a wave scope.
-You can also draw your own waveform on the WAVEFORM MEMORY component (32 samples).
+Each of its two layers plays short step patterns (volume, pitch, wave shape, arpeggio, brightness) over a small palette of chip waveforms, then the sound goes through chip-style effects. An AI assistant, SANA, can make or change sounds from a sentence.
 
 Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 
 > Note: VST2 (`.dll` / `.vst`) and 32-bit builds were provided up to v2.00 and are no longer built.
 
 ## What's new in V3
-- **Step tables**: each layer is driven by step rows (volume, arpeggio, pitch, wave, cutoff) over a palette of waveforms, with loop and release points. A few knobs sit beside the table (filter type / resonance, depths, velocity, vibrato): the table is the sound, the knobs shape it.
+- **One window, four tabs**: **Wave** (draw the step patterns of a layer), **Layers** (balance of the two layers, vibrato, brightness), **Effects** and **Settings** (voicing, portamento, tuning, pitch bend). The map on the left shows the signal flow, L1 · L2 → MIX → CIRCUIT → CHORUS → ECHO → REVERB → OUT, with a short summary in each box; click a box to open it.
+- **Step patterns**: Volume, Pitch, Shape and Arpeggio rows with 4 / 8 / 16 / 32 steps, a speed, and repeat or play once. Drag the bars, or click a pattern tile (Pluck / Hold / Swell / Tremolo, Major / Minor / Octave, Square / Triangle / Saw / Noise …). Shape can be painted step by step. One stroke or tile = one Undo step.
 - **Two layers** with level, pan and detune, plus poly / mono / portamento voicing and a master volume.
-- **Effects** after the mix: circuit colour (NES-, GameBoy-, PSG- and C64-*style*; an approximation, not an emulation), filter, chorus, echo (ping-pong) and reverb.
-- **Presets**: 20 factory presets (the 12 from v2 plus 8 new ones that show layers and effects) and user presets saved as JSON in `Documents/SANA_8bit_VST/Presets`.
-- **One screen, following the signal**: the strip at the top shows L1 · L2 → MIXER → CIRCUIT → CHORUS → ECHO → REVERB → OUT. Click a box to edit it below; the layer cards show a mini waveform, a level you can drag and an on/off switch.
-- **Lines instead of numbers**: SEQUENCE lists every motion of both layers (Volume / Pitch / Arp / Cutoff / Wave) as small lines with a playhead. The selected one opens in the line editor: drag points, pick Linear / Curve / Step between them, see the Attack / Loop / Release bands. **Table** still shows the full step table.
-- **Presets per row and per effect**: tiles such as Lead / Pluck / Pad / Tremolo (Volume), Major / Minor / Octave (Arp), Square / Tri / Saw / Noise (Wave), and effect types (Clean / NES / GameBoy …, Room / Hall …). One click = one Undo step.
-- **AI panel** (always on the right): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. The AI works on the box you have open (Target); **All** lets it change everything. Each proposal shows the rows it changes as small yellow lines over the original.
-  - **Prompt** copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
-  - **Generate** sends the request to the SANA AI server (see Privacy). If the server cannot be reached or the daily limit is used up, Prompt / Paste JSON still work.
-- **Themes**: the new default is SANA Night; the v2 purple (SANA Purple), NES, Game Boy and Dark are in the View menu.
+- **Effects** after the mix, each starting from a type: circuit colour (Clean / NES / GameBoy / PSG / C64-*style* / Lo-Fi; an approximation, not an emulation), chorus, echo (ping-pong) and reverb, then hi / low cut.
+- **Presets**: 20 factory presets (the 12 from v2 plus 8 new ones that show layers and effects) and user presets saved as JSON in `Documents/SANA_8bit_VST/Presets` (Save / Open in the top bar).
+- **SANA, the AI assistant** (always on the right, with a little pixel character below): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. SANA works on the screen you have open; **Everything** lets it change the whole sound. Each proposal shows the rows it changes as small lines over the original. Ask a question ("where is portamento?") and SANA answers and can show you the place.
+  - **Copy prompt** in the ≡ menu copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
+  - **Send** passes the request to the SANA AI server (see Privacy). If the server cannot be reached or the daily limit is used up, Copy prompt / Paste JSON still work.
+- **Look**: flat pixel-art style (SANA Night colours, DotGothic16 font). The ≡ menu sets the size (the whole window scales), shows the on-screen keyboard and, in the Standalone app, turns SANA's voice on or off. The interface follows the system language (Japanese or English).
+
+![Japanese screen](./ScreenShot/SANA_V3_ja.png)
 
 Projects saved with v1 / v2 still open. The old envelope, sweep and wave-pattern settings are converted to step tables, so some sounds may differ slightly; automation recorded on the old envelope knobs may no longer behave the same.
 
 ## Privacy (AI Generate)
-Only **Generate** contacts a server. It sends:
+Only asking SANA for a sound (**Send** in the chat) contacts a server; questions are answered inside the plugin. A request sends:
 - your request text (up to 200 characters) and the selected scope,
 - the current sound as preset JSON (no audio, no project, no file names),
 - an anonymous random install ID (stored in `ai.settings` next to the editor settings; used only for the daily limit).
