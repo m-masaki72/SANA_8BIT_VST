@@ -222,6 +222,210 @@ void drawPlayMark(Graphics& g, Point<float> left, float height, Colour colour) {
   g.fillPath(p);
 }
 
+namespace {
+// 7 セグメントの寸法（数字の高さに対する割合）
+constexpr float SEG_WIDTH = 0.52f;     // 数字の幅
+constexpr float SEG_THICK = 0.14f;     // 画の太さ
+constexpr float SEG_SPACING = 0.2f;    // 数字と数字の間
+constexpr float SEG_SLANT = 0.08f;     // 右に倒す量
+constexpr float SEG_GHOST_ALPHA = 0.1f;
+
+// 画 a b c d e f g（上・右上・右下・下・左下・左上・真ん中）
+uint8_t segmentsOf(juce_wchar ch) {
+  switch (ch) {
+    case '0': return 0b1111110;
+    case '1': return 0b0110000;
+    case '2': return 0b1101101;
+    case '3': return 0b1111001;
+    case '4': return 0b0110011;
+    case '5': return 0b1011011;
+    case '6': return 0b1011111;
+    case '7': return 0b1110000;
+    case '8': return 0b1111111;
+    case '9': return 0b1111011;
+    case '-': return 0b0000001;
+    case '+': return 0b0000001;
+    default: return 0;
+  }
+}
+
+// 横か縦の 1 画（両端のとがった六角形）
+Path segmentPath(Point<float> from, Point<float> to, float thick) {
+  const float h = thick * 0.5f;
+  Path p;
+  if (juce::exactlyEqual(from.y, to.y)) {
+    p.addTriangle(from.x, from.y, from.x + h, from.y - h, from.x + h, from.y + h);
+    p.addRectangle(from.x + h, from.y - h, to.x - from.x - thick, thick);
+    p.addTriangle(to.x, to.y, to.x - h, to.y - h, to.x - h, to.y + h);
+  } else {
+    p.addTriangle(from.x, from.y, from.x - h, from.y + h, from.x + h, from.y + h);
+    p.addRectangle(from.x - h, from.y + h, thick, to.y - from.y - thick);
+    p.addTriangle(to.x, to.y, to.x - h, to.y - h, to.x + h, to.y - h);
+  }
+  return p;
+}
+
+// 数字 1 つ分の画（bits の立っている画だけ。ghost なら全部）
+Path digitPath(uint8_t bits, bool plus, float x, float y, float height) {
+  const float w = height * SEG_WIDTH;
+  const float t = height * SEG_THICK;
+  const float gap = t * 0.25f;
+  const float l = x + t * 0.5f, r = x + w - t * 0.5f;
+  const float top = y + t * 0.5f, mid = y + height * 0.5f, bottom = y + height - t * 0.5f;
+  const std::array<std::pair<Point<float>, Point<float>>, 7> lines{{
+      {{l + gap, top}, {r - gap, top}},        // a
+      {{r, top + gap}, {r, mid - gap}},        // b
+      {{r, mid + gap}, {r, bottom - gap}},     // c
+      {{l + gap, bottom}, {r - gap, bottom}},  // d
+      {{l, mid + gap}, {l, bottom - gap}},     // e
+      {{l, top + gap}, {l, mid - gap}},        // f
+      {{l + gap, mid}, {r - gap, mid}},        // g
+  }};
+  Path p;
+  for (int i = 0; i < 7; ++i) {
+    if ((bits >> (6 - i)) & 1u) {
+      p.addPath(segmentPath(lines[(size_t)i].first, lines[(size_t)i].second, t));
+    }
+  }
+  if (plus) {
+    const float cx = x + w * 0.5f;
+    p.addPath(segmentPath({cx, mid - height * 0.25f}, {cx, mid + height * 0.25f}, t));
+  }
+  // 右に倒す（下の辺を軸に）
+  p.applyTransform(AffineTransform::shear(-SEG_SLANT, 0.0f).translated(SEG_SLANT * (y + height), 0.0f));
+  return p;
+}
+
+// ドット絵（'#' が点）
+const std::vector<const char*>& pixelIconRows(const String& name) {
+  static const std::vector<const char*> wave{"........", "###.###.", "#.#.#.#.", "#.#.#.#.",
+                                             "#.#.#.#.", "#.###.##", "........"};
+  static const std::vector<const char*> layers{"######..", "#....#..", "#.######", "#.#....#",
+                                               "###....#", "..#....#", "..######"};
+  static const std::vector<const char*> effects{"...#...", "#..#..#", ".#.#.#.", "..###..",
+                                                ".#.#.#.", "#..#..#", "...#..."};
+  static const std::vector<const char*> settings{"..##....", "########", "..##....", "........",
+                                                 ".....##.", "########", ".....##."};
+  static const std::vector<const char*> none;
+  if (name == "wave") return wave;
+  if (name == "layers") return layers;
+  if (name == "effects") return effects;
+  if (name == "settings") return settings;
+  return none;
+}
+}  // namespace
+
+float sevenSegmentWidth(const String& digits, float height) {
+  float width = 0.0f;
+  for (auto ch : digits) {
+    width += ch == '.' ? height * SEG_THICK + height * SEG_SPACING * 0.5f : height * (SEG_WIDTH + SEG_SPACING);
+  }
+  return jmax(0.0f, width - height * SEG_SPACING * 0.5f);
+}
+
+float drawSevenSegment(Graphics& g, const String& digits, Point<float> topLeft, float height, Colour colour) {
+  float x = topLeft.x;
+  Path ghost, lit;
+  for (auto ch : digits) {
+    if (ch == '.') {
+      const float t = height * SEG_THICK;
+      lit.addRectangle(x - height * SEG_SPACING * 0.35f, topLeft.y + height - t, t, t);
+      x += t + height * SEG_SPACING * 0.5f;
+      continue;
+    }
+    ghost.addPath(digitPath(0b1111111, false, x, topLeft.y, height));
+    lit.addPath(digitPath(segmentsOf(ch), ch == '+', x, topLeft.y, height));
+    x += height * (SEG_WIDTH + SEG_SPACING);
+  }
+  g.setColour(colour.withMultipliedAlpha(SEG_GHOST_ALPHA));
+  g.fillPath(ghost);
+  // にじみ（光る液晶）
+  g.setColour(colour.withMultipliedAlpha(0.22f));
+  g.strokePath(lit, PathStrokeType(height * SEG_THICK * 0.6f));
+  g.setColour(colour);
+  g.fillPath(lit);
+  return x - topLeft.x;
+}
+
+String leadingNumber(const String& text) {
+  int end = 0;
+  bool digit = false;
+  for (; end < text.length(); ++end) {
+    const auto ch = text[end];
+    if (CharacterFunctions::isDigit(ch)) {
+      digit = true;
+    } else if (!((ch == '-' || ch == '+') && end == 0) && !(ch == '.' && digit)) {
+      break;
+    }
+  }
+  return digit ? text.substring(0, end) : String();
+}
+
+void drawSpeaker(Graphics& g, Rectangle<float> r, const Component& c) {
+  constexpr float HOLE = 1.8f, STEP_X = 6.0f, STEP_Y = 5.2f;
+  const auto dark = colourOf(c, trayColourId).darker(1.2f);
+  int row = 0;
+  for (float y = r.getY() + HOLE; y <= r.getBottom() - HOLE; y += STEP_Y, ++row) {
+    const float offset = (row % 2 == 0) ? 0.0f : STEP_X * 0.5f;
+    for (float x = r.getX() + HOLE + offset; x <= r.getRight() - HOLE; x += STEP_X) {
+      // 穴の下の縁に光、中は暗い
+      g.setColour(Colours::white.withAlpha(0.16f));
+      g.fillEllipse(x - HOLE, y - HOLE + 0.8f, HOLE * 2.0f, HOLE * 2.0f);
+      g.setColour(dark);
+      g.fillEllipse(x - HOLE, y - HOLE, HOLE * 2.0f, HOLE * 2.0f);
+    }
+  }
+}
+
+float pixelIconWidth(const String& name, float px) {
+  const auto& rows = pixelIconRows(name);
+  return rows.empty() ? 0.0f : (float)std::strlen(rows.front()) * px;
+}
+
+float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float px, Colour colour) {
+  const auto& rows = pixelIconRows(name);
+  g.setColour(colour);
+  for (size_t y = 0; y < rows.size(); ++y) {
+    for (size_t x = 0; rows[y][x] != '\0'; ++x) {
+      if (rows[y][x] == '#') {
+        g.fillRect(topLeft.x + (float)x * px, topLeft.y + (float)y * px, px, px);
+      }
+    }
+  }
+  return pixelIconWidth(name, px);
+}
+
+void SegmentLabel::paint(Graphics& g) {
+  const auto text = getText();
+  const auto number = leadingNumber(text);
+  if (number.isEmpty() || isBeingEdited()) {
+    Label::paint(g);
+    return;
+  }
+  const auto unit = text.substring(number.length()).trim();
+  const auto area = getBorderSize().subtractedFrom(getLocalBounds()).toFloat();
+  const float height = jmin(area.getHeight() * 0.62f, getFont().getHeight() * 0.95f);
+  const auto unitFont = getFont().withHeight(getFont().getHeight() * 0.8f);
+  const float numberWidth = sevenSegmentWidth(number, height);
+  const float unitWidth = unit.isEmpty() ? 0.0f : GlyphArrangement::getStringWidth(unitFont, unit) + 5.0f;
+  const float total = numberWidth + unitWidth;
+  float x = area.getX();
+  if (getJustificationType().testFlags(Justification::horizontallyCentred)) {
+    x = area.getCentreX() - total * 0.5f;
+  } else if (getJustificationType().testFlags(Justification::right)) {
+    x = area.getRight() - total;
+  }
+  const auto colour = findColour(textColourId).withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f);
+  const float y = area.getCentreY() - height * 0.5f;
+  x += drawSevenSegment(g, number, {x, y}, height, colour);
+  if (unit.isNotEmpty()) {
+    g.setColour(colour.withMultipliedAlpha(0.8f));
+    g.setFont(unitFont);
+    g.drawText(unit, Rectangle<float>(x + 5.0f, area.getY(), unitWidth, area.getHeight()), Justification::centredLeft,
+               false);
+  }
+}
+
 Keyboard::Keyboard(MidiKeyboardState& state) : MidiKeyboardComponent(state, horizontalKeyboard) {
   setBlackNoteLengthProportion(0.64f);
   setBlackNoteWidthProportion(0.62f);

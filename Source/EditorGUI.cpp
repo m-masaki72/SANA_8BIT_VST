@@ -10,6 +10,8 @@ const int TOP_BAR_HEIGHT = 46;
 const int TOOL_BUTTON_WIDTH = 56;
 const int TAB_HEIGHT = 30;
 const int STATUS_HEIGHT = 24;
+const int FOOTER_BRAND_WIDTH = 150;   // 下の帯の左: POWER と型番
+const int FOOTER_SPEAKER_WIDTH = 96;  // 下の帯の右: スピーカー
 const int FLOW_WIDTH = 132;
 const int AI_PANEL_WIDTH = 232;
 const int BODY_PAD = 8;      // 筐体の縁から部品まで
@@ -72,6 +74,9 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     tab.setClickingTogglesState(false);
     tab.setRadioGroupId(TAB_RADIO_GROUP);
     sana_gui::setButtonRole(tab, sana_gui::ButtonRole::Tab);
+    static const char* const icons[] = {"wave", "layers", "effects", "settings"};
+    static_assert(std::size(icons) == (size_t)sana_gui::TAB_COUNT);
+    tab.getProperties().set(sana_gui::PIXEL_ICON_PROPERTY, icons[i]);
     tab.onClick = [this, i] { showScreen((Screen)i); };
   }
 
@@ -327,6 +332,19 @@ void EditorGUI::paintShell(Graphics& g) {
   const float screwY = (float)_footer.getCentreY();
   console::drawScrew(g, {(float)_footer.getX() + 12.0f, screwY}, 4.0f, c);
   console::drawScrew(g, {(float)_footer.getRight() - 12.0f, screwY}, 4.0f, c);
+  // 電源のランプと型番の印刷
+  {
+    const auto brand = _brand.toFloat();
+    console::drawLed(g, {brand.getX() + 11.0f, brand.getCentreY() - 3.0f}, 3.0f,
+                     sana_gui::colourOf(c, sana_gui::flowLineColourId), true);
+    console::drawSilk(g, "POWER", {brand.getX() - 4.0f, brand.getCentreY() + 2.0f, 30.0f, 9.0f},
+                      Justification::centred, c, 6.0f);
+    auto text = brand.withTrimmedLeft(30.0f);
+    console::drawSilk(g, "SANA-8", text.removeFromLeft(56.0f), Justification::centredLeft, c, 13.0f);
+    console::drawSilk(g, "CHIPTUNE", text.withTrimmedBottom(text.getHeight() * 0.5f), Justification::bottomLeft, c, 7.0f);
+    console::drawSilk(g, "SYNTHESIZER", text.withTrimmedTop(text.getHeight() * 0.5f), Justification::topLeft, c, 7.0f);
+  }
+  console::drawSpeaker(g, _speaker.toFloat(), c);
   console::drawBezel(g, _statusLcd.toFloat(), c, 5.0f);
   console::drawLcd(g, _statusLcd.toFloat().reduced(2.0f), c, 3.0f);
 }
@@ -354,7 +372,14 @@ void EditorGUI::layoutContent() {
   bounds = bounds.reduced(BODY_PAD, 0).withTrimmedTop(BODY_PAD).withTrimmedBottom(BODY_PAD - 2);
   // 下の帯: いま触っているもの（小さな液晶）
   _footer = bounds.removeFromBottom(STATUS_HEIGHT + 4);
-  _statusLcd = _footer.reduced(26, 2);
+  {
+    // [ねじ][POWER と型番][小さな液晶][スピーカー][ねじ]
+    auto inner = _footer.reduced(24, 2);
+    _brand = inner.removeFromLeft(FOOTER_BRAND_WIDTH);
+    _speaker = inner.removeFromRight(FOOTER_SPEAKER_WIDTH).reduced(0, 1);
+    inner.removeFromRight(sana_gui::SP_M);
+    _statusLcd = inner;
+  }
   _statusLine.setBounds(_statusLcd.reduced(6, 2));
   bounds.removeFromBottom(BODY_GAP);
   // 右: チャット（液晶の中、下にキャラクター）

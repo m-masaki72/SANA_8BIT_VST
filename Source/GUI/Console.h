@@ -42,6 +42,24 @@ void drawCornerBrackets(Graphics& g, Rectangle<float> r, Colour colour, float le
 // ▸ の印。left は三角の左の辺の中心
 void drawPlayMark(Graphics& g, Point<float> left, float height, Colour colour);
 
+// 7 セグメントの数字（0-9・-・+ と小数点。それ以外の字は空き）。消えている画は薄く残る（液晶の焼け）。
+// 描いた幅を返す。height は数字の高さ
+float drawSevenSegment(Graphics& g, const String& digits, Point<float> topLeft, float height, Colour colour);
+float sevenSegmentWidth(const String& digits, float height);
+// 「24」「-20.0 dB」「60 歩/秒」の頭の数字の部分（無ければ空）
+String leadingNumber(const String& text);
+// スピーカーの穴（ずらした丸い穴を並べる）
+void drawSpeaker(Graphics& g, Rectangle<float> r, const Component& c);
+// ドット絵のアイコン（"wave" / "layers" / "effects" / "settings"）。左上から 1 ドット px で描く。描いた幅を返す
+float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float px, Colour colour);
+float pixelIconWidth(const String& name, float px);
+
+// 数字を 7 セグメントで出すラベル（数字の後ろの単位は小さな字で）。数字で始まらない字は普通のラベルと同じ
+class SegmentLabel : public Label {
+ public:
+  void paint(Graphics& g) override;
+};
+
 // 本物らしい鍵盤: 上に細いフェルト、象牙色の白鍵と手前の厚み、つやのある黒鍵と前の斜面、黒鍵の落とす影。
 // 押すとキーが沈み（厚みが隠れ、フェルトの下に影が入る）、押した色がうっすら乗る。端の送りボタンはキーの形
 class Keyboard : public MidiKeyboardComponent {

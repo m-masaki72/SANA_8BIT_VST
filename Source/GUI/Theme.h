@@ -132,6 +132,9 @@ constexpr float FONT_SMALL = 12.0f;  // 案内・要約
 // 効いていない部品の薄さ（どこでもこれ）
 constexpr float DISABLED_ALPHA = 0.6f;
 
+// ボタンの字の左に出すドット絵（console::drawPixelIcon の名前）を入れる properties のキー
+inline const Identifier PIXEL_ICON_PROPERTY{"pixelIcon"};
+
 // ボタンの役割（描き分け）。Action は立体、選ぶものは平らにして選ばれた形で見分ける
 enum class ButtonRole {
   Action,  // 押すと何かが起きる（Save・Send・Undo など）。既定

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "../DSP/PatchState.h"
+#include "Console.h"
 #include "FlowMap.h"
 #include "ParametersComponent.h"
 #include "StepBars.h"
@@ -69,7 +70,8 @@ class Stepper : public Component {
   int captionWidth() const;
 
  private:
-  Label _caption, _value;
+  Label _caption;
+  console::SegmentLabel _value;  // 数字は 7 セグメントで
   TextButton _minus{"-"}, _plus{"+"};
 };
 

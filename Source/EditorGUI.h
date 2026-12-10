@@ -132,7 +132,7 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   sana_gui::AiBar _aiBar;
   sana_gui::CharacterView _character;
   sana_gui::console::ScreenGlass _pageGlass, _aiGlass;  // いちばん上に重ねる
-  Rectangle<int> _header, _flowTray, _pageScreen, _footer, _statusLcd;
+  Rectangle<int> _header, _flowTray, _pageScreen, _footer, _statusLcd, _brand, _speaker;
   bool _voiceAvailable = false;  // Standalone のときだけ声を出せる
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorGUI)

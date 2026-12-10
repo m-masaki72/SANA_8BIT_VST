@@ -15,6 +15,22 @@ constexpr int WAVE_POINTS = 24;
 constexpr float DRAG_START = 4.0f;    // 波形の行: これより動いたら塗り始める
 constexpr float WHEEL_STEP = 0.1f;    // ホイール 1 目盛りの量（JUCE の deltaY）
 constexpr float VALUE_MIN_CELL = 22.0f;  // これより細いマスには数字を書かない
+constexpr float SEGMENT_MIN = 6.0f;      // 棒の 1 区切りの最小の高さ（値の幅が広い行はいくつかまとめる）
+constexpr float SEGMENT_GHOST = 0.09f;   // 消えている区切りの濃さ（液晶の焼け）
+
+// 液晶の棒を区切りで描く: base から to まで、1 区切り unit px（すき間つき）
+void fillSegments(Graphics& g, Rectangle<float> cell, float base, float to, float unit) {
+  const float gap = unit >= 8.0f ? 2.0f : 1.0f;
+  const float dir = to < base ? -1.0f : 1.0f;
+  const int count = (int)std::ceil(std::abs(to - base) / unit - 0.01f);
+  for (int k = 0; k < count; ++k) {
+    const float a = base + dir * unit * (float)k;
+    const float next = base + dir * unit * (float)(k + 1);
+    const float b = dir > 0.0f ? std::min(next, to) : std::max(next, to);  // 最後の区切りは to で切る
+    g.fillRect(Rectangle<float>::leftTopRightBottom(cell.getX(), std::min(a, b) + gap * 0.5f, cell.getRight(),
+                                                    std::max(a, b) - gap * 0.5f));
+  }
+}
 
 using StepTable::RowKind;
 
@@ -118,6 +134,8 @@ void StepBars::paint(Graphics& g) {
   const auto range = StepTable::rangeOf(_kind);
   const float span = (float)std::max(1, range.max - range.min);
   const float cellWidth = area.getWidth() / (float)n;
+  const float valueHeight = area.getHeight() / span;
+  const float unit = valueHeight * std::ceil(SEGMENT_MIN / valueHeight);
 
   g.setColour(colourOf(*this, panelOutlineColourId));
   drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
@@ -150,11 +168,19 @@ void StepBars::paint(Graphics& g) {
     }
     const int value = valueOf(i);
     const float y = area.getBottom() - area.getHeight() * (float)(value - range.min) / span;
+    // 消えている区切りも薄く見せる（液晶の焼け）
+    g.setColour(accent.withAlpha(SEGMENT_GHOST));
+    if (centred(_kind)) {
+      fillSegments(g, cell, zeroY, area.getY(), unit);
+      fillSegments(g, cell, zeroY, area.getBottom(), unit);
+    } else {
+      fillSegments(g, cell, area.getBottom(), area.getY(), unit);
+    }
     g.setColour(colour);
     if (centred(_kind)) {
-      g.fillRect(Rectangle<float>::leftTopRightBottom(cell.getX(), std::min(y, zeroY), cell.getRight(), std::max(y, zeroY) + 1.0f));
+      fillSegments(g, cell, zeroY, y, unit);
     } else {
-      g.fillRect(Rectangle<float>::leftTopRightBottom(cell.getX(), y, cell.getRight(), area.getBottom()));
+      fillSegments(g, cell, area.getBottom(), y, unit);
       // 0 でも見えるように底に印を残す
       g.setColour(colour.withMultipliedAlpha(0.5f));
       g.fillRect(cell.withTop(area.getBottom() - 2.0f));

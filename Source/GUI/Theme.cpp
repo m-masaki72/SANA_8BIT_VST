@@ -686,11 +686,26 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
 
   // 選ばれたタブ・切り替えは字の左に ▸（色だけに頼らない）
   const bool mark = on && (role == ButtonRole::Tab || role == ButtonRole::Toggle);
+  // 入りきるときだけ: ▸、ドット絵のアイコン、字の順に真ん中へ
   const float textWidth = GlyphArrangement::getStringWidth(font, text);
-  if (mark && area.getWidth() >= textWidth + 14.0f) {
-    const float left = area.getCentreX() - (textWidth + 10.0f) / 2.0f;
-    console::drawPlayMark(g, {left, area.getCentreY()}, 7.0f, colour);
-    area = area.withTrimmedLeft(left + 10.0f - area.getX()).withWidth(textWidth + 2.0f);
+  const auto icon = button.getProperties()[PIXEL_ICON_PROPERTY].toString();
+  constexpr float MARK_WIDTH = 10.0f, ICON_GAP = 6.0f;
+  const float iconWidth = icon.isEmpty() ? 0.0f : console::pixelIconWidth(icon, PIXEL) + ICON_GAP;
+  const bool showMark = mark && area.getWidth() >= textWidth + MARK_WIDTH + 4.0f;
+  const bool showIcon = iconWidth > 0.0f && area.getWidth() >= textWidth + iconWidth + (showMark ? MARK_WIDTH : 0.0f) + 4.0f;
+  if (showMark || showIcon) {
+    float left = area.getCentreX() - (textWidth + (showMark ? MARK_WIDTH : 0.0f) + (showIcon ? iconWidth : 0.0f)) / 2.0f;
+    if (showMark) {
+      console::drawPlayMark(g, {left, area.getCentreY()}, 7.0f, colour);
+      left += MARK_WIDTH;
+    }
+    if (showIcon) {
+      const float iconHeight = 7.0f * PIXEL;
+      console::drawPixelIcon(g, icon, {std::round(left), std::round(area.getCentreY() - iconHeight * 0.5f)}, PIXEL,
+                             colour);
+      left += iconWidth;
+    }
+    area = area.withTrimmedLeft(left - area.getX()).withWidth(textWidth + 2.0f);
   }
   g.setColour(colour);
   g.drawFittedText(text, area.toNearestInt(), Justification::centred, 2);
