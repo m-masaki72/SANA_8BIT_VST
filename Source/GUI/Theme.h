@@ -54,16 +54,21 @@ enum ColourIds {
   lightDimColourId,     // 液晶の薄い字
   lightFaintColourId,   // 液晶の枠・目盛り
   lightTextColourId,    // 液晶の明るい字
+  traceColourId,        // 筐体の中に見える配線（スケルトン。透明なら描かない）
 };
 
 constexpr int FIRST_COLOUR_ID = backgroundColourId;
-constexpr int LAST_COLOUR_ID = lightTextColourId;
+constexpr int LAST_COLOUR_ID = traceColourId;
 
 // レイヤー（0 / 1）の色 ID
 constexpr int layerColourId(int layer) { return layer == 0 ? layer1AccentColourId : layer2AccentColourId; }
 
 #define SANA_THEMES(X)        \
   X(Handheld, "SANA Handheld") \
+  X(Charcoal, "SANA Charcoal") \
+  X(Ivory, "SANA Ivory")       \
+  X(Skeleton, "SANA Skeleton") \
+  X(Forest, "SANA Forest")     \
   X(Night, "SANA Night")      \
   X(Purple, "SANA Purple")    \
   X(NES, "NES")               \
@@ -82,6 +87,11 @@ String themeName(ThemeId id);
 // 名前からテーマを探す。見つからなければ DEFAULT_THEME
 ThemeId themeFromName(const String& name);
 
+// 設定で選べるテーマ（携帯ゲーム機の色違い）。昔のテーマは選べない
+constexpr ThemeId CONSOLE_THEMES[] = {ThemeId::Handheld, ThemeId::Charcoal, ThemeId::Ivory, ThemeId::Skeleton,
+                                      ThemeId::Forest};
+bool isConsoleTheme(ThemeId id);
+
 // テーマ 1 つぶんの色
 struct Theme {
   Colour background, panelOutline, panelTitle, text, grid, accent, scopeLine, scopeAxis;
@@ -92,6 +102,7 @@ struct Theme {
   Colour shell, tray, edge, silk;
   Colour keyTop, keyBottom, keySide, keyText, keyOn, keyOnText, keyOff, keyOffText, primary, primarySide, mark;
   Colour bezel, lcd, light, lightDim, lightFaint, lightText;
+  Colour trace = Colours::transparentBlack;
 };
 
 Theme themeOf(ThemeId id);

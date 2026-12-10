@@ -71,6 +71,64 @@ void innerShadow(Graphics& g, Rectangle<float> r, float radius, float depth, flo
                                    r.getX() + depth * 0.7f, 0.0f, false));
   g.fillRoundedRectangle(r, radius);
 }
+
+// 透けた筐体の中の配線（基板の線は横・縦・45 度。端に半田の点）。1 回だけ作る
+struct Circuit {
+  static constexpr float CELL = 12.0f;
+  static constexpr int COLUMNS = 96;  // 1152 x 864 まで（拡大前の大きさ）
+  static constexpr int ROWS = 72;
+
+  Path traces;
+  std::vector<Point<float>> pads;
+
+  Circuit() {
+    Random random(0xC1C17);  // 毎回同じ配線
+    for (int i = 0; i < 90; ++i) {
+      int x = random.nextInt(COLUMNS);
+      int y = random.nextInt(ROWS);
+      Point<float> p{(float)x * CELL, (float)y * CELL};
+      traces.startNewSubPath(p);
+      pads.push_back(p);
+      const int segments = 2 + random.nextInt(3);
+      for (int s = 0; s < segments; ++s) {
+        const int length = 2 + random.nextInt(6);
+        switch (random.nextInt(4)) {
+          case 0: x += length; break;
+          case 1: y += length; break;
+          case 2: x += length; y += length; break;
+          default: x += length; y -= length; break;
+        }
+        p = {(float)x * CELL, (float)y * CELL};
+        traces.lineTo(p);
+      }
+      pads.push_back(p);
+    }
+  }
+};
+
+void drawTraces(Graphics& g, Rectangle<float> r, const Component& c, float radius) {
+  const auto trace = colourOf(c, traceColourId);
+  if (trace.isTransparent()) {
+    return;
+  }
+  static const Circuit circuit;
+  Graphics::ScopedSaveState state(g);
+  Path outline;
+  outline.addRoundedRectangle(r, radius);
+  g.reduceClipRegion(outline);
+  const auto at = AffineTransform::translation(r.getX(), r.getY());
+  g.setColour(trace);
+  g.strokePath(circuit.traces, PathStrokeType(2.0f, PathStrokeType::mitered, PathStrokeType::rounded), at);
+  const auto pad = colourOf(c, primaryColourId).withAlpha(0.55f);
+  const auto hole = colourOf(c, shellColourId);
+  for (auto p : circuit.pads) {
+    p = p.transformedBy(at);
+    g.setColour(pad);
+    g.fillEllipse(p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
+    g.setColour(hole);
+    g.fillEllipse(p.x - 1.0f, p.y - 1.0f, 2.0f, 2.0f);
+  }
+}
 }  // namespace
 
 void drawShell(Graphics& g, Rectangle<float> r, const Component& c, float radius) {
@@ -87,6 +145,7 @@ void drawShell(Graphics& g, Rectangle<float> r, const Component& c, float radius
                                    r.getY() + r.getHeight() * 0.6f, true));
   g.fillRoundedRectangle(r, radius);
   fillTiled(g, textures().grain, r, radius);
+  drawTraces(g, r, c, radius);
   // 上の縁の光
   g.setColour(Colours::white.withAlpha(0.14f));
   g.fillRect(r.getX() + radius, r.getY(), r.getWidth() - radius * 2.0f, 1.0f);

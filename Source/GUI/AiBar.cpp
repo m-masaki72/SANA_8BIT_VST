@@ -209,7 +209,7 @@ void AiBar::updateTarget() {
   _screenButton.setButtonText(L("この画面（", "This screen (") + _targetName + L("）", ")"));
   _screenButton.setToggleState(!_all, dontSendNotification);
   _wholeButton.setToggleState(_all, dontSendNotification);
-  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, panelTitleColourId).withAlpha(0.75f));
+  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, lightDimColourId));
   _instruction.repaint();
   repaint();
 }

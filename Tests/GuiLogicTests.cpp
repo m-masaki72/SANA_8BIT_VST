@@ -61,7 +61,9 @@ class GuiLogicTests : public UnitTest {
         for (int colourId = sana_gui::FIRST_COLOUR_ID; colourId <= sana_gui::LAST_COLOUR_ID; ++colourId) {
           expect(laf.isColourSpecified(colourId), sana_gui::themeName(id) + " " + String::toHexString(colourId));
           const auto colour = sana_gui::themeColour(theme, colourId);
-          expect(colour.isOpaque(), sana_gui::themeName(id) + " " + String::toHexString(colourId));
+          // 配線は透明（描かない）か薄い色
+          expect(colour.isOpaque() || colourId == sana_gui::traceColourId,
+                 sana_gui::themeName(id) + " " + String::toHexString(colourId));
           expect(laf.findColour(colourId) == colour);
         }
         // L1 と L2 は明るさでも見分けられる
@@ -74,6 +76,50 @@ class GuiLogicTests : public UnitTest {
                sana_gui::themeName(id));
       }
       expect(sana_gui::layerColourId(0) == sana_gui::layer1AccentColourId);
+
+      // 選べるテーマ: 筐体の字・キーの字・液晶の字が読める。液晶の中でも L1 と L2 を見分けられる
+      const auto apart = [](Colour a, Colour b) {
+        return std::abs(a.getPerceivedBrightness() - b.getPerceivedBrightness());
+      };
+      for (const auto id : sana_gui::CONSOLE_THEMES) {
+        const auto t = sana_gui::themeOf(id);
+        const auto themeLabel = sana_gui::themeName(id);
+        expect(sana_gui::isConsoleTheme(id) && sana_gui::themeFromName(themeLabel) == id, themeLabel);
+        expect(apart(t.silk, t.shell) > 0.4f && apart(t.silk, t.tray) > 0.4f, themeLabel + " silk");
+        expect(apart(t.keyText, t.keyBottom) > 0.3f && apart(t.keyOnText, t.keyOn) > 0.3f, themeLabel + " keys");
+        expect(apart(t.light, t.lcd) > 0.4f && apart(t.lightText, t.lcd) > 0.4f, themeLabel + " lcd");
+        expect(apart(t.flowLine, t.tray) > 0.2f && apart(t.mark, t.tray) > 0.3f, themeLabel + " tray");
+        const auto s = sana_gui::onScreen(t);
+        expect(s.layer1 != s.layer2 && s.layer1 != s.ai && s.layer2 != s.ai, themeLabel + " screen accents");
+      }
+      expect(!sana_gui::isConsoleTheme(sana_gui::ThemeId::Purple));
+    }
+
+    beginTest("Switching the theme recolours the open editor and is remembered");
+    {
+      PluginProcessor p;
+      const auto file = File::getSpecialLocation(File::tempDirectory)
+                            .getChildFile("sana_theme_" + String::toHexString(Random::getSystemRandom().nextInt()) + ".xml");
+      {
+        EditorGUI editor(p, file);
+        const auto shell = sana_gui::colourOf(editor, sana_gui::shellColourId);
+        auto s = editor.settings();
+        s.theme = sana_gui::ThemeId::Ivory;
+        editor.applySettings(s);
+        expect(sana_gui::colourOf(editor, sana_gui::shellColourId) != shell);
+        expect(sana_gui::colourOf(editor, sana_gui::shellColourId) ==
+               sana_gui::themeOf(sana_gui::ThemeId::Ivory).shell);
+        Image img(Image::ARGB, editor.getWidth(), editor.getHeight(), true);
+        Graphics g(img);
+        editor.paintEntireComponent(g, true);
+      }
+      expect(sana_gui::EditorSettings::load(file).theme == sana_gui::ThemeId::Ivory);
+      {
+        EditorGUI editor(p, file);  // 次に開いたときも同じテーマ
+        expect(sana_gui::colourOf(editor, sana_gui::shellColourId) ==
+               sana_gui::themeOf(sana_gui::ThemeId::Ivory).shell);
+      }
+      file.deleteFile();
     }
 
     beginTest("The embedded dot font loads and has Latin and Japanese glyphs");
@@ -307,6 +353,24 @@ class GuiLogicTests : public UnitTest {
         }
         shot("screen_keys_down", 2.0f);
         keys.allNotesOff(1);
+
+        // テーマごと（波形とエフェクトの画面）
+        for (const auto theme : sana_gui::CONSOLE_THEMES) {
+          if (theme == sana_gui::DEFAULT_THEME) {
+            continue;
+          }
+          auto s = editor.settings();
+          s.theme = theme;
+          editor.applySettings(s);
+          const auto themeKey = sana_gui::themeName(theme).fromLastOccurrenceOf(" ", false, false).toLowerCase();
+          editor.showScreen(sana_gui::Screen::Wave);
+          shot("theme_" + themeKey + "_wave", 2.0f);
+          editor.showScreen(sana_gui::Screen::Effects);
+          shot("theme_" + themeKey + "_effects", 2.0f);
+        }
+        auto s = editor.settings();
+        s.theme = sana_gui::DEFAULT_THEME;
+        editor.applySettings(s);
       });
 
       if (all) {

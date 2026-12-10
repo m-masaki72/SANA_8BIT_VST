@@ -2,7 +2,7 @@
   ==============================================================================
 
     EditorSettings.h
-    画面の設定（拡大率・鍵盤の表示・キャラクターの声・AI の変更範囲）。音色やホストの状態には入れず、
+    画面の設定（拡大率・テーマ・鍵盤の表示・キャラクターの声・AI の変更範囲）。音色やホストの状態には入れず、
     ユーザーごとのファイル（userApplicationData/SANA_8bit_VST/editor.xml）に置く。
 
   ==============================================================================
@@ -11,6 +11,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+
+#include "Theme.h"
 
 namespace sana_gui {
 
@@ -23,6 +25,7 @@ struct EditorSettings {
   bool characterVoice = true;  // キャラクターのピコピコ声（Standalone だけ）
   bool clickSound = true;      // キーを押したときのカチッという音（Standalone だけ）
   bool aiAll = true;  // AI に音全体を変えさせる（オフなら今の画面だけ。既定は音全体）
+  ThemeId theme = DEFAULT_THEME;  // 筐体の色（CONSOLE_THEMES のどれか）
 
   bool operator==(const EditorSettings& other) const;
   bool operator!=(const EditorSettings& other) const { return !(*this == other); }

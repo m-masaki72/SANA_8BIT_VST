@@ -137,6 +137,7 @@ class AiBar : public Component, private Timer {
   std::function<void()> onLayout;
 
   void resized() override;
+  void lookAndFeelChanged() override { updateTarget(); }  // テーマが変わったら案内の色も引き直す
   void paint(Graphics& g) override;
 
  private:

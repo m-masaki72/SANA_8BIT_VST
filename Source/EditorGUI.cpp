@@ -29,6 +29,27 @@ const int MENU_CHARACTER_VOICE = 202;
 const int MENU_COPY_PROMPT = 203;
 const int MENU_PASTE_JSON = 204;
 const int MENU_CLICK_SOUND = 205;
+const int MENU_THEME_BASE = 301;
+
+// ≡ メニューに出すテーマの名前
+String themeLabel(sana_gui::ThemeId id) {
+  using sana_gui::ThemeId;
+  switch (id) {
+    case ThemeId::Handheld: return sana_gui::L("紫（標準）", "Purple (default)");
+    case ThemeId::Charcoal: return sana_gui::L("チャコール（夜）", "Charcoal (night)");
+    case ThemeId::Ivory: return sana_gui::L("アイボリー（昼）", "Ivory (day)");
+    case ThemeId::Skeleton: return sana_gui::L("スケルトン", "Skeleton");
+    case ThemeId::Forest: return sana_gui::L("森の緑（琥珀の液晶）", "Forest (amber screen)");
+    case ThemeId::Night:
+    case ThemeId::Purple:
+    case ThemeId::NES:
+    case ThemeId::GameBoy:
+    case ThemeId::Dark:
+    case ThemeId::Count:
+      break;
+  }
+  return sana_gui::themeName(id);
+}
 
 using sana_gui::L;
 }  // namespace
@@ -185,6 +206,11 @@ void EditorGUI::applySettings(const sana_gui::EditorSettings& settings) {
 
   _aiBar.setAll(_settings.aiAll);
   _keyboard.setVisible(_settings.showKeyboard);
+  if (_lookAndFeel.currentTheme() != _settings.theme) {
+    _lookAndFeel.applyTheme(_settings.theme);
+    _screenLookAndFeel.applyTheme(_settings.theme);
+    sendLookAndFeelChange();  // 子の部品も色を引き直す
+  }
 
   const auto base = baseBounds(_settings);
   setSize(roundToInt((float)base.getWidth() * _settings.scale), roundToInt((float)base.getHeight() * _settings.scale));
@@ -435,6 +461,12 @@ void EditorGUI::showMenu() {
   }
   PopupMenu menu;
   menu.addSubMenu(L("大きさ", "Size"), scaleMenu);
+  PopupMenu themeMenu;
+  for (int i = 0; i < (int)std::size(sana_gui::CONSOLE_THEMES); ++i) {
+    const auto id = sana_gui::CONSOLE_THEMES[i];
+    themeMenu.addItem(MENU_THEME_BASE + i, themeLabel(id), true, _settings.theme == id);
+  }
+  menu.addSubMenu(L("テーマ", "Theme"), themeMenu);
   menu.addItem(MENU_SHOW_KEYBOARD, L("鍵盤を出す", "Show keyboard"), true, _settings.showKeyboard);
   if (_voiceAvailable) {
     menu.addItem(MENU_CHARACTER_VOICE, L("SANA の声", "Character voice"), true, _settings.characterVoice);
@@ -470,6 +502,9 @@ void EditorGUI::showMenu() {
                          s.showKeyboard = !s.showKeyboard;
                        } else if (result == MENU_CHARACTER_VOICE) {
                          s.characterVoice = !s.characterVoice;
+                       } else if (result >= MENU_THEME_BASE &&
+                                  result < MENU_THEME_BASE + (int)std::size(sana_gui::CONSOLE_THEMES)) {
+                         s.theme = sana_gui::CONSOLE_THEMES[result - MENU_THEME_BASE];
                        } else if (result == MENU_CLICK_SOUND) {
                          s.clickSound = !s.clickSound;
                        }

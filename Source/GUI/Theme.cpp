@@ -28,6 +28,158 @@ ThemeId themeFromName(const String& name) {
 }
 
 namespace {
+// 筐体の色から残りの色を作る（携帯ゲーム機のテーマで共通）
+Theme consoleTheme(Theme t) {
+  t.background = t.shell;
+  t.panelOutline = t.edge;
+  t.text = t.silk;
+  t.grid = t.tray;
+  t.accent = t.light;
+  t.scopeLine = t.light;
+  t.scopeAxis = t.lightFaint;
+  t.pageButton = t.keyBottom;
+  t.pageButtonOn = t.keyOn;
+  t.widgetBackground = t.lcd;
+  t.widgetOutline = t.edge;
+  t.sliderTrack = t.light;
+  t.sliderThumb = t.keyTop;
+  t.sliderBackground = t.tray;
+  t.layer1 = t.light;
+  t.ok = t.light;
+  t.focus = t.mark;
+  return t;
+}
+
+// 液晶は緑（E4 と同じ）
+void greenLcd(Theme& t) {
+  t.lcd = Colour(0xff0c1a10);
+  t.light = Colour(0xff45f05b);
+  t.lightDim = Colour(0xff36ad48);
+  t.lightFaint = Colour(0xff244a2c);
+  t.lightText = Colour(0xffe2ffe6);
+}
+
+// 橙のキー・紫の淡いキー（E4 と同じ）
+void orangePrimary(Theme& t) {
+  t.primary = Colour(0xfff59a23);
+  t.primarySide = Colour(0xff8f4300);
+}
+
+void lilacKeys(Theme& t) {
+  t.keyTop = Colour(0xffd3ccfa);
+  t.keyBottom = Colour(0xffa59be8);
+  t.keySide = Colour(0xff3a2f86);
+  t.keyText = Colour(0xff1e1846);
+  t.keyOn = Colour(0xff5045b4);
+  t.keyOnText = Colours::white;
+}
+
+// 夜: 墨色の筐体（design_canvas の R4）
+Theme charcoalTheme() {
+  Theme t;
+  t.shell = Colour(0xff2a2a30);
+  t.tray = Colour(0xff1a1a1f);
+  t.edge = Colour(0xff4a4a55);
+  t.silk = Colour(0xffe6e5ee);
+  t.keyTop = Colour(0xff5a5966);
+  t.keyBottom = Colour(0xff44434c);
+  t.keySide = Colour(0xff17171b);
+  t.keyText = Colour(0xffeeedf3);
+  t.keyOn = Colour(0xff5e52c2);
+  t.keyOnText = Colours::white;
+  t.keyOff = Colour(0xff323238);
+  t.keyOffText = Colour(0xffa9a8b3);
+  orangePrimary(t);
+  t.mark = Colour(0xfffff3dc);
+  t.bezel = Colour(0xff111114);
+  greenLcd(t);
+  t = consoleTheme(t);
+  t.panelTitle = Colour(0xffc8c7d2);
+  t.layer2 = t.primary;
+  t.ai = Colour(0xffffe066);
+  t.flowLine = t.light;
+  return t;
+}
+
+// 昼: 象牙色の筐体に紫のキー（R5）。字と流れの線は濃い紫
+Theme ivoryTheme() {
+  Theme t;
+  t.shell = Colour(0xfff3ebd8);
+  t.tray = Colour(0xffdccfb0);
+  t.edge = Colour(0xffc4b48e);
+  t.silk = Colour(0xff2e2670);
+  t.keyTop = Colour(0xff7066d2);
+  t.keyBottom = Colour(0xff574cba);
+  t.keySide = Colour(0xff2e2670);
+  t.keyText = Colours::white;
+  t.keyOn = Colour(0xff2e2670);
+  t.keyOnText = Colours::white;
+  t.keyOff = Colour(0xffe2d7bc);
+  t.keyOffText = Colour(0xff8a7f63);
+  orangePrimary(t);
+  t.mark = Colour(0xff2e2670);
+  t.bezel = Colour(0xff2a2363);
+  greenLcd(t);
+  t = consoleTheme(t);
+  t.panelTitle = Colour(0xff574cba);
+  t.layer2 = t.primary;
+  t.ai = Colour(0xffffe066);
+  t.flowLine = Colour(0xff574cba);
+  return t;
+}
+
+// 遊び: 透けた紫の筐体の中に配線が見える（R3）
+Theme skeletonTheme() {
+  Theme t;
+  t.shell = Colour(0xff3a3078);
+  t.tray = Colour(0xff1e1756);
+  t.edge = Colour(0xff6a5fc0);
+  t.silk = Colour(0xffeceaf7);
+  lilacKeys(t);
+  t.keyOff = Colour(0xff2f2770);
+  t.keyOffText = Colour(0xffcfc8f5);
+  orangePrimary(t);
+  t.mark = Colour(0xfffff3dc);
+  t.bezel = Colour(0xff140f38);
+  greenLcd(t);
+  t.trace = Colour(0xff3ccf6a).withAlpha(0.45f);
+  t = consoleTheme(t);
+  t.panelTitle = Colour(0xffdad8ea);
+  t.layer2 = t.primary;
+  t.ai = Colour(0xffffe066);
+  t.flowLine = t.light;
+  return t;
+}
+
+// 予備: 緑の筐体に琥珀の液晶（R1）。琥珀と混ざらないよう、レイヤー 2 は藤色・AI は水色
+Theme forestTheme() {
+  Theme t;
+  t.shell = Colour(0xff1f5236);
+  t.tray = Colour(0xff123522);
+  t.edge = Colour(0xff3f7a58);
+  t.silk = Colour(0xffe8f2ea);
+  lilacKeys(t);
+  t.keyTop = Colour(0xffd8d2fb);
+  t.keyBottom = Colour(0xffb0a6ef);
+  t.keyOn = Colour(0xff5e52c2);
+  t.keyOff = Colour(0xff2a5e40);
+  t.keyOffText = Colour(0xffc4dccb);
+  orangePrimary(t);
+  t.mark = Colour(0xfffff3dc);
+  t.bezel = Colour(0xff0b2214);
+  t.lcd = Colour(0xff1a1006);
+  t.light = Colour(0xffffb347);
+  t.lightDim = Colour(0xffc0802e);
+  t.lightFaint = Colour(0xff4f3516);
+  t.lightText = Colour(0xfffff0d8);
+  t = consoleTheme(t);
+  t.panelTitle = Colour(0xffd0e4d6);
+  t.layer2 = Colour(0xffb0a6ef);
+  t.ai = Colour(0xff7fe3ff);
+  t.flowLine = t.light;
+  return t;
+}
+
 // 紫の携帯ゲーム機（G21。design_canvas の E4）
 Theme handheldTheme() {
   Theme t;
@@ -52,28 +204,11 @@ Theme handheldTheme() {
   t.lightDim = Colour(0xff36ad48);
   t.lightFaint = Colour(0xff244a2c);
   t.lightText = Colour(0xffe2ffe6);
-
-  t.background = t.shell;
-  t.panelOutline = t.edge;
+  t = consoleTheme(t);
   t.panelTitle = Colour(0xffdad8ea);
-  t.text = t.silk;
-  t.grid = t.tray;
-  t.accent = t.light;
-  t.scopeLine = t.light;
-  t.scopeAxis = t.lightFaint;
-  t.pageButton = t.keyBottom;
-  t.pageButtonOn = t.keyOn;
-  t.widgetBackground = t.lcd;
-  t.widgetOutline = t.edge;
-  t.sliderTrack = t.light;
-  t.sliderThumb = t.keyTop;
-  t.sliderBackground = t.tray;
-  t.layer1 = t.light;
   t.layer2 = t.primary;
   t.ai = Colour(0xffffe066);
-  t.ok = t.light;
   t.flowLine = t.light;
-  t.focus = t.mark;
   return t;
 }
 
@@ -200,6 +335,10 @@ Theme legacyTheme(ThemeId id) {
       t.focus = Colour(0xffd8ccff);
       return t;
     case ThemeId::Handheld:
+    case ThemeId::Charcoal:
+    case ThemeId::Ivory:
+    case ThemeId::Skeleton:
+    case ThemeId::Forest:
     case ThemeId::Purple:
     case ThemeId::Count:
       break;
@@ -230,7 +369,27 @@ Theme legacyTheme(ThemeId id) {
 }
 }  // namespace
 
-Theme themeOf(ThemeId id) { return id == ThemeId::Handheld ? handheldTheme() : withConsole(legacyTheme(id)); }
+Theme themeOf(ThemeId id) {
+  switch (id) {
+    case ThemeId::Handheld: return handheldTheme();
+    case ThemeId::Charcoal: return charcoalTheme();
+    case ThemeId::Ivory: return ivoryTheme();
+    case ThemeId::Skeleton: return skeletonTheme();
+    case ThemeId::Forest: return forestTheme();
+    case ThemeId::Night:
+    case ThemeId::Purple:
+    case ThemeId::NES:
+    case ThemeId::GameBoy:
+    case ThemeId::Dark:
+    case ThemeId::Count:
+      break;
+  }
+  return withConsole(legacyTheme(id));
+}
+
+bool isConsoleTheme(ThemeId id) {
+  return std::find(std::begin(CONSOLE_THEMES), std::end(CONSOLE_THEMES), id) != std::end(CONSOLE_THEMES);
+}
 
 Theme onScreen(const Theme& t) {
   Theme s = t;
@@ -250,7 +409,7 @@ Theme onScreen(const Theme& t) {
   s.sliderThumb = t.lightText;
   s.sliderBackground = t.lcd.interpolatedWith(t.lightFaint, 0.35f);
   s.layer1 = t.light;
-  s.layer2 = t.primary;
+  s.layer2 = t.layer2;
   s.ok = t.light;
   s.flowLine = t.lightDim;
   s.focus = t.lightText;
@@ -296,6 +455,7 @@ Colour themeColour(const Theme& t, int colourId) {
     case lightDimColourId: return t.lightDim;
     case lightFaintColourId: return t.lightFaint;
     case lightTextColourId: return t.lightText;
+    case traceColourId: return t.trace;
     default: break;
   }
   jassertfalse;  // SANA の色 ID ではない
@@ -374,13 +534,17 @@ void SanaLookAndFeel::applyTheme(ThemeId id) {
   setColour(TextEditor::backgroundColourId, t.lcd);
   setColour(TextEditor::outlineColourId, shell ? t.bezel : t.widgetOutline);
   setColour(TextEditor::focusedOutlineColourId, t.light);
-  // 鍵盤: 真っ白にせず画面になじませる（白鍵は文字色寄り、黒鍵はボタンの色）
-  setColour(MidiKeyboardComponent::whiteNoteColourId, t.text.interpolatedWith(t.panelTitle, 0.6f));
-  setColour(MidiKeyboardComponent::blackNoteColourId, t.background);  // JUCE が上を少し明るく塗る
-  setColour(MidiKeyboardComponent::keySeparatorLineColourId, t.background);
+  // 鍵盤: 真っ白にせず画面になじませる（白鍵は明るい方の色、黒鍵は暗い方の色。明るい筐体では入れ替わる）
+  const bool lightShell = t.background.getPerceivedBrightness() > t.text.getPerceivedBrightness();
+  const auto paleKey = lightShell ? t.background.interpolatedWith(Colours::white, 0.4f)
+                                  : t.text.interpolatedWith(t.panelTitle, 0.6f);
+  const auto darkKey = lightShell ? t.text : t.background;
+  setColour(MidiKeyboardComponent::whiteNoteColourId, paleKey);
+  setColour(MidiKeyboardComponent::blackNoteColourId, darkKey);  // JUCE が上を少し明るく塗る
+  setColour(MidiKeyboardComponent::keySeparatorLineColourId, darkKey);
   setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, t.accent.withAlpha(0.3f));
   setColour(MidiKeyboardComponent::keyDownOverlayColourId, t.accent.withAlpha(0.7f));
-  setColour(MidiKeyboardComponent::textLabelColourId, t.background);
+  setColour(MidiKeyboardComponent::textLabelColourId, darkKey);
   setColour(MidiKeyboardComponent::shadowColourId, Colours::transparentBlack);
   setColour(MidiKeyboardComponent::upDownButtonBackgroundColourId, t.background);
   setColour(MidiKeyboardComponent::upDownButtonArrowColourId, t.panelTitle);

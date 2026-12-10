@@ -40,6 +40,7 @@ class EditorSettingsTests : public UnitTest {
       s.characterVoice = false;
       s.clickSound = false;
       s.aiAll = true;
+      s.theme = sana_gui::ThemeId::Skeleton;
       const auto xml = s.toXml();
       expect(EditorSettings::fromXml(xml.get()) == s);
       expect(!(EditorSettings::fromXml(xml.get()) == EditorSettings{}));
@@ -54,6 +55,11 @@ class EditorSettingsTests : public UnitTest {
       const auto s = EditorSettings::fromXml(&xml);
       expectEquals(s.scale, EditorSettings::MAX_SCALE);
       expect(s.showKeyboard && s.characterVoice && s.clickSound && s.aiAll);  // 無い項目は既定（AI は音全体）
+      expect(s.theme == sana_gui::DEFAULT_THEME);
+      xml.setAttribute("theme", "SANA Purple");  // 昔のテーマは選べない
+      expect(EditorSettings::fromXml(&xml).theme == sana_gui::DEFAULT_THEME);
+      xml.setAttribute("theme", "SANA Forest");
+      expect(EditorSettings::fromXml(&xml).theme == sana_gui::ThemeId::Forest);
 
       xml.setAttribute("scale", 0.1);
       expectEquals(EditorSettings::fromXml(&xml).scale, EditorSettings::MIN_SCALE);
