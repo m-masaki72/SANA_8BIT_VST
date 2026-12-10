@@ -38,6 +38,7 @@ class EditorSettingsTests : public UnitTest {
       s.scale = 1.5f;
       s.showKeyboard = false;
       s.characterVoice = false;
+      s.clickSound = false;
       s.aiAll = true;
       const auto xml = s.toXml();
       expect(EditorSettings::fromXml(xml.get()) == s);
@@ -52,7 +53,7 @@ class EditorSettingsTests : public UnitTest {
       xml.setAttribute("showCharacter", 0);
       const auto s = EditorSettings::fromXml(&xml);
       expectEquals(s.scale, EditorSettings::MAX_SCALE);
-      expect(s.showKeyboard && s.characterVoice && s.aiAll);  // 無い項目は既定（AI は音全体）
+      expect(s.showKeyboard && s.characterVoice && s.clickSound && s.aiAll);  // 無い項目は既定（AI は音全体）
 
       xml.setAttribute("scale", 0.1);
       expectEquals(EditorSettings::fromXml(&xml).scale, EditorSettings::MIN_SCALE);
@@ -90,9 +91,9 @@ class EditorSettingsTests : public UnitTest {
           expect(sana_gui::themeOf(id).background != sana_gui::themeOf((ThemeId)j).background);
         }
       }
-      // 既定は SANA Night
-      expect(sana_gui::DEFAULT_THEME == ThemeId::Night);
-      expect(sana_gui::themeOf(ThemeId::Night).background == Colour(0xff17142b));
+      // 既定は SANA Handheld（紫の携帯ゲーム機）
+      expect(sana_gui::DEFAULT_THEME == ThemeId::Handheld);
+      expect(sana_gui::themeOf(ThemeId::Handheld).background == Colour(0xff463c96));
     }
 
     beginTest("Components outside the editor fall back to the default theme");

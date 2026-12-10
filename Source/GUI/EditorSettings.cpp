@@ -8,11 +8,12 @@ const Identifier SCALE("scale");
 const Identifier SHOW_KEYBOARD("showKeyboard");
 const Identifier AI_ALL("aiAll");
 const Identifier CHARACTER_VOICE("characterVoice");
+const Identifier CLICK_SOUND("clickSound");
 }  // namespace
 
 bool EditorSettings::operator==(const EditorSettings& other) const {
   return juce::exactlyEqual(scale, other.scale) && showKeyboard == other.showKeyboard &&
-         characterVoice == other.characterVoice && aiAll == other.aiAll;
+         characterVoice == other.characterVoice && clickSound == other.clickSound && aiAll == other.aiAll;
 }
 
 std::unique_ptr<XmlElement> EditorSettings::toXml() const {
@@ -21,6 +22,7 @@ std::unique_ptr<XmlElement> EditorSettings::toXml() const {
   xml->setAttribute(SHOW_KEYBOARD, showKeyboard);
   xml->setAttribute(AI_ALL, aiAll);
   xml->setAttribute(CHARACTER_VOICE, characterVoice);
+  xml->setAttribute(CLICK_SOUND, clickSound);
   return xml;
 }
 
@@ -33,6 +35,7 @@ EditorSettings EditorSettings::fromXml(const XmlElement* xml) {
   s.scale = std::isfinite(scale) ? jlimit(MIN_SCALE, MAX_SCALE, scale) : 1.0f;
   s.showKeyboard = xml->getBoolAttribute(SHOW_KEYBOARD, true);
   s.characterVoice = xml->getBoolAttribute(CHARACTER_VOICE, true);
+  s.clickSound = xml->getBoolAttribute(CLICK_SOUND, true);
   s.aiAll = xml->getBoolAttribute(AI_ALL, true);
   return s;
 }

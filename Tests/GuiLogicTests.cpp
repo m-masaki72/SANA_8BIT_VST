@@ -300,6 +300,13 @@ class GuiLogicTests : public UnitTest {
           page->selectRow(StepTable::RowKind::Wave);
           shot("screen_wave_row", 2.0f);
         }
+        // 鍵盤を押したところ（白鍵 C・E・G と黒鍵 A#）
+        auto& keys = static_cast<PluginProcessor*>(editor.getAudioProcessor())->getKeyboardState();
+        for (const int note : {60, 64, 67, 70}) {
+          keys.noteOn(1, note, 1.0f);
+        }
+        shot("screen_keys_down", 2.0f);
+        keys.allNotesOff(1);
       });
 
       if (all) {

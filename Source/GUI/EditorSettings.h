@@ -21,6 +21,7 @@ struct EditorSettings {
   float scale = 1.0f;
   bool showKeyboard = true;
   bool characterVoice = true;  // キャラクターのピコピコ声（Standalone だけ）
+  bool clickSound = true;      // キーを押したときのカチッという音（Standalone だけ）
   bool aiAll = true;  // AI に音全体を変えさせる（オフなら今の画面だけ。既定は音全体）
 
   bool operator==(const EditorSettings& other) const;

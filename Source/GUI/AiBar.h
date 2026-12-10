@@ -125,6 +125,17 @@ class AiBar : public Component, private Timer {
   // SANA として言う（チャットに出す）
   void say(const String& text);
 
+  // 液晶の中の部品（チャット・案・適用…）に使う LookAndFeel（nullptr で戻す）
+  void setScreenLookAndFeel(LookAndFeel* screen);
+  // 液晶の下に空けるキャラクターの高さ
+  void setCharacterHeight(int height);
+  // 画面（ベゼル込み）・液晶・キャラクターの場所（この部品の座標）
+  Rectangle<int> screenBounds() const { return _screen; }
+  Rectangle<int> screenLcd() const { return _screen.reduced(6); }
+  Rectangle<int> characterBounds() const { return _characterArea; }
+  // 並べ直したとき（ガラスとキャラクターを合わせる）
+  std::function<void()> onLayout;
+
   void resized() override;
   void paint(Graphics& g) override;
 
@@ -146,7 +157,8 @@ class AiBar : public Component, private Timer {
   std::optional<Help::Answer> _answer;
   std::unique_ptr<AiClient> _client = std::make_unique<AiClient>();
   File _installIdFile = AiClient::defaultInstallIdFile();
-  Rectangle<int> _caption;
+  Rectangle<int> _caption, _screen, _characterArea;
+  int _characterHeight = 110;
 
   TextButton _screenButton, _wholeButton;
   ChatLog _log;

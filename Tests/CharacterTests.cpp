@@ -300,14 +300,16 @@ class CharacterTests : public UnitTest {
       expect(!view.running());
     }
 
-    beginTest("The editor always shows the character below the chat");
+    beginTest("The editor always shows the character in the chat screen");
     {
       TempDir tmp;
       PluginProcessor p;
       EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
       expect(editor.character().isVisible() && editor.character().running());
       expect(editor.character().getWidth() > 0 && editor.character().getHeight() > 0);
-      expect(editor.character().getY() >= editor.aiBar().getBottom());
+      // キャラクターはチャットの液晶の中、下のほう
+      expect(editor.aiBar().getBounds().contains(editor.character().getBounds()));
+      expect(editor.character().getY() > editor.aiBar().getY() + editor.aiBar().getHeight() / 3);
       render(editor);
     }
 
@@ -453,6 +455,57 @@ class CharacterTests : public UnitTest {
       EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
       editor.character().tick();
       expect(!p.getCharacterVoice().active());
+    }
+
+    beginTest("The key click is short and quiet, release is softer, and only buttons and the flow map click");
+    {
+      const double rate = 48000.0;
+      const int length = (int)(rate * 0.05);
+      auto click = [&](bool releasing) {
+        ClickSound sound;
+        sound.prepare(rate);
+        AudioBuffer<float> buffer(2, length);
+        buffer.clear();
+        expect(!sound.active());
+        releasing ? sound.release() : sound.press();
+        for (int start = 0; start < length; start += 256) {
+          AudioBuffer<float> block(buffer.getArrayOfWritePointers(), 2, start, jmin(256, length - start));
+          sound.render(block, block.getNumSamples());
+        }
+        expect(!sound.active());
+        return buffer;
+      };
+      const auto press = click(false);
+      const auto release = click(true);
+      const int tail = (int)(rate * ClickSound::LENGTH_MS / 1000.0);
+      expect(sana_test::peak(press, 0, tail) > ClickSound::LEVEL * 0.3f);
+      expect(sana_test::peak(press, 0, length) <= ClickSound::LEVEL + 1.0e-6f);
+      expect(sana_test::peak(press, tail, length) < 1.0e-9f);  // 25 ms で終わる
+      expect(sana_test::peak(press, tail - 48, tail) < ClickSound::LEVEL * 0.01f);  // 打ち切る前に十分小さい
+      expect(sana_test::peak(release, 0, tail) < sana_test::peak(press, 0, tail));
+
+      TextButton enabled, disabled;
+      disabled.setEnabled(false);
+      Label label;
+      expect(EditorGUI::makesClickSound(enabled));
+      expect(!EditorGUI::makesClickSound(disabled));
+      expect(!EditorGUI::makesClickSound(label));
+
+      // プラグイン（テストも同じ）では押しても鳴らさない
+      TempDir tmp;
+      PluginProcessor p;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      expect(EditorGUI::makesClickSound(editor.flowMap()));
+      auto& tab = editor.tabButton(1);
+      const auto centre = tab.getLocalBounds().getCentre().toFloat();
+      const MouseEvent e(Desktop::getInstance().getMainMouseSource(), centre, ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f,
+                         0.0f, &tab, &tab, Time::getCurrentTime(), centre, Time::getCurrentTime(), 1, false);
+      static_cast<MouseListener&>(editor).mouseDown(e);
+      AudioBuffer<float> buffer(2, 256);
+      buffer.clear();
+      p.getClickSound().prepare(rate);
+      p.getClickSound().render(buffer, 256);
+      expect(!p.getClickSound().active());
     }
   }
 };

@@ -6,13 +6,16 @@ namespace {
 const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
 const int PANEL_MARGIN = sana_gui::SP_S;
-const int TOP_BAR_HEIGHT = 40;
+const int TOP_BAR_HEIGHT = 46;
 const int TOOL_BUTTON_WIDTH = 56;
 const int TAB_HEIGHT = 30;
 const int STATUS_HEIGHT = 24;
-const int FLOW_WIDTH = 130;
-const int AI_PANEL_WIDTH = 260;
-const int CHARACTER_HEIGHT = 120;
+const int FLOW_WIDTH = 132;
+const int AI_PANEL_WIDTH = 232;
+const int BODY_PAD = 8;      // 筐体の縁から部品まで
+const int BODY_GAP = 8;      // くぼみ・画面・チャットの間
+const int SCREEN_BEZEL = 6;  // ベゼルの幅
+const int CHARACTER_HEIGHT = 110;
 const int STATUS_HZ = 10;
 const int TAB_RADIO_GROUP = 0x5A4E;
 
@@ -23,6 +26,7 @@ const int MENU_SHOW_KEYBOARD = 201;
 const int MENU_CHARACTER_VOICE = 202;
 const int MENU_COPY_PROMPT = 203;
 const int MENU_PASTE_JSON = 204;
+const int MENU_CLICK_SOUND = 205;
 
 using sana_gui::L;
 }  // namespace
@@ -32,7 +36,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
       _processor(p),
       _settingsFile(std::move(settingsFile)),
       _settings(sana_gui::EditorSettings::load(_settingsFile)),
-      _keyboard(p.getKeyboardState(), MidiKeyboardComponent::Orientation::horizontalKeyboard),
+      _keyboard(p.getKeyboardState()),
       _presetBar(p),
       _flowMap(p),
       _wavePage(p, _places),
@@ -121,11 +125,29 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   for (auto* page : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage}) {
     _content.addChildComponent(page);
   }
+  // 液晶のガラスは中身の上（押しても下に届く）
+  _content.addAndMakeVisible(_pageGlass);
+  _content.addAndMakeVisible(_aiGlass);
+  _content.onPaint = [this](Graphics& g) { paintShell(g); };
+  _aiBar.setCharacterHeight(CHARACTER_HEIGHT);
+  _aiBar.onLayout = [this] {
+    const auto origin = _aiBar.getPosition();
+    _aiGlass.setBounds(_aiBar.screenLcd() + origin);
+    _character.setBounds(_aiBar.characterBounds() + origin);
+  };
+
+  // 液晶の中の部品は液晶の色
+  for (auto* c : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage, &_statusLine,
+                                                   &_character}) {
+    c->setLookAndFeel(&_screenLookAndFeel);
+  }
+  _aiBar.setScreenLookAndFeel(&_screenLookAndFeel);
 
   for (auto* param : p.getParameters()) {
     param->addListener(this);
   }
 
+  _content.addMouseListener(this, true);
   setLookAndFeel(&_lookAndFeel);
   showScreen(Screen::Wave);
   applySettings(_settings);
@@ -134,9 +156,15 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
 
 EditorGUI::~EditorGUI() {
   stopTimer();
+  _content.removeMouseListener(this);
   for (auto* param : _processor.getParameters()) {
     param->removeListener(this);
   }
+  for (auto* c : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage, &_statusLine,
+                                                   &_character}) {
+    c->setLookAndFeel(nullptr);
+  }
+  _aiBar.setScreenLookAndFeel(nullptr);
   setLookAndFeel(nullptr);
 }
 
@@ -266,7 +294,42 @@ void EditorGUI::updateStatus() {
 
 void EditorGUI::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
 
-void EditorGUI::Content::paint(Graphics& g) { g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId)); }
+void EditorGUI::Content::paint(Graphics& g) {
+  g.fillAll(sana_gui::colourOf(*this, sana_gui::backgroundColourId));
+  if (onPaint) {
+    onPaint(g);
+  }
+}
+
+void EditorGUI::paintShell(Graphics& g) {
+  namespace console = sana_gui::console;
+  const auto& c = _content;
+  auto body = c.getLocalBounds().toFloat();
+  console::drawShell(g, body, c, 0.0f);
+  if (_settings.showKeyboard) {
+    body = body.withTrimmedBottom((float)KEY_HEIGHT);
+    // 本体と鍵盤の境の溝と、鍵盤が沈む台（キーの奥の影）
+    console::drawGroove(g, body.getBottom() - 1.0f, body.getX() + BODY_PAD, body.getRight() - BODY_PAD, c);
+    console::drawTray(g, _keyboard.getBounds().toFloat().expanded(3.0f), c, 5.0f);
+  }
+
+  // 上の段の下の溝と、橙の細い帯（ここから下が本体）
+  const float grooveY = (float)_header.getBottom() - 2.0f;
+  console::drawGroove(g, grooveY, body.getX() + BODY_PAD, body.getRight() - BODY_PAD, c);
+  g.setColour(sana_gui::colourOf(c, sana_gui::primaryColourId));
+  g.fillRect(body.getX() + BODY_PAD, grooveY + 2.0f, 36.0f, 3.0f);
+
+  console::drawTray(g, _flowTray.toFloat(), c, 8.0f);
+  console::drawScreen(g, _pageScreen.toFloat(), c, (float)SCREEN_BEZEL);
+
+  // 下の帯: くぼみにねじ 2 本と、小さな液晶
+  console::drawTray(g, _footer.toFloat(), c, 6.0f);
+  const float screwY = (float)_footer.getCentreY();
+  console::drawScrew(g, {(float)_footer.getX() + 12.0f, screwY}, 4.0f, c);
+  console::drawScrew(g, {(float)_footer.getRight() - 12.0f, screwY}, 4.0f, c);
+  console::drawBezel(g, _statusLcd.toFloat(), c, 5.0f);
+  console::drawLcd(g, _statusLcd.toFloat().reduced(2.0f), c, 3.0f);
+}
 
 void EditorGUI::resized() {
   _content.setBounds(baseBounds(_settings));
@@ -277,34 +340,64 @@ void EditorGUI::resized() {
 void EditorGUI::layoutContent() {
   auto bounds = _content.getLocalBounds();
   if (_settings.showKeyboard) {
-    _keyboard.setBounds(bounds.removeFromBottom(KEY_HEIGHT));
+    _keyboard.setBounds(bounds.removeFromBottom(KEY_HEIGHT).reduced(BODY_PAD, 0).withTrimmedTop(6).withTrimmedBottom(8));
   }
   {
-    auto area = bounds.removeFromTop(TOP_BAR_HEIGHT);
+    _header = bounds.removeFromTop(TOP_BAR_HEIGHT);
+    auto area = _header.reduced(BODY_PAD - sana_gui::SP_XS, 0).withTrimmedBottom(6);
     // 上の段のボタンはどれも高さ 32（プリセットの中のボタンは自分で 2 ずつ縮める）
-    _menuButton.setBounds(area.removeFromLeft(TOP_BAR_HEIGHT).reduced(sana_gui::SP_S));
-    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_S));
-    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_S));
-    _presetBar.setBounds(area.reduced(sana_gui::SP_S, sana_gui::SP_XS));
+    _menuButton.setBounds(area.removeFromLeft(TOP_BAR_HEIGHT - 6).reduced(sana_gui::SP_XS, sana_gui::SP_XS));
+    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_XS));
+    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_XS));
+    _presetBar.setBounds(area.reduced(sana_gui::SP_S, 0));
   }
-  // 右: チャット（下にキャラクター）
+  bounds = bounds.reduced(BODY_PAD, 0).withTrimmedTop(BODY_PAD).withTrimmedBottom(BODY_PAD - 2);
+  // 下の帯: いま触っているもの（小さな液晶）
+  _footer = bounds.removeFromBottom(STATUS_HEIGHT + 4);
+  _statusLcd = _footer.reduced(26, 2);
+  _statusLine.setBounds(_statusLcd.reduced(6, 2));
+  bounds.removeFromBottom(BODY_GAP);
+  // 右: チャット（液晶の中、下にキャラクター）
+  _aiBar.setBounds(bounds.removeFromRight(AI_PANEL_WIDTH));
+  bounds.removeFromRight(BODY_GAP);
+  // 左: 音の流れ（くぼみの中）
+  _flowTray = bounds.removeFromLeft(FLOW_WIDTH);
+  _flowMap.setBounds(_flowTray.reduced(PANEL_MARGIN));
+  bounds.removeFromLeft(BODY_GAP);
   {
-    auto right = bounds.removeFromRight(AI_PANEL_WIDTH).reduced(PANEL_MARGIN);
-    _character.setBounds(right.removeFromBottom(CHARACTER_HEIGHT));
-    right.removeFromBottom(PANEL_MARGIN);
-    _aiBar.setBounds(right);
-  }
-  _flowMap.setBounds(bounds.removeFromLeft(FLOW_WIDTH).reduced(PANEL_MARGIN));
-  _statusLine.setBounds(bounds.removeFromBottom(STATUS_HEIGHT).reduced(PANEL_MARGIN, 0));
-  {
-    auto tabs = bounds.removeFromTop(TAB_HEIGHT).reduced(PANEL_MARGIN, 2);
+    auto tabs = bounds.removeFromTop(TAB_HEIGHT);
     const int width = tabs.getWidth() / sana_gui::TAB_COUNT;
     for (auto& tab : _tabs) {
       tab.setBounds(tabs.removeFromLeft(width).reduced(2, 0));
     }
   }
+  bounds.removeFromTop(6);
+  // 真ん中: ページは大きな液晶の中
+  _pageScreen = bounds;
+  const auto lcd = _pageScreen.reduced(SCREEN_BEZEL);
+  _pageGlass.setBounds(lcd);
   for (auto* page : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage}) {
-    page->setBounds(bounds);
+    page->setBounds(lcd.reduced(3));
+  }
+  _content.repaint();
+}
+
+bool EditorGUI::makesClickSound(const Component& component) {
+  if (auto* button = dynamic_cast<const Button*>(&component)) {
+    return button->isEnabled();
+  }
+  return dynamic_cast<const sana_gui::FlowMap*>(&component) != nullptr;
+}
+
+void EditorGUI::mouseDown(const MouseEvent& e) {
+  if (_voiceAvailable && _settings.clickSound && e.eventComponent != nullptr && makesClickSound(*e.eventComponent)) {
+    _processor.getClickSound().press();
+  }
+}
+
+void EditorGUI::mouseUp(const MouseEvent& e) {
+  if (_voiceAvailable && _settings.clickSound && e.eventComponent != nullptr && makesClickSound(*e.eventComponent)) {
+    _processor.getClickSound().release();
   }
 }
 
@@ -320,6 +413,7 @@ void EditorGUI::showMenu() {
   menu.addItem(MENU_SHOW_KEYBOARD, L("鍵盤を出す", "Show keyboard"), true, _settings.showKeyboard);
   if (_voiceAvailable) {
     menu.addItem(MENU_CHARACTER_VOICE, L("SANA の声", "Character voice"), true, _settings.characterVoice);
+    menu.addItem(MENU_CLICK_SOUND, L("キーを押す音", "Key click sound"), true, _settings.clickSound);
   }
   menu.addSeparator();
   menu.addItem(MENU_COPY_PROMPT, L("AI に渡す文をコピー", "Copy prompt"));
@@ -351,6 +445,8 @@ void EditorGUI::showMenu() {
                          s.showKeyboard = !s.showKeyboard;
                        } else if (result == MENU_CHARACTER_VOICE) {
                          s.characterVoice = !s.characterVoice;
+                       } else if (result == MENU_CLICK_SOUND) {
+                         s.clickSound = !s.clickSound;
                        }
                        safe->applySettings(s);
                      });

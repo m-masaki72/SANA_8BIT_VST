@@ -32,15 +32,38 @@ enum ColourIds {
   okAccentColourId,                 // 決定・メーター
   flowLineColourId,                 // 信号の流れの線・矢印
   focusColourId,                    // 選んでいる箱の枠（AI の黄色とは分ける）
+  // ---- 携帯ゲーム機の筐体（G21）。Console.h の描画が使う
+  shellColourId,        // 筐体の面
+  trayColourId,         // 筐体のくぼみ（流れの図の台・下の帯）
+  edgeColourId,         // 筐体の縁・ベゼルの輪
+  silkColourId,         // 筐体に印刷した字
+  keyTopColourId,       // キーの面（上）
+  keyBottomColourId,    // キーの面（下）
+  keySideColourId,      // キーの側面（押すと隠れる）
+  keyTextColourId,      // キーの字
+  keyOnColourId,        // 押し込まれた（選ばれた）キー
+  keyOnTextColourId,    // 押し込まれたキーの字
+  keyOffColourId,       // 効かないキー
+  keyOffTextColourId,   // 効かないキーの字
+  primaryColourId,      // いちばん押してほしいキー（送る・保存）
+  primarySideColourId,  // その側面
+  markColourId,         // 番号札・ホバーの輪
+  bezelColourId,        // 液晶のまわりの黒い枠
+  lcdColourId,          // 液晶の地
+  lightColourId,        // 液晶の点いた色
+  lightDimColourId,     // 液晶の薄い字
+  lightFaintColourId,   // 液晶の枠・目盛り
+  lightTextColourId,    // 液晶の明るい字
 };
 
 constexpr int FIRST_COLOUR_ID = backgroundColourId;
-constexpr int LAST_COLOUR_ID = focusColourId;
+constexpr int LAST_COLOUR_ID = lightTextColourId;
 
 // レイヤー（0 / 1）の色 ID
 constexpr int layerColourId(int layer) { return layer == 0 ? layer1AccentColourId : layer2AccentColourId; }
 
 #define SANA_THEMES(X)        \
+  X(Handheld, "SANA Handheld") \
   X(Night, "SANA Night")      \
   X(Purple, "SANA Purple")    \
   X(NES, "NES")               \
@@ -52,8 +75,8 @@ enum class ThemeId { SANA_THEMES(SANA_THEME_ENUM) Count };
 #undef SANA_THEME_ENUM
 
 constexpr int THEME_COUNT = (int)ThemeId::Count;
-// 既定のテーマ（設定が無い・名前が分からないとき）。v2 の紫は Purple
-constexpr ThemeId DEFAULT_THEME = ThemeId::Night;
+// 既定のテーマ（設定が無い・名前が分からないとき）。紫の携帯ゲーム機。v2 の紫は Purple
+constexpr ThemeId DEFAULT_THEME = ThemeId::Handheld;
 
 String themeName(ThemeId id);
 // 名前からテーマを探す。見つからなければ DEFAULT_THEME
@@ -65,9 +88,18 @@ struct Theme {
   Colour pageButton, pageButtonOn, widgetBackground, widgetOutline;
   Colour sliderTrack, sliderThumb, sliderBackground;
   Colour layer1, layer2, ai, ok, flowLine, focus;
+  // 筐体・キー・液晶
+  Colour shell, tray, edge, silk;
+  Colour keyTop, keyBottom, keySide, keyText, keyOn, keyOnText, keyOff, keyOffText, primary, primarySide, mark;
+  Colour bezel, lcd, light, lightDim, lightFaint, lightText;
 };
 
 Theme themeOf(ThemeId id);
+
+// 色を塗る面。Shell は筐体（キーの見た目）、Screen は液晶の中（緑の光る字）
+enum class Surface { Shell, Screen };
+// 液晶の中の部品が使う色に置き換える（背景は液晶の地、字は光る緑…）
+Theme onScreen(const Theme& theme);
 
 // テーマの中から SANA の色 ID の色を取り出す
 Colour themeColour(const Theme& theme, int colourId);
@@ -106,6 +138,8 @@ enum class ButtonRole {
   Tab,     // 画面のタブ。選ばれたものは塗りつぶして文字を反転
   Toggle,  // 画面の中の切り替え（レイヤー・行・くり返す など）。選ばれたものは色の枠と下線
   Tile,    // 型のタイル。枠だけ（選ばれた枠は TileStrip が描く）
+  Primary, // いちばん押してほしいキー（送る・保存）。橙のキー
+  Display, // 押せる小さな液晶（音色の名前）
 };
 void setButtonRole(Component& button, ButtonRole role);
 ButtonRole buttonRole(const Component& button);
@@ -117,11 +151,14 @@ void drawSelection(Graphics& g, Rectangle<float> r, Colour colour);
 
 class SanaLookAndFeel : public LookAndFeel_V4 {
  public:
-  explicit SanaLookAndFeel(ThemeId id = DEFAULT_THEME) { applyTheme(id); }
+  explicit SanaLookAndFeel(ThemeId id = DEFAULT_THEME, Surface surface = Surface::Shell) : _surface(surface) {
+    applyTheme(id);
+  }
 
   // 色 ID をすべて書き換える。部品の再描画は呼び出し側で（sendLookAndFeelChange など）
   void applyTheme(ThemeId id);
   ThemeId currentTheme() const { return _theme; }
+  Surface surface() const { return _surface; }
 
   // ドット絵の部品。押すボタンだけ立体（上と左が明るく、下と右が暗い）、選ぶものは平ら（ButtonRole）
   void drawButtonBackground(Graphics&, Button&, const Colour& backgroundColour, bool shouldDrawButtonAsHighlighted,
@@ -149,7 +186,12 @@ class SanaLookAndFeel : public LookAndFeel_V4 {
   static constexpr float CELL_WIDTH = 4.0f;
 
  private:
+  void drawKeycap(Graphics&, Button&, const Colour& face, bool hover, bool down);
+  void drawScreenButton(Graphics&, Button&, const Colour& face, bool hover, bool down);
+  void drawDisplay(Graphics&, Button&, bool hover, bool down);
+
   ThemeId _theme = DEFAULT_THEME;
+  Surface _surface = Surface::Shell;
   // エディタが開いている間フォントを持っておく（描くたびに読み直さない）
   SharedResourcePointer<DotTypeface> _dot;
 };

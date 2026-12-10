@@ -20,6 +20,8 @@ PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
   _save.setButtonText(L("保存", "Save"));
   _open.setButtonText(L("開く", "Open"));
   _save.onClick = [this] { showSaveDialog(); };
+  setButtonRole(_save, ButtonRole::Primary);
+  setButtonRole(_name, ButtonRole::Display);
   _open.onClick = [this] { showOpenDialog(); };
   _prev.setTooltip("Previous preset");
   _next.setTooltip("Next preset");

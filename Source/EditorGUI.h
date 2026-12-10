@@ -6,6 +6,7 @@
 
 #include "GUI/AiBar.h"
 #include "GUI/Character.h"
+#include "GUI/Console.h"
 #include "GUI/EditorSettings.h"
 #include "GUI/FlowMap.h"
 #include "GUI/Pages.h"
@@ -77,14 +78,19 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
 
   // 鍵盤の有無を含めた等倍の大きさ
   static Rectangle<int> baseBounds(const sana_gui::EditorSettings& settings);
+  // 押すとカチッと鳴る部品か（効くボタンと流れの図の箱）
+  static bool makesClickSound(const Component& component);
 
  private:
-  // 背景を描く入れ物
+  // 筐体（背景）を描く入れ物
   class Content : public Component {
    public:
+    std::function<void(Graphics&)> onPaint;
     void paint(Graphics& g) override;
   };
 
+  // 筐体の面・溝・くぼみ・液晶を描く（Content の座標）
+  void paintShell(Graphics& g);
   void layoutContent();
   void showMenu();
   void updateAiTarget();
@@ -92,9 +98,14 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   void parameterValueChanged(int, float) override {}
   void parameterGestureChanged(int parameterIndex, bool starting) override;
   void timerCallback() override { updateStatus(); }
+  // キーを押した・離したときのカチッ（Standalone で設定がオンのときだけ）
+  void mouseDown(const MouseEvent& e) override;
+  void mouseUp(const MouseEvent& e) override;
 
   // 部品より先に作り、部品より後に消す
   sana_gui::SanaLookAndFeel _lookAndFeel;
+  // 液晶の中（ページ・チャット・下の帯）の色
+  sana_gui::SanaLookAndFeel _screenLookAndFeel{sana_gui::DEFAULT_THEME, sana_gui::Surface::Screen};
   PluginProcessor& _processor;
   File _settingsFile;
   sana_gui::EditorSettings _settings;
@@ -106,7 +117,7 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   String _shownValue;
 
   Content _content;
-  MidiKeyboardComponent _keyboard;
+  sana_gui::console::Keyboard _keyboard;
   MenuButton _menuButton;
   TextButton _undoButton{sana_gui::L("戻す", "Undo")};
   TextButton _redoButton{sana_gui::L("やり直す", "Redo")};
@@ -120,6 +131,8 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   Label _statusLine;
   sana_gui::AiBar _aiBar;
   sana_gui::CharacterView _character;
+  sana_gui::console::ScreenGlass _pageGlass, _aiGlass;  // いちばん上に重ねる
+  Rectangle<int> _header, _flowTray, _pageScreen, _footer, _statusLcd;
   bool _voiceAvailable = false;  // Standalone のときだけ声を出せる
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorGUI)

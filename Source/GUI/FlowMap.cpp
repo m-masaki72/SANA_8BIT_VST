@@ -5,6 +5,7 @@
 #include "../DSP/PresetFormat.h"
 #include "../DSP/SimpleSteps.h"
 #include "../PluginProcessor.h"
+#include "Console.h"
 #include "Theme.h"
 
 namespace sana_gui {
@@ -220,51 +221,86 @@ void FlowMap::resized() {
 }
 
 void FlowMap::paint(Graphics& g) {
-  const auto text = findColour(Label::textColourId);
   const auto line = colourOf(*this, flowLineColourId);
-  g.setColour(colourOf(*this, panelTitleColourId));
-  g.setFont(dotFont(FONT_DOT));
-  g.drawText(L("いまの音の流れ", "Signal flow"), _caption, Justification::centredLeft, false);
+  console::drawSilk(g, L("いまの音の流れ", "SIGNAL FLOW"), _caption.toFloat(), Justification::centredLeft, *this, 11.0f);
 
-  // 矢印（L1・L2 は両方から「重ねる」へ）
+  // 矢印（L1・L2 は両方から「重ねる」へ）。上から下へ流れる
   g.setColour(line);
   for (int i = (int)Box::Mixer; i < BOX_COUNT; ++i) {
     const auto b = _bounds[(size_t)i];
     const float x = (float)b.getCentreX();
     const float top = (float)(b.getY() - ARROW_HEIGHT + 1);
-    g.drawArrow({x, top, x, (float)b.getY() - 1.0f}, 1.0f, 6.0f, 5.0f);
+    g.drawArrow({x, top, x, (float)b.getY() - 1.0f}, 2.0f, 8.0f, 6.0f);
   }
 
+  const auto keyTop = colourOf(*this, keyTopColourId);
+  const auto keyBottom = colourOf(*this, keyBottomColourId);
+  const auto keySide = colourOf(*this, keySideColourId);
+  const auto keyOn = colourOf(*this, keyOnColourId);
+  const auto keyOff = colourOf(*this, keyOffColourId);
+  const auto mark = colourOf(*this, markColourId);
+  constexpr float RADIUS = 5.0f;
+  constexpr float SIDE = 3.0f;
   for (int i = 0; i < BOX_COUNT; ++i) {
     const auto box = (Box)i;
     const auto b = _bounds[(size_t)i].toFloat();
     const bool lit = boxOnScreen(box, _screen);
     const auto& status = _status[(size_t)i];
-    Colour accent = box == Box::Layer1 || box == Box::Layer2 ? colourOf(*this, layerColourId(i)) : line;
-    g.setColour(colourOf(*this, lit ? pageButtonColourId : backgroundColourId));
-    g.fillRect(b.reduced(SanaLookAndFeel::PIXEL));
+    const bool layer = box == Box::Layer1 || box == Box::Layer2;
+    const auto ledColour = layer ? colourOf(*this, layerColourId(i)) : line;
+
+    // キー: 今の画面の箱は濃く沈み、ほかは出ている。切った箱は平らで点線
+    Colour top = keyTop, bottom = keyBottom, text = colourOf(*this, keyTextColourId);
+    float sink = 0.0f;
+    if (!status.active) {
+      top = bottom = keyOff;
+      text = colourOf(*this, keyOffTextColourId);
+      sink = SIDE;
+    } else if (lit) {
+      bottom = keyOn;
+      top = keyOn.brighter(0.18f);
+      text = colourOf(*this, keyOnTextColourId);
+      sink = SIDE - 1.0f;
+    }
+    if (status.active) {
+      g.setGradientFill(ColourGradient(keySide, 0.0f, b.getY(), keySide.darker(0.7f), 0.0f, b.getBottom(), false));
+      g.fillRoundedRectangle(b, RADIUS);
+    }
+    const auto face = b.withTrimmedTop(sink).withTrimmedBottom(SIDE - sink);
+    ColourGradient grad(top, 0.0f, face.getY(), bottom, 0.0f, face.getBottom(), false);
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(face, RADIUS);
     if (!status.active) {
       Path outline;
-      outline.addRectangle(b.reduced(0.5f));
+      outline.addRoundedRectangle(face.reduced(1.0f), RADIUS - 1.0f);
       Path dashed;
       const float dashes[] = {3.0f, 3.0f};
       PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
-      g.setColour(line.withAlpha(0.6f));
+      g.setColour(text.withAlpha(0.7f));
       g.fillPath(dashed);
+    } else if (sink > 0.0f) {
+      g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.3f), 0.0f, face.getY(), Colours::transparentBlack, 0.0f,
+                                       face.getY() + 5.0f, false));
+      g.fillRoundedRectangle(face, RADIUS);
     } else {
-      drawPixelFrame(g, b, lit ? accent : line.withAlpha(0.5f));
+      g.setColour(Colours::white.withAlpha(0.55f));
+      g.fillRect(face.getX() + RADIUS, face.getY() + 1.0f, face.getWidth() - RADIUS * 2.0f, 1.0f);
     }
     if (box == _focus) {
-      // 選んでいる箱は太い枠と角の三角（エフェクト画面のカードと同じ。色だけに頼らない）
-      drawSelection(g, b, colourOf(*this, focusColourId));
+      // 選んでいる箱は白い輪と角のかっこ（色だけに頼らない）
+      g.setColour(mark);
+      g.drawRoundedRectangle(face.reduced(1.0f), RADIUS - 1.0f, 2.0f);
+      console::drawCornerBrackets(g, face.reduced(4.0f), lit ? mark : keySide, 6.0f, 2.0f);
     }
-    // オフの箱は点線で分かるので、字は読める濃さに（見出し 0.7・要約 0.6）
-    const float alpha = !status.active ? 0.7f : (lit ? 1.0f : 0.85f);
-    auto inner = _bounds[(size_t)i].reduced(SP_S + SP_XS, SP_XS);
-    g.setColour((box == Box::Layer1 || box == Box::Layer2 ? accent : text).withAlpha(alpha));
-    g.setFont(dotFont(FONT_DOT));
-    g.drawText(boxTitle(box), inner.removeFromTop(inner.getHeight() / 2), Justification::bottomLeft, true);
-    g.setColour(text.withAlpha(alpha * 0.85f));
+    // 鳴っている箱はランプが点く
+    console::drawLed(g, {face.getRight() - 9.0f, face.getY() + 9.0f}, 3.0f, ledColour, status.active);
+
+    auto inner = face.toNearestInt().reduced(SP_S + SP_XS, SP_XS);
+    g.setColour(text);
+    g.setFont(Font(FontOptions(13.0f, Font::bold)));
+    g.drawText(boxTitle(box), inner.removeFromTop(inner.getHeight() / 2).withTrimmedRight(10), Justification::bottomLeft,
+               true);
+    g.setColour(text.withAlpha(0.8f));
     g.setFont(smallFont(FONT_SMALL));
     g.drawFittedText(status.summary, inner, Justification::topLeft, 1, 0.8f);
   }

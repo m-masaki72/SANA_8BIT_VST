@@ -43,6 +43,10 @@
               file="Source/GUI/ParametersComponent.h"/>
         <FILE id="MxSTgq" name="ScopeComponent.hpp" compile="1" resource="0"
               file="Source/GUI/ScopeComponent.hpp" xcodeResource="0"/>
+        <FILE id="CONSLC" name="Console.cpp" compile="1" resource="0"
+              file="Source/GUI/Console.cpp"/>
+        <FILE id="CONSLH" name="Console.h" compile="0" resource="0"
+              file="Source/GUI/Console.h"/>
         <FILE id="THEMEC" name="Theme.cpp" compile="1" resource="0"
               file="Source/GUI/Theme.cpp"/>
         <FILE id="THEMEH" name="Theme.h" compile="0" resource="0"
@@ -66,6 +70,7 @@
         <FILE id="HNDF01" name="Handoff.h" compile="0" resource="0" file="Source/DSP/Handoff.h"/>
         <FILE id="PLMN01" name="PlayMonitor.h" compile="0" resource="0" file="Source/DSP/PlayMonitor.h"/>
         <FILE id="CHVC01" name="CharacterVoice.h" compile="0" resource="0" file="Source/DSP/CharacterVoice.h"/>
+        <FILE id="CLKS01" name="ClickSound.h" compile="0" resource="0" file="Source/DSP/ClickSound.h"/>
         <FILE id="PTCH01" name="PatchState.cpp" compile="1" resource="0" file="Source/DSP/PatchState.cpp"/>
         <FILE id="PTCH02" name="PatchState.h" compile="0" resource="0" file="Source/DSP/PatchState.h"/>
         <FILE id="PRFM01" name="PresetFormat.cpp" compile="1" resource="0" file="Source/DSP/PresetFormat.cpp"/>

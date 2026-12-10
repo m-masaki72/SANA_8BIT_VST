@@ -3,15 +3,20 @@
 #include "../AiPrompt.h"
 #include "../DSP/PresetFormat.h"
 #include "../PluginProcessor.h"
+#include "Console.h"
 #include "Theme.h"
 
 namespace sana_gui {
 
 namespace {
-const int CAPTION_HEIGHT = 18;
+const int CAPTION_HEIGHT = 16;
 const int BUTTON_HEIGHT = CONTROL_H;
 const int INPUT_HEIGHT = 44;
-const int SEND_WIDTH = 56;
+const int SEND_WIDTH = 52;
+const int SEND_SIZE = 40;  // 丸い送るキーの直径
+const int SCREEN_PAD = 6;  // ベゼルの幅
+const int SESSION_CHARACTER_HEIGHT = 56;  // 案を聴いている間のキャラクター
+const int LOG_MIN_HEIGHT = 40;            // 案があってもやりとりの欄に残す高さ
 const int POLL_MS = 100;
 const float BUBBLE_FONT = 13.0f;
 
@@ -167,6 +172,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   _send.setTooltip(L("SANA に頼む・聞く。頼みごとは SANA AI サーバーへ送ります（音の数値と頼んだ文だけ。保存しません）",
                      "Ask SANA. Requests go to the SANA AI server with the current sound's values (not stored)."));
   _send.onClick = [this] { send(_instruction.getText()); };
+  setButtonRole(_send, ButtonRole::Primary);
 
   for (auto* c : std::initializer_list<Component*>{&_screenButton, &_wholeButton, &_log, &_instruction, &_send}) {
     addAndMakeVisible(c);
@@ -414,37 +420,56 @@ void AiBar::refresh() {
   repaint();
 }
 
+void AiBar::setScreenLookAndFeel(LookAndFeel* screen) {
+  for (auto* c : std::initializer_list<Component*>{&_log, &_showPlace, &_original, &_cards[0], &_cards[1], &_cards[2],
+                                                   &_lines, &_apply, &_discard}) {
+    c->setLookAndFeel(screen);
+  }
+}
+
+void AiBar::setCharacterHeight(int height) {
+  _characterHeight = height;
+  resized();
+}
+
 void AiBar::paint(Graphics& g) {
-  g.setColour(colourOf(*this, panelOutlineColourId));
-  drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
-  g.setColour(colourOf(*this, panelTitleColourId));
-  g.setFont(dotFont(FONT_DOT));
-  g.drawText(L("SANA に頼む・聞く", "Ask SANA"), _caption, Justification::centredLeft, true);
+  // 見出しは筐体に印刷した字。やりとりは液晶の中（キャラクターも同じ液晶）
+  console::drawSilk(g, L("SANA に頼む・聞く", "ASK SANA"), _caption.toFloat(), Justification::centredLeft, *this, 12.0f);
+  console::drawScreen(g, _screen.toFloat(), *this, (float)SCREEN_PAD);
 }
 
 void AiBar::resized() {
-  // 縦に: 見出し / [この画面][音全体] / やりとり / [画面を出す] / 案 / 入力欄 [送る]
-  auto area = getLocalBounds().reduced(SP_M, SP_S);
+  // 縦に: 見出し / [この画面][音全体] / 液晶（やりとり・[画面を出す]・案・キャラクター） / 入力欄 (送る)
+  auto area = getLocalBounds();
   _caption = area.removeFromTop(CAPTION_HEIGHT);
   {
     auto row = area.removeFromTop(BUTTON_HEIGHT);
     _wholeButton.setBounds(row.removeFromRight(row.getWidth() / 2).withTrimmedLeft(SP_XS));
     _screenButton.setBounds(row.withTrimmedRight(SP_XS));
   }
-  area.removeFromTop(SP_S);
+  area.removeFromTop(SP_M);
   {
     auto input = area.removeFromBottom(INPUT_HEIGHT);
-    // 送るボタンは入力欄の下にそろえる（入力欄と同じ高さだと大きすぎる）
-    _send.setBounds(input.removeFromRight(SEND_WIDTH).withTrimmedLeft(SP_S).removeFromBottom(CONTROL_H));
-    _instruction.setBounds(input);
+    // 送るは丸い橙のキー（下に PUSH の印刷）
+    auto send = input.removeFromRight(SEND_WIDTH);
+    _send.setBounds(send.withSizeKeepingCentre(SEND_SIZE, SEND_SIZE).withY(send.getY()));
+    _instruction.setBounds(input.withTrimmedRight(SP_S));
   }
+  area.removeFromBottom(SP_M);
+  _screen = area;
+  area = area.reduced(SCREEN_PAD + SP_S);
+  // 案を聴いている間はキャラクターを小さくして、案の行に場所を譲る
+  const int characterHeight = _session.active() ? std::min(_characterHeight, SESSION_CHARACTER_HEIGHT) : _characterHeight;
+  _characterArea = area.removeFromBottom(std::min(characterHeight, area.getHeight() / 2));
   area.removeFromBottom(SP_S);
   if (_session.active()) {
     auto actions = area.removeFromBottom(BUTTON_HEIGHT);
     _discard.setBounds(actions.removeFromRight(actions.getWidth() / 2).withTrimmedLeft(2));
     _apply.setBounds(actions.withTrimmedRight(2));
     area.removeFromBottom(SP_S);
-    _lines.setBounds(area.removeFromBottom(std::min(ProposalLines::ROW_HEIGHT * _session.size(), area.getHeight() / 2)));
+    // やりとりの欄に LOG_MIN_HEIGHT は残す
+    const int linesRoom = area.getHeight() - BUTTON_HEIGHT - SP_S - 2 - LOG_MIN_HEIGHT;
+    _lines.setBounds(area.removeFromBottom(std::max(0, std::min(ProposalLines::ROW_HEIGHT * _session.size(), linesRoom))));
     area.removeFromBottom(2);
     auto cards = area.removeFromBottom(BUTTON_HEIGHT);
     _original.setBounds(cards.removeFromLeft(cards.getWidth() * 2 / 5).withTrimmedRight(2));
@@ -459,6 +484,9 @@ void AiBar::resized() {
     area.removeFromBottom(SP_S);
   }
   _log.setBounds(area);
+  if (onLayout) {
+    onLayout();
+  }
 }
 
 //==============================================================================

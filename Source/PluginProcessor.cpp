@@ -257,6 +257,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
   spec.maximumBlockSize = (uint32)samplesPerBlock;
   initEffecters(spec);
   characterVoice.prepare(sampleRate);
+  clickSound.prepare(sampleRate);
 
   antiAliasFilter.prepare((int32_t)sampleRate, UP_SAMPLING_FACTOR);
   circuit.prepare(sampleRate);
@@ -341,6 +342,7 @@ void PluginProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiM
   // キャラクターの声（Standalone だけ。モニターには入れず、クリッパーは通す）
   if (voiceEnabled()) {
     characterVoice.render(internalBuffer, numSamples);
+    clickSound.render(internalBuffer, numSamples);
   }
 
   // クリッピング処理

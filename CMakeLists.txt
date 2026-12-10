@@ -80,6 +80,7 @@ set(PLUGIN_SOURCES
     Source/DSP/PatchState.h
     Source/DSP/PlayMonitor.h
     Source/DSP/CharacterVoice.h
+    Source/DSP/ClickSound.h
     Source/DSP/PresetFormat.cpp
     Source/DSP/PresetFormat.h
     Source/DSP/SynthParameters.cpp
@@ -111,6 +112,8 @@ set(PLUGIN_SOURCES
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
+    Source/GUI/Console.cpp
+    Source/GUI/Console.h
     Source/GUI/Theme.cpp
     Source/GUI/Theme.h
 )

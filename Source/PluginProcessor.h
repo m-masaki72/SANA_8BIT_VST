@@ -5,6 +5,7 @@
 #include "DSP/DspUtils.h"
 #include "DSP/Circuit.h"
 #include "DSP/CharacterVoice.h"
+#include "DSP/ClickSound.h"
 #include "DSP/Chorus.h"
 #include "DSP/ReverbFx.h"
 #include "DSP/LegacyConversion.h"
@@ -50,6 +51,7 @@ class PluginProcessor : public BaseAudioProcessor,
   PlayMonitor& getPlayMonitor() { return playMonitor; }
   // キャラクターのピコピコ声（Standalone のときだけ出力に足す）
   CharacterVoice& getCharacterVoice() { return characterVoice; }
+  ClickSound& getClickSound() { return clickSound; }
   bool voiceEnabled() const { return wrapperType == wrapperType_Standalone; }
 
   // ステップ表と波形パレット（Undo・保存の対象）。音はいつもパッチから鳴らす。
@@ -161,6 +163,7 @@ class PluginProcessor : public BaseAudioProcessor,
   MidiKeyboardState keyboardState;
   PlayMonitor playMonitor;
   CharacterVoice characterVoice;
+  ClickSound clickSound;  // キーを押した音（Standalone だけ）
 
   // スコープパネルに波形を表示するためのデータバッファ
   AudioBufferQueue<float> scopeDataQueue;
