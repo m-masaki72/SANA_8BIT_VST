@@ -54,6 +54,9 @@ enum ColourIds {
   lightDimColourId,     // 液晶の薄い字
   lightFaintColourId,   // 液晶の枠・目盛り
   lightTextColourId,    // 液晶の明るい字
+  cartridgeColourId,    // カートリッジ（音色の名前）の樹脂
+  paperColourId,        // カートリッジのラベル・ステッカーの紙
+  inkColourId,          // 紙に刷った字
   traceColourId,        // 筐体の中に見える配線（スケルトン。透明なら描かない）
 };
 
@@ -102,6 +105,8 @@ struct Theme {
   Colour shell, tray, edge, silk;
   Colour keyTop, keyBottom, keySide, keyText, keyOn, keyOnText, keyOff, keyOffText, primary, primarySide, mark;
   Colour bezel, lcd, light, lightDim, lightFaint, lightText;
+  // カートリッジとステッカー（G24）
+  Colour cartridge = Colour(0xff8e877b), paper = Colour(0xfff0eadf), ink = Colour(0xff1c1b19);
   Colour trace = Colours::transparentBlack;
 };
 
@@ -136,6 +141,8 @@ constexpr int SP_M = 8;
 constexpr int SP_L = 12;
 constexpr int ROW_H = 24;      // パネルの 1 行（上から詰めて並べる）
 constexpr int CONTROL_H = 28;  // ボタン・ステッパー・タイルの高さ
+constexpr int KNOB_H = 104;    // つまみ 1 つ（名前・つまみ・値）の高さ
+constexpr int KNOB_COLUMNS = 3;  // つまみを横に並べる数
 constexpr float FONT_PAGE = 20.0f;   // ページの見出し
 constexpr float FONT_PANEL = 18.0f;  // パネルの見出し
 constexpr float FONT_DOT = 16.0f;    // ボタン・数値・箱の名前
@@ -145,6 +152,9 @@ constexpr float DISABLED_ALPHA = 0.6f;
 
 // ボタンの字の左に出すドット絵（console::drawPixelIcon の名前）を入れる properties のキー
 inline const Identifier PIXEL_ICON_PROPERTY{"pixelIcon"};
+// カートリッジのラベルの左の番号（P01・U03）と右の数（/20）を入れる properties のキー
+inline const Identifier CARTRIDGE_TAG_PROPERTY{"cartridgeTag"};
+inline const Identifier CARTRIDGE_COUNT_PROPERTY{"cartridgeCount"};
 
 // ボタンの役割（描き分け）。Action は立体、選ぶものは平らにして選ばれた形で見分ける
 enum class ButtonRole {
@@ -153,7 +163,8 @@ enum class ButtonRole {
   Toggle,  // 画面の中の切り替え（レイヤー・行・くり返す など）。選ばれたものは色の枠と下線
   Tile,    // 型のタイル。枠だけ（選ばれた枠は TileStrip が描く）
   Primary, // いちばん押してほしいキー（送る・保存）。橙のキー
-  Display, // 押せる小さな液晶（音色の名前）
+  Display,    // 押せる小さな液晶
+  Cartridge,  // 差し込み口に挿さったカートリッジ（音色の名前。G24）
 };
 void setButtonRole(Component& button, ButtonRole role);
 ButtonRole buttonRole(const Component& button);

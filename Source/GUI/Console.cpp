@@ -634,4 +634,180 @@ void Keyboard::drawUpDownButton(Graphics& g, int w, int h, bool isMouseOver, boo
   drawFelt(g, r);
 }
 
+
+//==============================================================================
+// カートリッジ（G24）
+
+namespace {
+Rectangle<float> cartridgeBody(Rectangle<float> slot, float lift) {
+  return slot.reduced(CARTRIDGE_INSET, 0.0f).withTrimmedTop(3.0f - lift).withTrimmedBottom(SLOT_LIP - 1.0f);
+}
+
+Rectangle<float> cartridgeLabel(Rectangle<float> slot, float lift) {
+  const auto body = cartridgeBody(slot, lift);
+  return body.reduced(CARTRIDGE_GRIP, 0.0f).withTrimmedTop(3.0f).withTrimmedBottom(2.0f);
+}
+
+}  // namespace
+
+void drawCartridge(Graphics& g, Rectangle<float> r, const Component& c, float lift, bool hover) {
+  // 差し込み口: 筐体の暗い溝
+  g.setColour(colourOf(c, bezelColourId));
+  g.fillRoundedRectangle(r, 4.0f);
+  innerShadow(g, r, 4.0f, 6.0f, 0.5f);
+
+  // 本体: 樹脂の色、上の角は丸く、下は差し込み口に入っている
+  const auto plastic = colourOf(c, cartridgeColourId);
+  const auto body = cartridgeBody(r, lift);
+  g.setColour(Colours::black.withAlpha(0.35f));
+  g.fillRoundedRectangle(body.translated(0.0f, 1.5f), 4.0f);
+  g.setGradientFill(ColourGradient(plastic.brighter(0.18f), 0.0f, body.getY(), plastic.darker(0.12f), 0.0f,
+                                   body.getBottom(), false));
+  g.fillRoundedRectangle(body, 4.0f);
+  fillTiled(g, textures().grain, body, 4.0f);
+  g.setColour(Colours::white.withAlpha(0.3f));
+  g.fillRect(body.getX() + 4.0f, body.getY(), body.getWidth() - 8.0f, 1.0f);
+
+  // 両端の滑り止めの溝
+  for (const bool left : {true, false}) {
+    const float x0 = left ? body.getX() + 3.0f : body.getRight() - CARTRIDGE_GRIP + 3.0f;
+    for (int i = 0; i < 3; ++i) {
+      const float x = x0 + (float)i * 3.0f;
+      g.setColour(plastic.darker(0.45f));
+      g.fillRect(x, body.getY() + 4.0f, 1.0f, body.getHeight() - 7.0f);
+      g.setColour(plastic.brighter(0.35f));
+      g.fillRect(x + 1.0f, body.getY() + 4.0f, 1.0f, body.getHeight() - 7.0f);
+    }
+  }
+
+  // ラベル: 紙、左に 2 色の縞
+  const auto label = cartridgeLabel(r, lift);
+  g.setColour(plastic.darker(0.4f));
+  g.fillRoundedRectangle(label.expanded(1.0f), 3.0f);
+  g.setColour(colourOf(c, paperColourId));
+  g.fillRoundedRectangle(label, 2.5f);
+  {
+    Graphics::ScopedSaveState state(g);
+    Path clip;
+    clip.addRoundedRectangle(label, 2.5f);
+    g.reduceClipRegion(clip);
+    const auto stripe = label.withWidth(CARTRIDGE_STRIPE);
+    const auto a = colourOf(c, primaryColourId);
+    const auto b = colourOf(c, layer2AccentColourId);
+    for (float y = stripe.getY(); y < stripe.getBottom(); y += 6.0f) {
+      g.setColour(a);
+      g.fillRect(stripe.getX(), y, stripe.getWidth(), 3.0f);
+      g.setColour(b);
+      g.fillRect(stripe.getX(), y + 3.0f, stripe.getWidth(), 3.0f);
+    }
+    // 紙のつや
+    g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.35f), 0.0f, label.getY(), Colours::transparentWhite,
+                                     0.0f, label.getCentreY(), false));
+    g.fillRect(label);
+  }
+  if (hover) {
+    g.setColour(colourOf(c, primaryColourId).withAlpha(0.8f));
+    g.drawRoundedRectangle(label.expanded(1.5f), 3.5f, 1.0f);
+  }
+
+  // 差し込み口の手前の縁（本体の下を隠す）
+  const auto lip = r.withTrimmedTop(r.getHeight() - SLOT_LIP);
+  g.setColour(colourOf(c, bezelColourId));
+  g.fillRect(lip);
+  g.setColour(Colours::white.withAlpha(0.18f));
+  g.fillRect(lip.getX() + 4.0f, lip.getY(), lip.getWidth() - 8.0f, 1.0f);
+}
+
+void drawCartridgeText(Graphics& g, Rectangle<float> r, const Component& c, float lift, const String& tag,
+                       const String& name, const String& count) {
+  auto label = cartridgeLabel(r, lift).withTrimmedLeft(CARTRIDGE_STRIPE + 6.0f).withTrimmedRight(8.0f);
+  const auto ink = colourOf(c, inkColourId);
+  const Font small(FontOptions(Font::getDefaultMonospacedFontName(), jmin(11.0f, label.getHeight() * 0.6f), Font::bold));
+  g.setFont(small);
+  g.setColour(ink.withAlpha(0.6f));
+  const float tagWidth = tag.isEmpty() ? 0.0f : GlyphArrangement::getStringWidth(small, tag) + 4.0f;
+  const float countWidth = count.isEmpty() ? 0.0f : GlyphArrangement::getStringWidth(small, count) + 4.0f;
+  if (tagWidth > 0.0f) {
+    g.drawText(tag, label.removeFromLeft(tagWidth), Justification::centredLeft, false);
+  }
+  if (countWidth > 0.0f) {
+    g.drawText(count, label.removeFromRight(countWidth), Justification::centredRight, false);
+  }
+  // 名前は真ん中（両端の札と同じ幅を空けて、真ん中に揃える）
+  const float side = jmax(tagWidth, countWidth);
+  auto middle = label.withTrimmedLeft(side - tagWidth).withTrimmedRight(side - countWidth);
+  g.setColour(ink);
+  g.setFont(Font(FontOptions(jmin(15.0f, label.getHeight() * 0.78f), Font::bold)));
+  g.drawFittedText(name, middle.toNearestInt(), Justification::centred, 1, 0.8f);
+}
+
+//==============================================================================
+// ステッカー（G24）
+
+void drawSticker(Graphics& g, Rectangle<float> r, const String& text, Colour paper, Colour ink, float degrees,
+                 bool round) {
+  Graphics::ScopedSaveState state(g);
+  g.addTransform(AffineTransform::rotation(degreesToRadians(degrees), r.getCentreX(), r.getCentreY()));
+  const float radius = round ? jmin(r.getWidth(), r.getHeight()) / 2.0f : 3.0f;
+  // 影と、紙の厚み
+  g.setColour(Colours::black.withAlpha(0.35f));
+  g.fillRoundedRectangle(r.translated(0.5f, 2.0f), radius);
+  g.setColour(paper.darker(0.35f));
+  g.fillRoundedRectangle(r.translated(0.0f, 1.0f), radius);
+  g.setColour(paper);
+  g.fillRoundedRectangle(r, radius);
+  // 角が少しめくれている（右下）
+  if (!round) {
+    Path curl;
+    const auto corner = r.getBottomRight();
+    curl.addTriangle(corner.x - 7.0f, corner.y, corner.x, corner.y - 7.0f, corner.x - 7.0f, corner.y - 7.0f);
+    g.setColour(paper.darker(0.2f));
+    g.fillPath(curl);
+  }
+  // つや
+  g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.4f), 0.0f, r.getY(), Colours::transparentWhite, 0.0f,
+                                   r.getCentreY(), false));
+  g.fillRoundedRectangle(r, radius);
+  g.setColour(ink);
+  // 丸いステッカーは文字を内側に収める
+  const auto textArea = round ? r.reduced(r.getWidth() * 0.14f) : r.reduced(3.0f, 0.0f);
+  g.setFont(Font(FontOptions(jmin(10.0f, textArea.getHeight() * 0.62f), Font::bold)).withExtraKerningFactor(0.04f));
+  g.drawFittedText(text, textArea.toNearestInt(), Justification::centred, 1, 0.6f);
+}
+
+//==============================================================================
+// 液晶のつまみ（G24）: 弧に並んだ光るマス（値まで点く）、真ん中に丸い枠と針
+
+void drawLcdKnob(Graphics& g, Rectangle<float> r, float proportion, float startAngle, float endAngle, Colour lit,
+                 Colour faint, bool active) {
+  const float radius = jmin(r.getWidth(), r.getHeight()) / 2.0f;
+  if (radius < 8.0f) {
+    return;
+  }
+  const auto centre = r.getCentre();
+  constexpr int SEGMENTS = 21;
+  const float outer = radius, inner = radius * 0.74f;
+  const float span = (endAngle - startAngle) / (float)SEGMENTS;
+  for (int i = 0; i < SEGMENTS; ++i) {
+    const float a0 = startAngle + span * ((float)i + 0.14f);
+    const float a1 = startAngle + span * ((float)i + 0.86f);
+    Path seg;
+    seg.addCentredArc(centre.x, centre.y, outer, outer, 0.0f, a0, a1, true);
+    seg.addCentredArc(centre.x, centre.y, inner, inner, 0.0f, a1, a0, false);
+    seg.closeSubPath();
+    const bool on = active && ((float)i + 0.5f) / (float)SEGMENTS <= proportion + 0.0001f;
+    g.setColour(on ? lit : faint);
+    g.fillPath(seg);
+  }
+  // 真ん中: 丸い枠と、値を指す針
+  const float face = radius * 0.56f;
+  g.setColour(faint);
+  g.drawEllipse(Rectangle<float>(face * 2.0f, face * 2.0f).withCentre(centre), 2.0f);
+  const float angle = startAngle + proportion * (endAngle - startAngle);
+  g.setColour(active ? lit : faint);
+  g.drawLine(Line<float>(centre.getPointOnCircumference(face * 0.3f, angle), centre.getPointOnCircumference(face - 3.0f, angle)),
+             3.0f);
+  g.fillEllipse(Rectangle<float>(5.0f, 5.0f).withCentre(centre));
+}
+
 }  // namespace sana_gui::console

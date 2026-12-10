@@ -736,6 +736,7 @@ EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
       addChildComponent(*_types[(size_t)i]);
     }
     for (auto& panel : panels) {
+      panel->setKnobs(true);  // エフェクトの量はつまみで回す（G24）
       addChildComponent(*panel);
     }
   }

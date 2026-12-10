@@ -3,6 +3,7 @@
 #include "TestHelpers.h"
 #include "EditorGUI.h"
 #include "GUI/AiBar.h"
+#include "GUI/Console.h"
 #include "GUI/Pages.h"
 #include "GUI/ParametersComponent.h"
 #include "GUI/Theme.h"
@@ -277,6 +278,35 @@ class GuiLogicTests : public UnitTest {
       editor.setText("hello");
       expect(outsideIsEmpty(render(editor), 120, 24));
       editor.setLookAndFeel(nullptr);
+
+      // カートリッジ（音色名）: 枠の中に描き、ラベルの番号で絵が変わる（G24）
+      TextButton cartridge("Initial Program");
+      cartridge.setLookAndFeel(&lf);
+      sana_gui::setButtonRole(cartridge, sana_gui::ButtonRole::Cartridge);
+      cartridge.getProperties().set(sana_gui::CARTRIDGE_TAG_PROPERTY, "P01");
+      cartridge.getProperties().set(sana_gui::CARTRIDGE_COUNT_PROPERTY, "/20");
+      cartridge.setBounds(0, 0, 300, 32);
+      const auto p01 = render(cartridge);
+      cartridge.getProperties().set(sana_gui::CARTRIDGE_TAG_PROPERTY, "U03");
+      const auto u03 = render(cartridge);
+      expect(outsideIsEmpty(p01, 300, 32));
+      expect(!same(p01, u03), "the cartridge label shows the number");
+      cartridge.setLookAndFeel(nullptr);
+
+      // 画面の中のつまみ（LCD の点の弧）とステッカー
+      {
+        Image lcd(Image::ARGB, 60, 60, true);
+        {
+          Graphics g(lcd);
+          sana_gui::console::drawLcdKnob(g, {0.0f, 0.0f, 60.0f, 60.0f}, 0.5f, 1.2f * MathConstants<float>::pi,
+                                         2.8f * MathConstants<float>::pi, Colours::lime, Colours::darkgreen, true);
+        }
+        // Graphics を閉じてから読む（JUCE 8 は閉じたときに画像へ書き出す）
+        expect(lcd.getPixelAt(30, 30).getAlpha() != 0, "the knob has a centre dot");
+        Graphics g(lcd);
+        sana_gui::console::drawSticker(g, {5.0f, 20.0f, 50.0f, 16.0f}, "CHIP", Colours::white, Colours::black, 4.0f);
+        sana_gui::console::drawSticker(g, {0.0f, 0.0f, 3.0f, 3.0f}, "8BIT", Colours::orange, Colours::black, -12.0f, true);
+      }
 
       // 小さすぎる部品・ツールチップ・メニューの行も落ちない
       TextButton tiny;

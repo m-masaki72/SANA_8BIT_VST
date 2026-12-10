@@ -223,6 +223,12 @@ void FlowMap::resized() {
 void FlowMap::paint(Graphics& g) {
   const auto line = colourOf(*this, flowLineColourId);
   console::drawSilk(g, L("いまの音の流れ", "SIGNAL FLOW"), _caption.toFloat(), Justification::centredLeft, *this, 11.0f);
+  // 丸い橙のステッカー（G24）
+  {
+    const auto caption = _caption.toFloat();
+    const auto sticker = Rectangle<float>(26.0f, 26.0f).withCentre({caption.getRight() - 16.0f, caption.getCentreY() + 1.0f});
+    console::drawSticker(g, sticker, "8BIT", colourOf(*this, primaryColourId), colourOf(*this, inkColourId), -12.0f, true);
+  }
 
   // 矢印（L1・L2 は両方から「重ねる」へ）。上から下へ流れる
   g.setColour(line);

@@ -54,6 +54,22 @@ void drawSpeaker(Graphics& g, Rectangle<float> r, const Component& c);
 float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float px, Colour colour);
 float pixelIconWidth(const String& name, float px);
 
+// カートリッジ（G24）: 差し込み口に挿さった樹脂の本体と、紙のラベル。lift は浮き上がり（px、押すと負）
+constexpr float CARTRIDGE_INSET = 6.0f;   // 差し込み口の左右の余白
+constexpr float CARTRIDGE_GRIP = 14.0f;   // 両端の滑り止めの幅
+constexpr float CARTRIDGE_STRIPE = 8.0f;  // ラベルの左の縞
+constexpr float SLOT_LIP = 5.0f;          // 差し込み口の手前の縁
+void drawCartridge(Graphics& g, Rectangle<float> r, const Component& c, float lift, bool hover);
+// ラベルの字: 左に番号（P01・U03）、真ん中に名前、右に数（/20）
+void drawCartridgeText(Graphics& g, Rectangle<float> r, const Component& c, float lift, const String& tag,
+                       const String& name, const String& count);
+// ステッカー（傾けて貼った紙。round なら丸）
+void drawSticker(Graphics& g, Rectangle<float> r, const String& text, Colour paper, Colour ink, float degrees,
+                 bool round = false);
+// 液晶のつまみ: 弧に並んだマスが値まで点き、真ん中に針
+void drawLcdKnob(Graphics& g, Rectangle<float> r, float proportion, float startAngle, float endAngle, Colour lit,
+                 Colour faint, bool active);
+
 // 数字を 7 セグメントで出すラベル（数字の後ろの単位は小さな字で）。数字で始まらない字は普通のラベルと同じ
 class SegmentLabel : public Label {
  public:

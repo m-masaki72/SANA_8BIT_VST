@@ -165,11 +165,57 @@ void ParameterListPanel::updateShown() {
   resized();
 }
 
+namespace {
+bool isKnob(ParameterWidget& widget) {
+  auto* slider = dynamic_cast<TextSlider*>(&widget);
+  return slider != nullptr && slider->isKnob();
+}
+}  // namespace
+
+void ParameterListPanel::setKnobs(bool knobs) {
+  _knobs = knobs;
+  for (auto& item : _items) {
+    // 押して増減する数（IncDec）はつまみにしない
+    auto* slider = dynamic_cast<TextSlider*>(item.get());
+    if (slider != nullptr && dynamic_cast<TextSliderIncDec*>(item.get()) == nullptr) {
+      slider->setKnob(knobs);
+    }
+  }
+  resized();
+}
+
+int ParameterListPanel::preferredHeight() const {
+  int rows = 0, knobs = 0;
+  for (int i = 0; i < shownCount(); ++i) {
+    (isKnob(*_items[(size_t)i]) ? knobs : rows) += 1;
+  }
+  const int knobRows = (knobs + sana_gui::KNOB_COLUMNS - 1) / sana_gui::KNOB_COLUMNS;
+  return heightFor(rows) + knobRows * sana_gui::KNOB_H;
+}
+
 void ParameterListPanel::resized() {
   const auto compHeight = rowHeight();
   auto bounds = contentBounds();
+  // 行（スイッチ・選択欄・スライダー）を上から、つまみはその下に格子で
+  std::vector<ParameterWidget*> knobs;
   for (int i = 0; i < shownCount(); ++i) {
-    _items[(size_t)i]->setBounds(bounds.removeFromTop(compHeight));
+    auto& item = *_items[(size_t)i];
+    if (isKnob(item)) {
+      knobs.push_back(&item);
+    } else {
+      item.setBounds(bounds.removeFromTop(compHeight));
+    }
+  }
+  if (knobs.empty()) {
+    return;
+  }
+  bounds.removeFromTop(sana_gui::SP_S);
+  const int width = bounds.getWidth() / sana_gui::KNOB_COLUMNS;
+  for (size_t i = 0; i < knobs.size(); i += (size_t)sana_gui::KNOB_COLUMNS) {
+    auto row = bounds.removeFromTop(sana_gui::KNOB_H);
+    for (size_t j = i; j < std::min(knobs.size(), i + (size_t)sana_gui::KNOB_COLUMNS); ++j) {
+      knobs[j]->setBounds(row.removeFromLeft(width).reduced(sana_gui::SP_S, 0));
+    }
   }
 }
 

@@ -373,6 +373,49 @@ class PagesTests : public UnitTest {
       expectEquals((float)dynamic_cast<TextSlider&>(panel.item(1)).slider.getValue(), 25.0f);
     }
 
+    beginTest("Knob panels put rows on top and the sliders as knobs in a grid below (G24)");
+    {
+      PluginProcessor p;
+      ParameterListPanel panel("TEST", {{p.layer2Parameters.Enable, "On", ""},
+                                        {p.layer2Parameters.Level, "Level", "%"},
+                                        {p.layer2Parameters.DetuneSemi, "Semi", ""},
+                                        {p.layer2Parameters.FilterType, "Filter", ""},
+                                        {p.layer2Parameters.Pan, "Pan", ""},
+                                        {p.layer2Parameters.DetuneCent, "Cent", ""}});
+      const int plainHeight = panel.preferredHeight();
+      expectEquals(plainHeight, BaseComponent::heightFor(6));
+      panel.setKnobs(true);
+      expect(panel.hasKnobs());
+      // スイッチ・選択欄は行のまま、スライダー 4 つは 3 列のつまみ 2 段
+      expect(!dynamic_cast<TextSlider&>(panel.item(1)).slider.isHorizontal());
+      expect(dynamic_cast<TextSlider&>(panel.item(1)).isKnob());
+      expectEquals(panel.preferredHeight(), BaseComponent::heightFor(2) + 2 * sana_gui::KNOB_H);
+      panel.setBounds(0, 0, 300, panel.preferredHeight());
+      const auto sw = panel.item(0).getBounds();
+      const auto selector = panel.item(3).getBounds();
+      const auto first = panel.item(1).getBounds();
+      const auto second = panel.item(2).getBounds();
+      const auto fourth = panel.item(5).getBounds();
+      expect(selector.getY() > sw.getY() && first.getY() >= selector.getBottom(), "knobs come after the rows");
+      expectEquals(second.getY(), first.getY());
+      expect(second.getX() > first.getX(), "knobs sit side by side");
+      expectEquals(fourth.getX(), first.getX());
+      expectEquals(fourth.getY(), first.getY() + sana_gui::KNOB_H);
+      expect(panel.getLocalBounds().contains(fourth), "the last knob fits in the preferred height");
+      render(panel);
+      panel.setKnobs(false);
+      expect(dynamic_cast<TextSlider&>(panel.item(1)).slider.isHorizontal());
+      expectEquals(panel.preferredHeight(), plainHeight);
+
+      // エフェクトの画面のパネルはつまみ
+      TempDir tmp;
+      EditorGUI editor(p, tmp.dir.getChildFile("editor.xml"));
+      for (auto box : {Box::Circuit, Box::Chorus, Box::Echo, Box::Reverb, Box::Out}) {
+        auto* effect = dynamic_cast<ParameterListPanel*>(&editor.effectsPage().panel(box));
+        expect(effect != nullptr && effect->hasKnobs(), "effects panels use knobs");
+      }
+    }
+
     beginTest("PlayMonitor gets the newest voice's step per layer and row, -1 when silent");
     {
       sana_test::ProcessorFixture f;

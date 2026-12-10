@@ -313,6 +313,21 @@ class PresetFormatTests : public UnitTest {
       expect(samePatch(p.getPatch().snapshot(), mine));
       expectWithinAbsoluteError(getParam(p, "CHORUS_MIX"), 40.0f, 1e-3f);
       expectEquals(bar.currentPosition(), FactoryPresets::count());
+      // カートリッジのラベル: 自作は U01、ファクトリーは P 番号、フォルダの外は USER（G24）
+      expectEquals(bar.cartridgeTag(), String("U01"));
+      {
+        using sana_gui::PresetBar;
+        const Array<File> users{temp.dir.getChildFile("a.json"), temp.dir.getChildFile("b.json"),
+                                temp.dir.getChildFile("c.json")};
+        expectEquals(PresetBar::cartridgeLabel(0, {}, 20, users).tag, String("P01"));
+        expectEquals(PresetBar::cartridgeLabel(0, {}, 20, users).count, String("/20"));
+        expectEquals(PresetBar::cartridgeLabel(19, {}, 20, users).tag, String("P20"));
+        expectEquals(PresetBar::cartridgeLabel(0, users[1], 20, users).tag, String("U02"));
+        expectEquals(PresetBar::cartridgeLabel(0, users[1], 20, users).count, String("/3"));
+        const auto outside = PresetBar::cartridgeLabel(0, File::getSpecialLocation(File::tempDirectory).getChildFile("x.json"), 20, users);
+        expectEquals(outside.tag, String("USER"));
+        expect(outside.count.isEmpty());
+      }
       bar.step(1);  // 最後の次は最初へ
       expectEquals(bar.displayedName(), FactoryPresets::getName(0));
       bar.step(-1);

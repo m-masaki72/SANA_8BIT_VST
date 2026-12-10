@@ -116,7 +116,10 @@ class ParameterListPanel : public BaseComponent {
   ParameterListPanel(String title, const std::vector<Item>& items);
   void resized() override;
   // 今出している項目がちょうど入る高さ
-  int preferredHeight() const { return heightFor(shownCount()); }
+  int preferredHeight() const;
+  // スライダーをつまみにする（G24）。スイッチと選択欄は上に 1 行ずつ、つまみはその下に KNOB_COLUMNS 個ずつ並べる
+  void setKnobs(bool knobs);
+  bool hasKnobs() const { return _knobs; }
 
   int itemCount() const { return (int)_items.size(); }
   ParameterWidget& item(int index) { return *_items[(size_t)index]; }
@@ -143,4 +146,5 @@ class ParameterListPanel : public BaseComponent {
   std::vector<bool> _active;
   int _basic = 0;
   bool _expanded = false;
+  bool _knobs = false;
 };

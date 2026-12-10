@@ -435,6 +435,12 @@ void AiBar::setCharacterHeight(int height) {
 void AiBar::paint(Graphics& g) {
   // 見出しは筐体に印刷した字。やりとりは液晶の中（キャラクターも同じ液晶）
   console::drawSilk(g, L("SANA に頼む・聞く", "ASK SANA"), _caption.toFloat(), Justification::centredLeft, *this, 12.0f);
+  // 筐体に貼ったステッカー（G24）
+  {
+    const auto caption = _caption.toFloat();
+    const Rectangle<float> sticker(caption.getRight() - 96.0f, caption.getY(), 84.0f, 16.0f);
+    console::drawSticker(g, sticker, String::fromUTF8("★ CHIP SOUND"), colourOf(*this, paperColourId), colourOf(*this, inkColourId), 4.0f);
+  }
   console::drawScreen(g, _screen.toFloat(), *this, (float)SCREEN_PAD);
 }
 

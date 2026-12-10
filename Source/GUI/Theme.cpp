@@ -92,6 +92,7 @@ Theme charcoalTheme() {
   orangePrimary(t);
   t.mark = Colour(0xfffff3dc);
   t.bezel = Colour(0xff111114);
+  t.cartridge = Colour(0xff55545c);  // 夜は濃い灰色のカートリッジ
   greenLcd(t);
   t = consoleTheme(t);
   t.panelTitle = Colour(0xffc8c7d2);
@@ -455,6 +456,9 @@ Colour themeColour(const Theme& t, int colourId) {
     case lightDimColourId: return t.lightDim;
     case lightFaintColourId: return t.lightFaint;
     case lightTextColourId: return t.lightText;
+    case cartridgeColourId: return t.cartridge;
+    case paperColourId: return t.paper;
+    case inkColourId: return t.ink;
     case traceColourId: return t.trace;
     default: break;
   }
@@ -641,7 +645,7 @@ Colour selectedColour(Button& button, Colour fallback) {
 }
 
 bool isKeycap(Surface surface, ButtonRole role) {
-  return surface == Surface::Shell && role != ButtonRole::Display;
+  return surface == Surface::Shell && role != ButtonRole::Display && role != ButtonRole::Cartridge;
 }
 
 // キーの側面の厚みと、押して沈んだ量（どちらも基準座標の px）
@@ -674,9 +678,12 @@ float keyRadius(const Button& button) {
   return jmin(6.0f, (float)button.getHeight() / 4.0f);
 }
 
+// カートリッジの浮き上がり（指を乗せると少し上がり、押すと奥へ沈む）
+float cartridgeLift(bool hover, bool down) { return down ? -1.0f : (hover ? 1.0f : 0.0f); }
+
 // ボタンの字（キーは太い普通の字、液晶の中はドット絵の字）
 Font buttonFont(const Button& button, Surface surface) {
-  if (surface == Surface::Shell && buttonRole(button) != ButtonRole::Display) {
+  if (surface == Surface::Shell && isKeycap(surface, buttonRole(button))) {
     return Font(FontOptions(jmin(14.0f, (float)button.getHeight() * 0.55f), Font::bold));
   }
   return button.getHeight() >= 20 ? dotFont(FONT_DOT) : smallFont((float)button.getHeight() * 0.6f);
@@ -694,6 +701,8 @@ void SanaLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Co
   const bool hover = shouldDrawButtonAsHighlighted && !shouldDrawButtonAsDown;
   if (buttonRole(button) == ButtonRole::Display) {
     drawDisplay(g, button, hover, shouldDrawButtonAsDown);
+  } else if (buttonRole(button) == ButtonRole::Cartridge) {
+    console::drawCartridge(g, r, button, cartridgeLift(hover, shouldDrawButtonAsDown), hover);
   } else if (_surface == Surface::Shell) {
     drawKeycap(g, button, backgroundColour, hover, shouldDrawButtonAsDown);
   } else {
@@ -825,6 +834,13 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
   const bool on = button.getToggleState();
   const bool enabled = button.isEnabled();
   const bool keycap = isKeycap(_surface, role);
+  if (role == ButtonRole::Cartridge) {
+    const bool hover = button.isOver() && !shouldDrawButtonAsDown;
+    console::drawCartridgeText(g, button.getLocalBounds().toFloat(), button, cartridgeLift(hover, shouldDrawButtonAsDown),
+                               button.getProperties()[CARTRIDGE_TAG_PROPERTY].toString(), button.getButtonText(),
+                               button.getProperties()[CARTRIDGE_COUNT_PROPERTY].toString());
+    return;
+  }
 
   Colour colour;
   if (role == ButtonRole::Display) {
@@ -942,6 +958,13 @@ void SanaLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int
   const auto centre = bounds.getCentre();
   const float alpha = slider.isEnabled() ? 1.0f : DISABLED_ALPHA;
   const auto lit = slider.findColour(Slider::trackColourId).withMultipliedAlpha(alpha);
+  if (_surface == Surface::Screen) {
+    // 液晶の中は光るマスのつまみ（G24）
+    console::drawLcdKnob(g, Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre), sliderPosProportional,
+                         rotaryStartAngle, rotaryEndAngle, lit, findColour(lightFaintColourId).withMultipliedAlpha(alpha),
+                         true);
+    return;
+  }
 
   // 目盛りのドット（値まで点く）
   constexpr int DOTS = 11;

@@ -11,6 +11,7 @@
 #include <JuceHeader.h>
 
 #include "../PresetLibrary.h"
+#include "Theme.h"
 
 class PluginProcessor;
 
@@ -32,6 +33,13 @@ class PresetBar : public Component, private Timer {
   File saveAs(const String& name);
   // 保存に使う名前（前後の空白を落とし、PRESET_NAME_MAX 文字まで）
   static String savedName(const String& name);
+
+  // カートリッジのラベルの左の番号（ファクトリー P01・自作 U03・フォルダの外 USER）と右の数（/20）
+  struct CartridgeLabel {
+    String tag, count;
+  };
+  static CartridgeLabel cartridgeLabel(int program, const File& file, int factoryCount, const Array<File>& users);
+  String cartridgeTag() const { return _name.getProperties()[CARTRIDGE_TAG_PROPERTY].toString(); }
 
   const PresetLibrary& library() const { return _library; }
   String displayedName() const { return _name.getButtonText(); }
@@ -57,6 +65,7 @@ class PresetBar : public Component, private Timer {
   TextButton _next{">"};
   TextButton _save;
   TextButton _open;
+  String _labelKey;
   std::unique_ptr<AlertWindow> _saveWindow;
   std::unique_ptr<FileChooser> _chooser;
 

@@ -21,7 +21,7 @@ PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
   _open.setButtonText(L("開く", "Open"));
   _save.onClick = [this] { showSaveDialog(); };
   setButtonRole(_save, ButtonRole::Primary);
-  setButtonRole(_name, ButtonRole::Display);
+  setButtonRole(_name, ButtonRole::Cartridge);
   _open.onClick = [this] { showOpenDialog(); };
   _prev.setTooltip("Previous preset");
   _next.setTooltip("Next preset");
@@ -136,6 +136,27 @@ void PresetBar::refresh() {
   if (_name.getButtonText() != name) {
     _name.setButtonText(name);
   }
+  // カートリッジのラベルの番号は、音色が変わったときだけ数え直す（フォルダを読むので）
+  const auto key = String(_processor.getCurrentProgram()) + "|" + _processor.getPresetFile().getFullPathName();
+  if (key != _labelKey) {
+    _labelKey = key;
+    const auto label = cartridgeLabel(_processor.getCurrentProgram(), _processor.getPresetFile(),
+                                      FactoryPresets::count(), _library.userPresets());
+    _name.getProperties().set(CARTRIDGE_TAG_PROPERTY, label.tag);
+    _name.getProperties().set(CARTRIDGE_COUNT_PROPERTY, label.count);
+    _name.repaint();
+  }
+}
+
+PresetBar::CartridgeLabel PresetBar::cartridgeLabel(int program, const File& file, int factoryCount,
+                                                    const Array<File>& users) {
+  const auto number = [](int n) { return String(n).paddedLeft('0', 2); };
+  if (file != File()) {
+    const int index = users.indexOf(file);
+    // フォルダの外から開いた音色は番号なし
+    return index < 0 ? CartridgeLabel{"USER", {}} : CartridgeLabel{"U" + number(index + 1), "/" + String(users.size())};
+  }
+  return {"P" + number(jlimit(0, jmax(0, factoryCount - 1), program) + 1), "/" + String(factoryCount)};
 }
 
 void PresetBar::resized() {

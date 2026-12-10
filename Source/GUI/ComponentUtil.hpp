@@ -160,8 +160,26 @@ class TextSlider : public ParameterWidget {
     label.setAlpha(alpha);
   }
 
+  // つまみの形（G24）: 上に名前、真ん中に回すつまみ（上下・左右のドラッグ）、下に値
+  void setKnob(bool knob) {
+    _knob = knob;
+    slider.setSliderStyle(knob ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
+    label.setJustificationType(knob ? Justification::centred : Justification::centredLeft);
+    resized();
+  }
+  bool isKnob() const { return _knob; }
+
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
+    if (_knob) {
+      label.setBounds(bounds.removeFromTop(KNOB_LABEL_HEIGHT));
+      slider.setTextBoxStyle(Slider::TextBoxBelow, false, bounds.getWidth(), KNOB_VALUE_HEIGHT);
+      // つまみの数値は LCD に直接書いた字に見せる（箱の地と枠は透明）
+      slider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+      slider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
+      slider.setBounds(bounds);
+      return;
+    }
     label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(0, LOCAL_MARGIN));
     slider.setBounds(bounds.reduced(LOCAL_MARGIN));
   }
@@ -173,7 +191,10 @@ class TextSlider : public ParameterWidget {
   virtual float getValue() { return (float)slider.getValue(); }
 
  private:
+  static constexpr int KNOB_LABEL_HEIGHT = 20;
+  static constexpr int KNOB_VALUE_HEIGHT = 20;
   TextSlider();
+  bool _knob = false;
   bool _dragging = false;
   std::function<void()> _sync;
 };
