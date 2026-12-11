@@ -280,6 +280,28 @@ class ProcessorTests : public UnitTest {
       expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
     }
 
+    beginTest("The release knob fades the note out after the key is let go");
+    {
+      // 素の音（音量の行なし = 押している間ずっと鳴る）を、余韻 0 と 600 ms で比べる
+      const auto tail = [this](float releaseMs) {
+        Fixture f;
+        f.processor.getPatch().setLayerTable(0, StepTable::Table{});
+        *f.processor.layerParameters()[0]->Release = releaseMs;
+        const int off = f.seconds(0.5);
+        const auto out = f.render(f.seconds(1.4), {Fixture::noteOn(0, 60), Fixture::noteOff(off, 60)});
+        expect(allFinite(out));
+        return std::array<float, 3>{rms(out, 0, off - f.seconds(0.1), off), rms(out, 0, off + f.seconds(0.1), off + f.seconds(0.2)),
+                                    peak(out, f.seconds(1.25), out.getNumSamples())};
+      };
+      const auto none = tail(0.0f);
+      const auto slow = tail(600.0f);
+      expectGreaterThan(none[0], 0.005f);
+      expectLessThan(none[1], none[0] * 0.1f, "0 ms stops right away");
+      expectGreaterThan(slow[1], slow[0] * 0.3f, "600 ms is still sounding 0.1 s later");
+      expectLessThan(slow[1], slow[0], "and getting quieter");
+      expectLessThan(slow[2], 1e-3f, "and silent after the fade");
+    }
+
     beginTest("Stereo output: centred content is identical on L and R, echo included");
     {
       Fixture f;

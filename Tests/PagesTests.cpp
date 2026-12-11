@@ -138,18 +138,18 @@ class PagesTests : public UnitTest {
       page.setBounds(0, 0, 570, 420);
       auto& patch = p.getPatch();
       page.selectRow(RowKind::Wave);
-      page.pickTile(3);  // Saw
-      expectEquals(page.brush(), 3);
-      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 3);
-      page.pickTile(5);  // Hit: 筆は前のまま
-      expectEquals(page.brush(), 3);
-      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 5);
+      page.pickTile(6);  // Saw
+      expectEquals(page.brush(), 6);
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 6);
+      page.pickTile(9);  // Hit: 筆は前のまま
+      expectEquals(page.brush(), 6);
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 9);
       patch.undoManager().clearUndoHistory();
       page.editStep(2, 0, true);
       expect(SimpleSteps::slotAt(patch.snapshot().layers[0], 2) == Wave::Slot::builtin(Wave::Shape::Saw));
       expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), -1);
       expect(patch.undo());
-      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 5);
+      expectEquals(SimpleSteps::matchWaveTile(patch.snapshot().layers[0]), 9);
       render(page);
     }
 
@@ -165,12 +165,12 @@ class PagesTests : public UnitTest {
       const auto shapeAt = [&](int step) { return SimpleSteps::slotAt(patch.snapshot().layers[0], step).shape; };
       patch.undoManager().clearUndoHistory();
 
-      expect(page.setStepShape(1, 2));  // Triangle
-      expect(shapeAt(1) == SimpleSteps::waveTileShape(2));
+      expect(page.setStepShape(1, 3));  // Triangle
+      expect(shapeAt(1) == SimpleSteps::waveTileShape(3));
       expect(shapeAt(0) == SimpleSteps::waveTileShape(0));
       expect(shapeAt(2) == SimpleSteps::waveTileShape(0));
-      expectEquals(page.brush(), 2);
-      expectEquals(page.stepShape(1), 2);
+      expectEquals(page.brush(), 3);
+      expectEquals(page.stepShape(1), 3);
       expect(patch.undo());
       expect(shapeAt(1) == SimpleSteps::waveTileShape(0));
       expect(!patch.undoManager().canUndo());
@@ -183,14 +183,14 @@ class PagesTests : public UnitTest {
       expectEquals(page.stepShape(1), SimpleSteps::waveTileCount() - 1);
 
       page.changeStepCount(+1);  // 4 → 8 マス（マス 4 は Square のまま）
-      // 4 種類まで: Square・Noise・Pulse・Triangle を使ったら Saw は塗れない
+      // 4 種類まで: Square・金属ノイズ・Pulse 25・Pulse 12.5 を使ったら Triangle は塗れない
       expect(page.setStepShape(2, 1));
       expect(page.setStepShape(3, 2));
       expect(!page.setStepShape(4, 3));
       expectEquals(page.stepShape(4), 0);
       page.cycleStepShape(4, +1);  // 使える形まで飛ばす
       expectEquals(page.stepShape(4), 1);
-      expect(!page.setStepShape(0, 5));  // 打撃は 1 マスには塗らない
+      expect(!page.setStepShape(0, 9));  // 打撃は 1 マスには塗らない
     }
 
     beginTest("Step bars: on the wave row a click picks, a drag paints, the wheel cycles");
@@ -243,6 +243,37 @@ class PagesTests : public UnitTest {
       page.changeSpeed(-1);
       expectEquals(p.voicingParameters.StepSpeed->get(), 50.0f);
       expect(places.count(p.voicingParameters.StepSpeed) == 1);
+    }
+
+    beginTest("Wave page: the release stepper moves the shown layer's release");
+    {
+      PluginProcessor p;
+      sana_gui::Places places;
+      sana_gui::WavePage page(p, places);
+      page.setBounds(0, 0, 570, 420);
+      auto& l1 = *p.layerParameters()[0];
+      auto& l2 = *p.layerParameters()[1];
+      expectEquals(l1.Release->get(), 0.0f);
+      page.changeRelease(-1);  // 0 より下はない
+      expectEquals(l1.Release->get(), 0.0f);
+      page.changeRelease(+1);
+      page.changeRelease(+1);
+      expectEquals(l1.Release->get(), 100.0f);
+      expect(page.releaseControl().text().contains("100"), page.releaseControl().text());
+      page.showLayer(1);
+      page.changeRelease(+1);
+      expectEquals(l2.Release->get(), 50.0f);
+      expectEquals(l1.Release->get(), 100.0f);
+      expect(page.releaseControl().text() == "50ms", page.releaseControl().text());
+      for (int i = 0; i < 20; ++i) {
+        page.changeRelease(+1);
+      }
+      expectEquals(l2.Release->get(), 5000.0f);
+      expectEquals(page.releaseControl().text(), String("5.0s"));
+      for (int layer = 0; layer < 2; ++layer) {
+        const auto* place = places.find(p.layerParameters()[(size_t)layer]->Release);
+        expect(place != nullptr && place->screen == sana_gui::Screen::Wave && place->layer == layer);
+      }
     }
 
     beginTest("Layer page: brightness writes a flat cutoff row, one undo per drag");

@@ -518,15 +518,6 @@ const VectorIcon* vectorIcon(const String& name) {
   if (name == "echo") return &echo;
   if (name == "reverb") return &reverb;
   if (name == "out") return &out;
-  // 音量の型（E4: 28x15 の線で形を描く）
-  static const VectorIcon pluck{"M1 13L3 2L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
-  static const VectorIcon hold{"M1 13L3 3H25L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
-  static const VectorIcon swell{"M1 13L26 3L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
-  static const VectorIcon tremolo{"M1 13L3 3L7 8L11 3L15 8L19 3L23 8L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
-  if (name == "env-pluck") return &pluck;
-  if (name == "env-hold") return &hold;
-  if (name == "env-swell") return &swell;
-  if (name == "env-tremolo") return &tremolo;
   return nullptr;
 }
 }  // namespace

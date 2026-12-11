@@ -161,6 +161,9 @@ constexpr float DISABLED_ALPHA = 0.6f;
 
 // ボタンの字の左に出すドット絵（console::drawPixelIcon の名前）を入れる properties のキー
 inline const Identifier PIXEL_ICON_PROPERTY{"pixelIcon"};
+// 型のタイル: 字の代わりに描く形（0〜1 の値の配列、1 が上）。TILE_LINE_PROPERTY が true なら折れ線、無ければ段の線
+inline const Identifier TILE_SHAPE_PROPERTY{"tileShape"};
+inline const Identifier TILE_LINE_PROPERTY{"tileLine"};
 // カートリッジのラベルの左の番号（P01・U03）と右の数（/20）を入れる properties のキー
 inline const Identifier CARTRIDGE_TAG_PROPERTY{"cartridgeTag"};
 inline const Identifier CARTRIDGE_COUNT_PROPERTY{"cartridgeCount"};

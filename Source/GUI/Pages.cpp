@@ -1,6 +1,7 @@
 #include "Pages.h"
 
 #include "../DSP/SimpleSteps.h"
+#include "../DSP/Waveforms.h"
 #include "../PluginProcessor.h"
 #include "Theme.h"
 
@@ -10,7 +11,7 @@ namespace {
 constexpr int MARGIN = SP_S;
 constexpr int BAR_HEIGHT = CONTROL_H + 2 * SP_XS;  // レイヤー・ステップ・速さの段
 constexpr int TAB_HEIGHT = CONTROL_H + 2 * SP_XS;  // 行のタブの段
-constexpr int HINT_HEIGHT = 18;
+constexpr int HINT_HEIGHT = CONTROL_H;  // ヒント（音量の行は右に余韻）
 constexpr int LABEL_WIDTH = 84;
 constexpr int LAYER_KNOB_H = 84;     // Layer 画面のつまみ（2 枚のパネルとフィルターを縦に入れる）
 constexpr int LAYER_SWITCH_W = 68;   // Layer 画面でつまみの左に置くスイッチの幅
@@ -83,6 +84,58 @@ void setOn(TextButton& button, bool on) {
   button.setClickingTogglesState(false);
   setButtonRole(button, ButtonRole::Toggle);
   button.setToggleState(on, dontSendNotification);
+}
+
+// 型タイルに描く形（0〜1、1 が上）。行の型は 16 ステップ、波形は 2 周ぶんの折れ線
+var tileShape(RowKind kind, int index) {
+  Array<var> points;
+  if (kind == RowKind::Wave) {
+    // 1 周を 32 点。ノイズは決まった乱数の線（金属ノイズは短い周期のくり返し）、打撃は前半ノイズ・後半矩形
+    constexpr int N = 32;
+    const bool hit = index >= SimpleSteps::waveTileCount();
+    const auto shape = hit ? Wave::Shape::NoiseLong : SimpleSteps::waveTileShape(index);
+    Random random(7);
+    float noise[N];
+    for (auto& v : noise) {
+      v = random.nextFloat();
+    }
+    Waveforms waves;
+    waves.setSampleRate(48000.0);
+    const float delta = MathConstants<float>::twoPi / (float)N;
+    for (int i = 0; i < N; ++i) {
+      if (hit && i >= N / 2) {
+        points.add((i - N / 2) % 8 < 4 ? 0.9f : 0.1f);
+      } else if (shape == Wave::Shape::NoiseLong) {
+        points.add(noise[i]);
+      } else if (shape == Wave::Shape::NoiseShort) {
+        points.add(noise[i % 5]);
+      } else {
+        const float v = jlimit(-1.0f, 1.0f, waves.render(Wave::Slot::builtin(shape), delta * (float)i, delta));
+        points.add((v + 1.0f) * 0.5f);
+      }
+    }
+    return points;
+  }
+  const auto row = SimpleSteps::makeTile(kind, index, 16);
+  const int n = row.isEmpty() ? 16 : (int)row.steps.size();
+  int lo = 0, hi = 0;
+  for (int v : row.steps) {
+    lo = std::min(lo, v);
+    hi = std::max(hi, v);
+  }
+  for (int i = 0; i < n; ++i) {
+    const int v = row.isEmpty() ? 0 : row.steps[(size_t)i];
+    float y = 0.5f;
+    if (kind == RowKind::Volume) {
+      y = (float)v / 15.0f;
+    } else if (kind == RowKind::Pitch) {
+      y = 0.5f + 0.5f * (float)v / (float)std::max({100, hi, -lo});
+    } else if (hi > lo) {
+      y = (float)(v - lo) / (float)(hi - lo);
+    }
+    points.add(y);
+  }
+  return points;
 }
 }  // namespace
 
@@ -183,6 +236,7 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
       _tree(p.getPatch().tree()),
       _steps(L("ステップ", "Steps")),
       _speed(L("速さ", "Speed")),
+      _release(L("余韻", "Release")),
       _bars(p.getPlayMonitor()) {
   setName("WavePage");
   for (int layer = 0; layer < Patch::LAYER_COUNT; ++layer) {
@@ -233,11 +287,19 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
   _speed.onStep = [this](int dir) { changeSpeed(dir); };
   addAndMakeVisible(_steps);
   addAndMakeVisible(_speed);
+  _release.onStep = [this](int dir) { changeRelease(dir); };
+  _release.minus().setTooltip(L("離した後の余韻を短く", "Shorter tail after release"));
+  _release.plus().setTooltip(L("離した後の余韻を長く", "Longer tail after release"));
+  addAndMakeVisible(_release);
+  for (int l = 0; l < Patch::LAYER_COUNT; ++l) {
+    places.add(p.layerParameters()[(size_t)l]->Release, {Screen::Wave, Box::Count, l, L("音量", "Volume"), L("余韻", "Release")});
+  }
   places.add(p.voicingParameters.StepSpeed, {Screen::Wave, Box::Count, -1, L("ステップ", "Steps"), L("速さ", "Speed")});
 
   _bars.onEdit = [this](int step, int value, bool first) { editStep(step, value, first); };
   _bars.onStepClick = [this](int step, Rectangle<int> cell) { showShapeMenu(step, cell); };
   _bars.onStepWheel = [this](int step, int dir) { cycleStepShape(step, dir); };
+  _bars.onRelease = [this](int step, bool first) { setReleaseStep(step, first); };
   addAndMakeVisible(_bars);
   _tiles.onPick = [this](int index) { pickTile(index); };
   addAndMakeVisible(_tiles);
@@ -304,12 +366,14 @@ void WavePage::refreshFromPatch() {
   setOn(_loop, loop);
   setOn(_once, !empty && !loop);
   _loop.setEnabled(!empty);
+  _release.setVisible(_row == RowKind::Volume);
   _once.setEnabled(!empty);
 
   // 棒に見えている数（この行の長さ。空の行なら全体の長さ）
   const int count = row.isEmpty() ? SimpleSteps::stepCount(_data) : _bars.count();
   _steps.setText(count > 0 ? String(count) : String("-"));
   refreshSpeed();
+  refreshRelease();
   repaint(_hint);
 }
 
@@ -317,19 +381,17 @@ void WavePage::refreshTiles(const Patch::Layer& layer) {
   const bool wave = _row == RowKind::Wave;
   if ((int)_row != _tileKind) {
     _tileKind = (int)_row;
-    StringArray names, tips;
+    StringArray names;
     for (const auto& tile : wave ? SimpleSteps::waveTiles() : SimpleSteps::tilesFor(_row)) {
       names.add(L(tile.ja, tile.en));
-      tips.add(L(tile.tipJa, tile.tipEn));
     }
     _tiles.setTitle(wave ? L("全部のマスをこの形に", "Set every step to") : L("型", "Pattern"));
-    _tiles.setTiles(names, tips);
-    // 音量の型は形の線を字の左に（VOLUME_TILES の順）
-    if (_row == RowKind::Volume) {
-      static const char* const icons[] = {"env-pluck", "env-hold", "env-swell", "env-tremolo"};
-      for (int i = 0; i < std::min(_tiles.tileCount(), (int)std::size(icons)); ++i) {
-        _tiles.tile(i).getProperties().set(PIXEL_ICON_PROPERTY, icons[i]);
-      }
+    _tiles.setTiles(names, names);
+    // 字の代わりに形だけを描く（名前はツールチップ）
+    for (int i = 0; i < _tiles.tileCount(); ++i) {
+      auto& props = _tiles.tile(i).getProperties();
+      props.set(TILE_SHAPE_PROPERTY, tileShape(_row, i));
+      props.set(TILE_LINE_PROPERTY, wave);
     }
   }
   _tiles.setCurrent(wave ? SimpleSteps::matchWaveTile(layer) : SimpleSteps::matchTile(_row, layer.table.row(_row)));
@@ -343,6 +405,44 @@ void WavePage::refreshSpeed() {
   } else {
     _speed.setText(String(roundToInt(percent)) + " %");
   }
+}
+
+namespace {
+// 余韻（ms）の段。◂ ▸ で 1 段ずつ動く
+constexpr std::array<float, 11> RELEASE_STEPS{0.0f, 50.0f, 100.0f, 200.0f, 300.0f, 500.0f, 800.0f, 1200.0f, 2000.0f, 3000.0f, 5000.0f};
+}  // namespace
+
+void WavePage::refreshRelease() {
+  const int ms = roundToInt(_processor.layerParameters()[(size_t)_layer]->Release->get());
+  // 幅が狭いので 1 秒からは秒で出す（300ms / 1.2s）
+  _release.setText(ms <= 0 ? String(L("なし", "Off")) : ms < 1000 ? String(ms) + "ms" : String((double)ms / 1000.0, 1) + "s");
+}
+
+void WavePage::changeRelease(int dir) {
+  auto* param = _processor.layerParameters()[(size_t)_layer]->Release;
+  const float now = param->get();
+  float next = now;
+  if (dir > 0) {
+    for (const auto v : RELEASE_STEPS) {
+      if (v > now + 0.5f) {
+        next = v;
+        break;
+      }
+    }
+  } else {
+    for (auto it = RELEASE_STEPS.rbegin(); it != RELEASE_STEPS.rend(); ++it) {
+      if (*it < now - 0.5f) {
+        next = *it;
+        break;
+      }
+    }
+  }
+  next = param->getNormalisableRange().snapToLegalValue(next);
+  if (exactlyEqual(next, now)) {
+    return;
+  }
+  setParameter(param, next);
+  refreshRelease();
 }
 
 void WavePage::status(const String& what) {
@@ -466,6 +566,21 @@ void WavePage::editStep(int step, int value, bool first) {
   status(L("ステップ ", "Step ") + String(step + 1) + " = " + String(value));
 }
 
+void WavePage::setReleaseStep(int step, bool first) {
+  auto data = _patch.snapshot();
+  auto& row = data.layers[(size_t)_layer].table.rows[(size_t)_row];
+  if (_row != RowKind::Volume || row.isEmpty()) {
+    return;
+  }
+  SimpleSteps::setRelease(row, _row, step);
+  if (first) {
+    _patch.beginTransaction("Release point");
+  }
+  _patch.setLayerTable(_layer, data.layers[(size_t)_layer].table);
+  const int now = SimpleSteps::releaseStep(row);
+  status(now >= 0 ? L("離すと ", "Release from step ") + String(now + 1) + L(" から先へ", "") : L("離す位置なし", "No release point"));
+}
+
 int WavePage::stepShape(int step) const {
   const auto data = _patch.snapshot();
   const auto& layer = data.layers[(size_t)_layer];
@@ -564,6 +679,12 @@ void WavePage::resized() {
   }
   _tiles.setBounds(area.removeFromBottom(TileStrip::STRIP_HEIGHT + SP_S).withTrimmedTop(SP_S));
   _hint = area.removeFromBottom(HINT_HEIGHT);
+  {
+    // 余韻は音量の行のときだけ、ヒントの右に出す（「300ms」が入る幅）
+    const int releaseWidth = SP_XS * 2 + _release.captionWidth() + Stepper::ARROW_WIDTH * 2 + 44;
+    _release.setBounds(_hint.removeFromRight(std::min(releaseWidth, _hint.getWidth() / 2)));
+    _hint.removeFromRight(SP_S);
+  }
   _bars.setBounds(area.withTrimmedTop(SP_S));
   // レイヤーがオフなら、棒の上の真ん中に「オンにする」を出す（上の段に置くと見落とす）
   if (_enableLayer.isVisible()) {
@@ -579,6 +700,8 @@ void WavePage::paint(Graphics& g) {
   g.setFont(dotFont(12.0f));
   const auto hint = _row == RowKind::Wave
                         ? L("マスを押す = 形を選ぶ・ホイール = 形を順に・なぞる = 同じ形で塗る", "Click a step to pick its shape, scroll to cycle, drag to paint")
+                    : _row == RowKind::Volume
+                        ? L("棒をなぞる = 値・番号を押す = 離した後に進む位置", "Drag the bars; click a step number to set the release point")
                         : L("棒を押す・なぞると値が変わりますわ", "Click or drag the bars to change the values");
   g.drawText(hint, _hint, Justification::centredLeft, true);
 }

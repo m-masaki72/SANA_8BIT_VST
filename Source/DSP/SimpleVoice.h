@@ -65,8 +65,10 @@ class SimpleVoice : public SynthesiserVoice {
     // リリース点へ飛んだ時の音量の段差を、短い時間で 0 へ戻す
     float jumpOffset = 0.0f;
     int jumpRemaining = 0;
-    // 止める前の短いフェードアウト（-1 はなし）
+    // 止める前のフェードアウト（-1 はなし）。長さは余韻のつまみ（最短は段差をつなぐ長さ）
     int fadeRemaining = -1;
+    int fadeLength = 1;
+    int releaseSamples = 1;  // ブロックの頭で決める余韻のサンプル数
 
     // ブロックの頭で決めるもの
     std::array<double, StepTable::ROW_COUNT> stepsPerSample{};
@@ -88,8 +90,8 @@ class SimpleVoice : public SynthesiserVoice {
     float cutoffHz() const;  // Cutoff 行・深さ・キー追従から
     void clear();
     void start(int note);
-    void release(int smooth);
-    void startFadeOut(int smooth);
+    void release(int smooth, int fade);
+    void startFadeOut(int samples);
   };
 
   void clear();
@@ -97,6 +99,7 @@ class SimpleVoice : public SynthesiserVoice {
   void release();
   void updateEnvParams();
   bool anyLayerActive() const;
+  int releaseSamplesOf(const Layer& l) const;
 
   const VoiceEngine* _engine;
   VoicingParameters* _voicingParamsPtr;

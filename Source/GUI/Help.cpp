@@ -81,6 +81,13 @@ const std::vector<Topic>& table() {
        "The sound's shape is the Shape row on the Wave screen. A tile below sets every step; clicking a step paints "
        "just that one.",
        Screen::Wave, Box::Count},
+      {"release",
+       {"余韻", "リリース", "release", "離した", "離すと", "tail"},
+       false,
+       "鍵盤を離した後の余韻は「波形をつくる」の画面で音量の行を開くと右下にある「余韻 ◂ ▸」で伸ばせますわ。音量の行の下の番号を押すと、離した後に進む位置も決められますの。",
+       "The tail after you let go is the Release ◂ ▸ at the bottom right of the Volume row on the Wave screen. Click a step number "
+       "under the Volume row to choose where it goes on release.",
+       Screen::Wave, Box::Count},
       {"vibrato",
        {"ビブラート", "vibrato", "揺ら", "ゆら"},
        false,

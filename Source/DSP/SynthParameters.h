@@ -273,6 +273,7 @@ class LayerParameters : public SynthParametersBase {
   AudioParameterFloat* ArpeggioDepth;   // %（Arpeggio 行の効き）
   AudioParameterFloat* PitchDepth;      // %（Pitch 行の効き）
   AudioParameterFloat* CutoffDepth;     // %（Cutoff 行の効き。0 で全開）
+  AudioParameterFloat* Release;         // ms（余韻: 鍵盤を離して音量の行が終わった後のフェードの長さ。0 で 5 ms）
 
   explicit LayerParameters(int layerIndex);
 

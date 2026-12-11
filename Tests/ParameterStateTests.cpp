@@ -40,9 +40,9 @@ class ParameterStateTests : public UnitTest {
       const int count = ids.size();
       ids.removeDuplicates(false);
       expectEquals(ids.size(), count);
-      // 全 129 個から、ホストに出さない v2 のつまみ 64 個（オシレーター 7・Sweep 2・波形メモリ 32・
+      // 全 131 個から、ホストに出さない v2 のつまみ 64 個（オシレーター 7・Sweep 2・波形メモリ 32・
       // Wave Pattern 16 + 4 + 3）を引いた数
-      expectEquals(count, 65);
+      expectEquals(count, 67);
     }
 
     beginTest("Parameter IDs used by saved projects still exist");

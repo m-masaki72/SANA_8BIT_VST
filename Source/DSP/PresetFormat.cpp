@@ -378,6 +378,7 @@ const std::vector<Key>& keys() {
       {"osc", "arpeggioDepth", "LAYER_ARPEGGIO_DEPTH"},
       {"osc", "pitchDepth", "LAYER_PITCH_DEPTH"},
       {"osc", "velocitySense", "LAYER_VELOCITY_SENSE"},
+      {"osc", "releaseTime", "LAYER_RELEASE"},
       {"osc", "vibratoOn", "VIBRATO_ENABLE"},
       {"osc", "vibratoDelay", "VIBRATO_ATTACK-DELEY-SWITCH"},
       {"osc", "vibratoDepth", "VIBRATO_DEPTH"},

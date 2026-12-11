@@ -151,12 +151,17 @@ void SimpleVoice::release() {
   isHeld = false;
   for (auto& l : layers) {
     if (l.active) {
-      l.release(smoothSamples);
+      l.release(smoothSamples, releaseSamplesOf(l));
     }
   }
 }
 
-void SimpleVoice::Layer::release(int smooth) {
+int SimpleVoice::releaseSamplesOf(const Layer& l) const {
+  const double seconds = (double)l.engine->releaseSeconds;
+  return std::max(smoothSamples, (int)std::lround(seconds * getSampleRate()));
+}
+
+void SimpleVoice::Layer::release(int smooth, int fade) {
   const float before = volumeGain(smooth);
   for (int i = 0; i < StepTable::ROW_COUNT; ++i) {
     cursors[(size_t)i].release(row((RowKind)i));
@@ -168,13 +173,14 @@ void SimpleVoice::Layer::release(int smooth) {
   // ノートオフ後に終わらない音量の行（空、またはリリース後もループする）は、ここで止める
   const auto& volume = row(RowKind::Volume);
   if (volume.isEmpty() || volume.isLoopActive(true)) {
-    startFadeOut(smooth);
+    startFadeOut(fade);
   }
 }
 
-void SimpleVoice::Layer::startFadeOut(int smooth) {
+void SimpleVoice::Layer::startFadeOut(int samples) {
   if (fadeRemaining < 0) {
-    fadeRemaining = smooth;
+    fadeLength = std::max(1, samples);
+    fadeRemaining = fadeLength;
   }
 }
 
@@ -184,7 +190,9 @@ float SimpleVoice::Layer::volumeGain(int smooth) const {
     gain += jumpOffset * (float)jumpRemaining / (float)smooth;
   }
   if (fadeRemaining >= 0) {
-    gain *= (float)fadeRemaining / (float)smooth;
+    // 短いフェード（段差をつなぐ長さ）はまっすぐ、余韻は 2 乗のカーブで自然に消す
+    const float t = (float)fadeRemaining / (float)fadeLength;
+    gain *= fadeLength > smooth ? t * t : t;
   }
   return std::max(0.0f, gain);
 }
@@ -236,6 +244,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
       l.cursors[(size_t)i].fit(r);
       l.stepsPerSample[(size_t)i] = 1.0 / (r.length.seconds(_engine->bpm) * (double)sampleRate) * _engine->stepSpeed;
     }
+    l.releaseSamples = releaseSamplesOf(l);
     l.useFilter = !l.row(RowKind::Cutoff).isEmpty();
     l.filter.setType(l.engine->filterType);
     l.fixedArpeggio = l.row(RowKind::Arpeggio).mode == (int)StepTable::ArpeggioMode::Fixed;
@@ -270,7 +279,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
           l.active = false;
           continue;
         }
-        l.startFadeOut(smoothSamples);
+        l.startFadeOut(l.releaseSamples);
       }
       if (l.fadeRemaining == 0) {
         l.active = false;
@@ -365,6 +374,7 @@ void SimpleVoice::Layer::clear() {
   jumpOffset = 0.0f;
   jumpRemaining = 0;
   fadeRemaining = -1;
+  fadeLength = 1;
   tableCents = 0.0f;
   tableFactor = 1.0f;
   vibratoAngle = 0.0f;

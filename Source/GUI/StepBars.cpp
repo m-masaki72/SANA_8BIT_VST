@@ -79,6 +79,11 @@ Rectangle<float> StepBars::barArea() const {
   return getLocalBounds().toFloat().withTrimmedTop(VALUE_ROW + 4.0f).withTrimmedBottom(NUMBER_ROW).reduced(2.0f, 0.0f);
 }
 
+Rectangle<float> StepBars::numberArea() const {
+  const auto area = barArea();
+  return {area.getX(), area.getBottom(), area.getWidth(), (float)getHeight() - area.getBottom()};
+}
+
 Rectangle<float> StepBars::cellBounds(int step) const {
   const auto area = barArea();
   const float cellWidth = area.getWidth() / (float)count();
@@ -216,6 +221,20 @@ void StepBars::paint(Graphics& g) {
       g.drawFittedText(text, label.toNearestInt(), Justification::centred, 1, 0.7f);
     }
   }
+  // 音量の行のリリース点: 破線と、番号の段の札（離すとここから先へ進む）
+  if (_kind == RowKind::Volume && !empty && row.releasePoint >= 0 && row.releasePoint < n) {
+    const float x = std::round(area.getX() + cellWidth * (float)row.releasePoint);
+    const auto light = colourOf(*this, lightTextColourId);
+    g.setColour(light.withAlpha(0.85f));
+    for (float y = area.getY(); y < area.getBottom(); y += 6.0f) {
+      g.fillRect(x - 1.0f, y, 2.0f, std::min(3.0f, area.getBottom() - y));
+    }
+    const auto tag = Rectangle<float>(x - 1.0f, area.getBottom() + 1.0f, std::max(cellWidth, 12.0f), NUMBER_ROW - 1.0f);
+    g.fillRect(tag);
+    g.setColour(colourOf(*this, lcdColourId));
+    g.setFont(dotFont(cellWidth >= 14.0f ? 10.0f : 8.0f));
+    g.drawText(String(row.releasePoint + 1), tag, Justification::centred, false);
+  }
   if (centred(_kind)) {
     // ゼロの線は目盛りより明るく、マスを塗った後に描く（格子に消されない）
     g.setColour(colourOf(*this, flowLineColourId).withAlpha(0.8f));
@@ -250,12 +269,33 @@ void StepBars::edit(Point<float> position, bool first) {
 void StepBars::mouseDown(const MouseEvent& e) {
   _lastStep = -1;
   _dragging = false;
+  _releasing = false;
+  const auto& row = _data.table.row(_kind);
+  if (_kind == RowKind::Volume && onRelease && !row.isEmpty() && numberArea().contains(e.position)) {
+    // 番号の段: そこをリリース点に。すでに印のある番号なら、動かさずに離したとき外す
+    _releasing = true;
+    _releaseStep = stepAt(e.position.x);
+    _releaseMoved = _releaseStep != row.releasePoint;
+    if (_releaseMoved) {
+      onRelease(_releaseStep, true);
+    }
+    return;
+  }
   if (_kind != RowKind::Wave) {
     edit(e.position, true);
   }
 }
 
 void StepBars::mouseDrag(const MouseEvent& e) {
+  if (_releasing) {
+    const int step = stepAt(e.position.x);
+    if (step != _releaseStep) {
+      onRelease(step, !_releaseMoved);
+      _releaseMoved = true;
+      _releaseStep = step;
+    }
+    return;
+  }
   if (_kind == RowKind::Wave && !_dragging) {
     // 波形の行は少し動かしてから塗り始める（その場で離せば形を選ぶメニュー）
     if (e.getDistanceFromDragStart() < (int)DRAG_START) {
@@ -268,6 +308,13 @@ void StepBars::mouseDrag(const MouseEvent& e) {
 }
 
 void StepBars::mouseUp(const MouseEvent& e) {
+  if (_releasing) {
+    if (!_releaseMoved && onRelease) {
+      onRelease(-1, true);
+    }
+    _releasing = false;
+    return;
+  }
   if (_kind == RowKind::Wave && !_dragging && onStepClick && barArea().expanded(0.0f, 6.0f).contains(e.position)) {
     const int step = stepAt(e.position.x);
     onStepClick(step, cellBounds(step).toNearestInt());

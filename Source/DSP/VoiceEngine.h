@@ -43,6 +43,7 @@ struct LayerEngine {
   float arpeggioDepth = 1.0f;
   float pitchDepth = 1.0f;
   float cutoffDepth = 1.0f;     // 0 で Cutoff 行の効きがなくなり全開になる
+  float releaseSeconds = 0.0f;  // 余韻（離した後のフェード。0 なら止める前の短いフェードだけ）
 };
 
 constexpr int ENGINE_LAYERS = 2;

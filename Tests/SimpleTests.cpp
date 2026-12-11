@@ -78,6 +78,26 @@ class SimpleStepsTests : public UnitTest {
       expect(empty.isEmpty(), "nothing to repeat");
     }
 
+    beginTest("A release point splits a repeating row: the part before it loops while held");
+    {
+      auto row = SimpleSteps::makeTile(RowKind::Volume, 0, 8);
+      expectEquals(SimpleSteps::releaseStep(row), -1);
+      SimpleSteps::setRelease(row, RowKind::Volume, 5);
+      expectEquals(SimpleSteps::releaseStep(row), 5);
+      expect(!SimpleSteps::loops(row), "a once row stays once");
+      SimpleSteps::setLoops(row, RowKind::Volume, true);
+      expectEquals(row.loopStart, 0);
+      expectEquals(row.loopEnd, 4);
+      SimpleSteps::setRelease(row, RowKind::Volume, 3);  // 動かしてもくり返しは手前まで
+      expectEquals(row.loopEnd, 2);
+      SimpleSteps::setRelease(row, RowKind::Volume, -1);  // 外すと行全体をくり返す
+      expectEquals(SimpleSteps::releaseStep(row), -1);
+      expectEquals(row.loopEnd, row.lastIndex());
+      Row empty;
+      SimpleSteps::setRelease(empty, RowKind::Volume, 2);
+      expectEquals(SimpleSteps::releaseStep(empty), -1);
+    }
+
     beginTest("Brightness is one flat cutoff row; 100 means no row");
     {
       Row cutoff;
@@ -123,7 +143,7 @@ class SimpleStepsTests : public UnitTest {
       expect(!SimpleSteps::paintWave(layer, 8, Wave::Shape::Saw, 8), "outside the row");
 
       Patch::Layer hit;
-      SimpleSteps::applyWaveTile(hit, 5, 16);
+      SimpleSteps::applyWaveTile(hit, (int)SimpleSteps::waveTiles().size() - 1, 16);
       expect(SimpleSteps::paintWave(hit, 5, Wave::Shape::Saw, 16), "a free slot after Hit");
     }
   }

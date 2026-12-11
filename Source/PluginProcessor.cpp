@@ -518,6 +518,7 @@ void PluginProcessor::updateVoiceEngine() {
     layer.arpeggioDepth = params->ArpeggioDepth->get() / 100.0f;
     layer.pitchDepth = params->PitchDepth->get() / 100.0f;
     layer.cutoffDepth = params->CutoffDepth->get() / 100.0f;
+    layer.releaseSeconds = params->Release->get() / 1000.0f;
   }
   voiceEngine.stepSpeed = (double)voicingParameters.StepSpeed->get() / 100.0;
 

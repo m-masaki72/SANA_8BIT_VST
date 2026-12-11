@@ -106,6 +106,10 @@
                       "type": "number",
                       "description": "Velocity-Sense, 0 to 100, default 100"
                     },
+                    "releaseTime": {
+                      "type": "number",
+                      "description": "Release, 0 to 5000, default 0"
+                    },
                     "vibratoOn": {
                       "type": "boolean",
                       "description": "Vibrato-Enable"

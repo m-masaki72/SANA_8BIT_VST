@@ -95,8 +95,11 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   void setLoops(bool loop);
   void changeStepCount(int dir);
   void changeSpeed(int dir);
+  void changeRelease(int dir);
   // 棒エディタの 1 歩を変える（first で Undo の 1 操作を始める）
   void editStep(int step, int value, bool first);
+  // 音量の行のリリース点を step に（-1 = 外す）。first で Undo の 1 操作を始める
+  void setReleaseStep(int step, bool first);
   // 波形の行で、マスに塗る形（waveTiles の番号）
   int brush() const { return _brush; }
   // 波形の行の 1 マスだけを形 shape（waveTiles の番号、打撃は除く）にする。筆もその形にする。
@@ -111,6 +114,7 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   TileStrip& tiles() { return _tiles; }
   Stepper& stepsControl() { return _steps; }
   Stepper& speedControl() { return _speed; }
+  Stepper& releaseControl() { return _release; }
   TextButton& layerButton(int layer) { return _layerButtons[(size_t)layer]; }
   TextButton& rowButton(int index) { return _rowButtons[(size_t)index]; }
   TextButton& loopButton() { return _loop; }
@@ -134,12 +138,14 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   void handleAsyncUpdate() override { refreshFromPatch(); }
   void timerCallback() override {
     refreshSpeed();
+    refreshRelease();
     refreshLayerEnabled();
   }
   void refreshLayerEnabled();
   void showShapeMenu(int step, Rectangle<int> cell);
   void refreshTiles(const Patch::Layer& layer);
   void refreshSpeed();
+  void refreshRelease();
   int length() const;
   void status(const String& what);
 
@@ -153,7 +159,7 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   Patch::Data _data;
 
   std::array<TextButton, Patch::LAYER_COUNT> _layerButtons;
-  Stepper _steps, _speed;
+  Stepper _steps, _speed, _release;
   std::array<TextButton, 4> _rowButtons;
   TextButton _loop, _once;
   TextButton _enableLayer;

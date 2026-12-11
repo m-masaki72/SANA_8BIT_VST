@@ -938,6 +938,30 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
     }
     return;
   }
+  if (const auto* shape = button.getProperties()[TILE_SHAPE_PROPERTY].getArray(); shape != nullptr && shape->size() > 1) {
+    // 型のタイル: 字の代わりに形だけ（字は読み上げとツールチップに残る）
+    const auto box = area.reduced(jmin(10.0f, area.getWidth() * 0.18f), jmax(4.0f, area.getHeight() * 0.22f));
+    const bool line = button.getProperties()[TILE_LINE_PROPERTY];
+    const int n = shape->size();
+    const auto yOf = [&](int i) { return box.getBottom() - box.getHeight() * jlimit(0.0f, 1.0f, (float)(*shape)[i]); };
+    Path path;
+    if (line) {
+      for (int i = 0; i < n; ++i) {
+        const float x = box.getX() + box.getWidth() * (float)i / (float)(n - 1);
+        i == 0 ? path.startNewSubPath(x, yOf(i)) : path.lineTo(x, yOf(i));
+      }
+    } else {
+      const float w = box.getWidth() / (float)n;
+      path.startNewSubPath(box.getX(), yOf(0));
+      for (int i = 0; i < n; ++i) {
+        path.lineTo(box.getX() + w * (float)i, yOf(i));
+        path.lineTo(box.getX() + w * (float)(i + 1), yOf(i));
+      }
+    }
+    g.setColour(colour);
+    g.strokePath(path, PathStrokeType(2.0f, PathStrokeType::mitered, PathStrokeType::square));
+    return;
+  }
   area = area.reduced(jmin(6.0f, area.getHeight() * 0.25f), 1.0f);
   const auto text = button.getButtonText();
   if (area.getWidth() <= 0.0f || text.isEmpty()) {

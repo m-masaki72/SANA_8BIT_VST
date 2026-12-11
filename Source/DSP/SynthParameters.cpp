@@ -302,11 +302,12 @@ LayerParameters::LayerParameters(int layerIndex) {
   ArpeggioDepth = new AudioParameterFloat(prefix + "LAYER_ARPEGGIO_DEPTH", name + "Arpeggio-Depth", percent, 100.0f);
   PitchDepth = new AudioParameterFloat(prefix + "LAYER_PITCH_DEPTH", name + "Pitch-Depth", percent, 100.0f);
   CutoffDepth = new AudioParameterFloat(prefix + "LAYER_CUTOFF_DEPTH", name + "Cutoff-Depth", percent, 100.0f);
+  Release = new AudioParameterFloat(prefix + "LAYER_RELEASE", name + "Release", {0.0f, 5000.0f, 1.0f, 0.35f}, 0.0f);
 }
 
 ParameterList LayerParameters::getParameters() {
-  return {Enable,        Level,          DetuneSemi,    DetuneCent, Pan,        FilterType, Resonance,
-          VelocitySense, CutoffKeytrack, ArpeggioDepth, PitchDepth, CutoffDepth};
+  return {Enable,        Level,          DetuneSemi,    DetuneCent, Pan,         FilterType, Resonance,
+          VelocitySense, CutoffKeytrack, ArpeggioDepth, PitchDepth, CutoffDepth, Release};
 }
 
 //-----------------------------------------------------------------------------------------
