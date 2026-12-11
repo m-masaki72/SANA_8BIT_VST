@@ -134,6 +134,7 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   sana_gui::console::ScreenGlass _pageGlass, _aiGlass;  // いちばん上に重ねる
   Rectangle<int> _header, _flowTray, _pageScreen, _footer, _statusLcd, _brand, _speaker;
   bool _voiceAvailable = false;  // Standalone のときだけ声を出せる
+  bool _clickPressed = false;    // 押す音を鳴らした（離すときはボタンが無効・隠れになっていても鳴らす）
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorGUI)
 };

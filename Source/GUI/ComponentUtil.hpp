@@ -166,6 +166,12 @@ class TextSlider : public ParameterWidget {
     slider.setSliderStyle(knob ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
     label.setJustificationType(knob ? Justification::centred : Justification::centredLeft);
     label.setMinimumHorizontalScale(knob ? 0.6f : 0.0f);  // 狭いつまみの名前は字を詰めて収める
+    if (!knob) {
+      // 横のスライダーに戻す: 値の欄は左、地と枠はテーマの色（Slider の既定の大きさ）
+      slider.setTextBoxStyle(Slider::TextBoxLeft, false, 80, 20);
+      slider.removeColour(Slider::textBoxBackgroundColourId);
+      slider.removeColour(Slider::textBoxOutlineColourId);
+    }
     resized();
   }
   bool isKnob() const { return _knob; }

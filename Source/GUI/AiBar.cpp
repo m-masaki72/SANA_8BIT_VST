@@ -14,7 +14,6 @@ const int BUTTON_HEIGHT = CONTROL_H;
 const int INPUT_HEIGHT = 44;
 const int SEND_WIDTH = 52;
 const int SEND_SIZE = 40;  // 丸い送るキーの直径
-const int SCREEN_PAD = 6;  // ベゼルの幅
 const int SESSION_CHARACTER_HEIGHT = 56;  // 案を聴いている間のキャラクター
 const int LOG_MIN_HEIGHT = 40;            // 案があってもやりとりの欄に残す高さ
 const int POLL_MS = 100;
@@ -456,7 +455,7 @@ void AiBar::resized() {
   area.removeFromTop(SP_M);
   {
     auto input = area.removeFromBottom(INPUT_HEIGHT);
-    // 送るは丸い橙のキー（下に PUSH の印刷）
+    // 送るは丸い橙のキー
     auto send = input.removeFromRight(SEND_WIDTH);
     _send.setBounds(send.withSizeKeepingCentre(SEND_SIZE, SEND_SIZE).withY(send.getY()));
     _instruction.setBounds(input.withTrimmedRight(SP_S));

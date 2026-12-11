@@ -117,6 +117,8 @@ class CharacterView : public Component, private Timer {
   double now() const { return _clock(); }
   // 見えている間だけ動く（テスト用）
   bool running() const { return isTimerRunning(); }
+  // 絵が変わって描き直した回数（テスト用。変わらない tick では描き直さない）
+  int redrawCount() const { return _redraws; }
   // 新しく話したとき（tick の中から）。声を鳴らすのに使う
   std::function<void(const String&)> onSpeak;
 
@@ -135,6 +137,8 @@ class CharacterView : public Component, private Timer {
   std::function<double()> _clock = [] { return Time::getMillisecondCounterHiRes(); };
   double _now = 0.0;
   int _heard = 0;
+  String _drawn;  // いま描いてある絵（ポーズ・コマ・せりふ）。同じなら描き直さない
+  int _redraws = 0;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CharacterView)
 };

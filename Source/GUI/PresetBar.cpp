@@ -125,6 +125,7 @@ File PresetBar::saveAs(const String& name) {
   const auto file = _library.save(trimmed, _processor.presetJson(trimmed));
   if (file != File()) {
     _processor.setPresetSource(file.getFileNameWithoutExtension(), file);
+    _labelKey.clear();  // 同じファイルへの上書きでも、ユーザー音色の数と番号を数え直す
     refresh();
   }
   return file;

@@ -1,6 +1,7 @@
 #include "EditorGUI.h"
 
 #include "PluginProcessor.h"
+#include <utility>
 
 namespace {
 const float KEY_WIDTH = 32.0f;
@@ -443,11 +444,13 @@ bool EditorGUI::makesClickSound(const Component& component) {
 void EditorGUI::mouseDown(const MouseEvent& e) {
   if (_voiceAvailable && _settings.clickSound && e.eventComponent != nullptr && makesClickSound(*e.eventComponent)) {
     _processor.getClickSound().press();
+    _clickPressed = true;
   }
 }
 
-void EditorGUI::mouseUp(const MouseEvent& e) {
-  if (_voiceAvailable && _settings.clickSound && e.eventComponent != nullptr && makesClickSound(*e.eventComponent)) {
+void EditorGUI::mouseUp(const MouseEvent&) {
+  // ボタンの onClick は先に動くので、押した結果ボタンが無効になっても、押す音を鳴らしたなら離す音も鳴らす
+  if (std::exchange(_clickPressed, false)) {
     _processor.getClickSound().release();
   }
 }

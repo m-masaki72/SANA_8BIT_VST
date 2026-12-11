@@ -361,7 +361,14 @@ void CharacterView::tick() {
       onSpeak(_brain.lastLine());
     }
   }
-  repaint();
+  // 30 fps で回すが、描き直すのは絵が変わったときだけ（筐体のガラスと LCD を毎回描かない）
+  const auto pose = _brain.pose(_now);
+  const auto drawn = String((int)pose) + "|" + String((int)std::fmod(_now / frameMs(pose), 1.0e6)) + "|" + _brain.speech(_now);
+  if (drawn != _drawn) {
+    _drawn = drawn;
+    ++_redraws;
+    repaint();
+  }
 }
 
 void CharacterView::paint(Graphics& g) {

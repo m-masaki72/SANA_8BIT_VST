@@ -5,11 +5,15 @@
 namespace sana_gui::console {
 
 namespace {
-// 敷き詰める小さな模様（メッセージスレッドだけで作る。毎回作り直さない）
-struct Textures {
+// 敷き詰める小さな模様（メッセージスレッドだけで作る。毎回作り直さない）。
+// 画像は Direct2D のネイティブ画像になりうるので、関数の static ではなく JUCE の終了処理の中で消す（DLL を外すときに消すと落ちうる）
+struct Textures : public DeletedAtShutdown {
   Image grain;      // 筐体: ざらつき＋印刷のドット（6px おき）
   Image pixelGrid;  // 液晶: 画素の格子（3px おき）
   Image scanlines;  // ガラス: 走査線（3px おき）
+
+  ~Textures() override { clearSingletonInstance(); }
+  JUCE_DECLARE_SINGLETON_INLINE(Textures, false)
 
   Textures() {
     constexpr int GRAIN = 48;
@@ -52,10 +56,7 @@ struct Textures {
   }
 };
 
-const Textures& textures() {
-  static const Textures t;
-  return t;
-}
+const Textures& textures() { return *Textures::getInstance(); }
 
 void fillTiled(Graphics& g, const Image& image, Rectangle<float> r, float radius) {
   g.setFillType(FillType(image, AffineTransform::translation(std::floor(r.getX()), std::floor(r.getY()))));
@@ -136,7 +137,7 @@ void drawShell(Graphics& g, Rectangle<float> r, const Component& c, float radius
   g.setColour(shell);
   g.fillRoundedRectangle(r, radius);
   // 上から光が当たり、下ほど少し沈む
-  g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.06f), 0.0f, r.getY(), Colour(0x470c0628), 0.0f,
+  g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.06f), 0.0f, r.getY(), shell.darker(0.8f).withAlpha(0.28f), 0.0f,
                                    r.getBottom(), false));
   g.fillRoundedRectangle(r, radius);
   // 左上のつや

@@ -831,9 +831,10 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
   const auto role = buttonRole(button);
   const auto font = buttonFont(button, _surface);
   g.setFont(font);
-  const bool on = button.getToggleState();
   const bool enabled = button.isEnabled();
   const bool keycap = isKeycap(_surface, role);
+  // キーの面（drawKeycap）と同じく、Action のキーは切り替えの状態を見ない（面と字の色をそろえる）
+  const bool on = button.getToggleState() && !(keycap && role == ButtonRole::Action);
   if (role == ButtonRole::Cartridge) {
     const bool hover = button.isOver() && !shouldDrawButtonAsDown;
     console::drawCartridgeText(g, button.getLocalBounds().toFloat(), button, cartridgeLift(hover, shouldDrawButtonAsDown),

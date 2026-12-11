@@ -405,6 +405,9 @@ class PagesTests : public UnitTest {
       render(panel);
       panel.setKnobs(false);
       expect(dynamic_cast<TextSlider&>(panel.item(1)).slider.isHorizontal());
+      // 値の欄も左に戻り、地の色はテーマのもの
+      expect(dynamic_cast<TextSlider&>(panel.item(1)).slider.getTextBoxPosition() == Slider::TextBoxLeft);
+      expect(!dynamic_cast<TextSlider&>(panel.item(1)).slider.isColourSpecified(Slider::textBoxBackgroundColourId));
       expectEquals(panel.preferredHeight(), plainHeight);
 
       // エフェクトの画面のパネルはつまみ

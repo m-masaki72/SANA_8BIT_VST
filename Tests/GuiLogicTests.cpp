@@ -221,6 +221,8 @@ class GuiLogicTests : public UnitTest {
 
       TextButton button("Wave");
       button.setLookAndFeel(&lf);
+      // 切り替えのボタンは Toggle（Action のキーは面も字も切り替えの状態を見ない）
+      sana_gui::setButtonRole(button, sana_gui::ButtonRole::Toggle);
       button.setClickingTogglesState(true);
       button.setBounds(0, 0, 80, 24);
       const auto off = render(button);

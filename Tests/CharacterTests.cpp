@@ -296,6 +296,14 @@ class CharacterTests : public UnitTest {
       view.tick();
       expect(view.brain().pose(now) == Pose::Sleeping);
       render(view);
+      // 同じ時刻の tick では絵が変わらないので描き直さない。時間が進んでコマが変われば描き直す
+      const int redraws = view.redrawCount();
+      view.tick();
+      view.tick();
+      expectEquals(view.redrawCount(), redraws);
+      now += 5000.0;
+      view.tick();
+      expect(view.redrawCount() > redraws, "a new frame is redrawn");
       view.setVisible(false);
       expect(!view.running());
     }

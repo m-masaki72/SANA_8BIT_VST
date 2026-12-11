@@ -131,7 +131,8 @@ class AiBar : public Component, private Timer {
   void setCharacterHeight(int height);
   // 画面（ベゼル込み）・液晶・キャラクターの場所（この部品の座標）
   Rectangle<int> screenBounds() const { return _screen; }
-  Rectangle<int> screenLcd() const { return _screen.reduced(6); }
+  static constexpr int SCREEN_PAD = 6;  // ベゼルの幅
+  Rectangle<int> screenLcd() const { return _screen.reduced(SCREEN_PAD); }
   Rectangle<int> characterBounds() const { return _characterArea; }
   // 並べ直したとき（ガラスとキャラクターを合わせる）
   std::function<void()> onLayout;

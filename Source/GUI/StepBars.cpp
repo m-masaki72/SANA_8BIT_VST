@@ -134,16 +134,14 @@ void StepBars::paint(Graphics& g) {
   const auto range = StepTable::rangeOf(_kind);
   const float span = (float)std::max(1, range.max - range.min);
   const float cellWidth = area.getWidth() / (float)n;
-  const float valueHeight = area.getHeight() / span;
-  const float unit = valueHeight * std::ceil(SEGMENT_MIN / valueHeight);
-
   g.setColour(colourOf(*this, panelOutlineColourId));
   drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
-  const float zeroY = area.getBottom() - area.getHeight() * (0.0f - (float)range.min) / span;
-  if (centred(_kind)) {
-    g.setColour(colourOf(*this, flowLineColourId));  // ゼロの線は目盛りより明るく
-    g.drawHorizontalLine(roundToInt(zeroY), area.getX(), area.getRight());
+  if (area.getHeight() < 1.0f || area.getWidth() < 1.0f) {
+    return;  // 縮めすぎて棒の場所がない（区切りの計算が 0 割りになる）
   }
+  const float valueHeight = area.getHeight() / span;
+  const float unit = valueHeight * std::ceil(SEGMENT_MIN / valueHeight);
+  const float zeroY = area.getBottom() - area.getHeight() * (0.0f - (float)range.min) / span;
   // ループの範囲は下に細い帯で
   if (!empty && row.hasLoop()) {
     g.setColour(accent.withAlpha(0.35f));
@@ -179,6 +177,10 @@ void StepBars::paint(Graphics& g) {
     g.setColour(colour);
     if (centred(_kind)) {
       fillSegments(g, cell, zeroY, y, unit);
+      if (value == 0) {
+        // 0 も空のマスと見分けられるよう、軸の上に印を置く
+        g.fillRect(cell.withTop(zeroY - 1.5f).withHeight(3.0f));
+      }
     } else {
       fillSegments(g, cell, area.getBottom(), y, unit);
       // 0 でも見えるように底に印を残す
@@ -198,6 +200,11 @@ void StepBars::paint(Graphics& g) {
       const auto text = _kind == RowKind::Pitch && value != 0 ? String(value) : (value > 0 && centred(_kind) ? "+" + String(value) : String(value));
       g.drawFittedText(text, label.toNearestInt(), Justification::centred, 1, 0.7f);
     }
+  }
+  if (centred(_kind)) {
+    // ゼロの線は目盛りより明るく、マスを塗った後に描く（格子に消されない）
+    g.setColour(colourOf(*this, flowLineColourId).withAlpha(0.8f));
+    g.drawHorizontalLine(roundToInt(zeroY), area.getX(), area.getRight());
   }
 }
 
