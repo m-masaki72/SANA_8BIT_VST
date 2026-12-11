@@ -12,6 +12,9 @@ constexpr int BAR_HEIGHT = CONTROL_H + 2 * SP_XS;  // レイヤー・ステッ�
 constexpr int TAB_HEIGHT = CONTROL_H + 2 * SP_XS;  // 行のタブの段
 constexpr int HINT_HEIGHT = 18;
 constexpr int LABEL_WIDTH = 84;
+constexpr int LAYER_KNOB_H = 84;     // Layer 画面のつまみ（2 枚のパネルとフィルターを縦に入れる）
+constexpr int LAYER_SWITCH_W = 68;   // Layer 画面でつまみの左に置くスイッチの幅
+constexpr int SETTINGS_KNOB_H = 96;  // Settings 画面のつまみ
 constexpr int CARD_TITLE_HEIGHT = 26;
 constexpr int EFFECT_CARD_HEIGHT = 48;
 constexpr int TYPE_WIDTH = 112;
@@ -643,6 +646,9 @@ LayerPage::LayerPage(PluginProcessor& p, Places& places) {
     const auto filterGroup = L("フィルター", "Filter");
     places.add(params.FilterType, {Screen::Layer, box, layer, filterGroup, L("種類", "Type")});
     places.add(params.Resonance, {Screen::Layer, box, layer, filterGroup, L("クセ", "Resonance")});
+    // 量はつまみで回す（G26）。縦が狭いのでスイッチは左、つまみは右に 1 行で並べる
+    _balance[(size_t)layer]->setKnobs(true, 4, LAYER_KNOB_H, LAYER_SWITCH_W);
+    _vibrato[(size_t)layer]->setKnobs(true, 3, LAYER_KNOB_H, LAYER_SWITCH_W);
     addAndMakeVisible(*_balance[(size_t)layer]);
     addAndMakeVisible(*_vibrato[(size_t)layer]);
     addAndMakeVisible(*_filters[(size_t)layer]);
@@ -890,6 +896,7 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
   }
   for (auto& panel : _panels) {
     panel->setLabelWidth(100);
+    panel->setKnobs(true, 5, SETTINGS_KNOB_H);  // 量はつまみで回す（G26）
     addAndMakeVisible(*panel);
   }
   _close.setButtonText(L("閉じる", "Close"));

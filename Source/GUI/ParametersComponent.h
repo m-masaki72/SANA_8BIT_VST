@@ -118,7 +118,9 @@ class ParameterListPanel : public BaseComponent {
   // 今出している項目がちょうど入る高さ
   int preferredHeight() const;
   // スライダーをつまみにする（G24）。スイッチと選択欄は上に 1 行ずつ、つまみはその下に KNOB_COLUMNS 個ずつ並べる
-  void setKnobs(bool knobs);
+  // columns / height で 1 行の数とつまみの高さを変えられる。sideWidth > 0 なら行は左の幅 sideWidth に積み、
+  // つまみはその右に並べる（縦の狭い画面用、G26）
+  void setKnobs(bool knobs, int columns = sana_gui::KNOB_COLUMNS, int height = sana_gui::KNOB_H, int sideWidth = 0);
   bool hasKnobs() const { return _knobs; }
 
   int itemCount() const { return (int)_items.size(); }
@@ -147,4 +149,7 @@ class ParameterListPanel : public BaseComponent {
   int _basic = 0;
   bool _expanded = false;
   bool _knobs = false;
+  int _knobColumns = sana_gui::KNOB_COLUMNS;
+  int _knobHeight = sana_gui::KNOB_H;
+  int _sideWidth = 0;
 };

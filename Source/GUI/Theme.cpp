@@ -992,6 +992,7 @@ void SanaLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int
 Label* SanaLookAndFeel::createSliderTextBox(Slider& slider) {
   auto* label = LookAndFeel_V4::createSliderTextBox(slider);
   label->setFont(dotFont(FONT_DOT));  // 数値はドット絵フォント
+  label->setMinimumHorizontalScale(0.6f);  // 狭いつまみの値は「…」で切らずに字を詰める
   label->setColour(Label::outlineColourId, Colours::transparentBlack);
   label->setColour(Label::outlineWhenEditingColourId, findColour(accentColourId));
   return label;

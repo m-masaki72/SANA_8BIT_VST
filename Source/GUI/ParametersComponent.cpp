@@ -172,8 +172,11 @@ bool isKnob(ParameterWidget& widget) {
 }
 }  // namespace
 
-void ParameterListPanel::setKnobs(bool knobs) {
+void ParameterListPanel::setKnobs(bool knobs, int columns, int height, int sideWidth) {
+  _sideWidth = std::max(sideWidth, 0);
   _knobs = knobs;
+  _knobColumns = std::max(columns, 1);
+  _knobHeight = height;
   for (auto& item : _items) {
     // 押して増減する数（IncDec）はつまみにしない
     auto* slider = dynamic_cast<TextSlider*>(item.get());
@@ -189,31 +192,37 @@ int ParameterListPanel::preferredHeight() const {
   for (int i = 0; i < shownCount(); ++i) {
     (isKnob(*_items[(size_t)i]) ? knobs : rows) += 1;
   }
-  const int knobRows = (knobs + sana_gui::KNOB_COLUMNS - 1) / sana_gui::KNOB_COLUMNS;
-  return heightFor(rows) + knobRows * sana_gui::KNOB_H;
+  const int knobRows = (knobs + _knobColumns - 1) / _knobColumns;
+  if (_sideWidth > 0 && rows > 0 && knobs > 0) {
+    return heightFor(0) + std::max(rows * rowHeight(), knobRows * _knobHeight);
+  }
+  return heightFor(rows) + knobRows * _knobHeight;
 }
 
 void ParameterListPanel::resized() {
   const auto compHeight = rowHeight();
   auto bounds = contentBounds();
   // 行（スイッチ・選択欄・スライダー）を上から、つまみはその下に格子で
-  std::vector<ParameterWidget*> knobs;
+  std::vector<ParameterWidget*> knobs, rows;
   for (int i = 0; i < shownCount(); ++i) {
     auto& item = *_items[(size_t)i];
-    if (isKnob(item)) {
-      knobs.push_back(&item);
-    } else {
-      item.setBounds(bounds.removeFromTop(compHeight));
-    }
+    (isKnob(item) ? knobs : rows).push_back(&item);
+  }
+  const bool beside = _sideWidth > 0 && !rows.empty() && !knobs.empty();
+  auto rowArea = beside ? bounds.removeFromLeft(_sideWidth) : bounds;
+  for (auto* row : rows) {
+    row->setBounds(rowArea.removeFromTop(compHeight));
   }
   if (knobs.empty()) {
     return;
   }
-  bounds.removeFromTop(sana_gui::SP_S);
-  const int width = bounds.getWidth() / sana_gui::KNOB_COLUMNS;
-  for (size_t i = 0; i < knobs.size(); i += (size_t)sana_gui::KNOB_COLUMNS) {
-    auto row = bounds.removeFromTop(sana_gui::KNOB_H);
-    for (size_t j = i; j < std::min(knobs.size(), i + (size_t)sana_gui::KNOB_COLUMNS); ++j) {
+  if (!beside) {
+    bounds = rowArea.withTrimmedTop(sana_gui::SP_S);
+  }
+  const int width = bounds.getWidth() / _knobColumns;
+  for (size_t i = 0; i < knobs.size(); i += (size_t)_knobColumns) {
+    auto row = bounds.removeFromTop(_knobHeight);
+    for (size_t j = i; j < std::min(knobs.size(), i + (size_t)_knobColumns); ++j) {
       knobs[j]->setBounds(row.removeFromLeft(width).reduced(sana_gui::SP_S, 0));
     }
   }

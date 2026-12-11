@@ -165,6 +165,7 @@ class TextSlider : public ParameterWidget {
     _knob = knob;
     slider.setSliderStyle(knob ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
     label.setJustificationType(knob ? Justification::centred : Justification::centredLeft);
+    label.setMinimumHorizontalScale(knob ? 0.6f : 0.0f);  // 狭いつまみの名前は字を詰めて収める
     resized();
   }
   bool isKnob() const { return _knob; }

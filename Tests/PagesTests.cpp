@@ -414,6 +414,54 @@ class PagesTests : public UnitTest {
         auto* effect = dynamic_cast<ParameterListPanel*>(&editor.effectsPage().panel(box));
         expect(effect != nullptr && effect->hasKnobs(), "effects panels use knobs");
       }
+
+      // レイヤーと設定の画面もつまみ（G26）。どのパネルも画面に、どの項目もパネルに収まる
+      for (Component* page : {(Component*)&editor.layerPage(), (Component*)&editor.settingsPage()}) {
+        expect(!page->getLocalBounds().isEmpty());
+        int panels = 0;
+        for (auto* child : page->getChildren()) {
+          auto* list = dynamic_cast<ParameterListPanel*>(child);
+          if (list == nullptr) {
+            continue;
+          }
+          ++panels;
+          expect(list->hasKnobs(), page->getName() + " panels use knobs");
+          expect(page->getLocalBounds().contains(list->getBounds()), page->getName() + ": a panel fits in the page");
+          expect(list->getHeight() >= list->preferredHeight(), page->getName() + ": a panel gets its full height");
+          for (int i = 0; i < list->shownCount(); ++i) {
+            expect(list->getLocalBounds().contains(list->item(i).getBounds()), page->getName() + ": an item fits in its panel");
+          }
+        }
+        expect(panels >= 3, "the page has its panels");
+      }
+    }
+
+    beginTest("Knobs can sit to the right of the rows (G26)");
+    {
+      PluginProcessor p;
+      ParameterListPanel panel("TEST", {{p.vibratoParameters.VibratoEnable, "On", ""},
+                                        {p.vibratoParameters.VibratoAmount, "Depth", ""},
+                                        {p.vibratoParameters.VibratoSpeed, "Speed", "Hz"},
+                                        {p.vibratoParameters.VibratoAttackDeleySwitch, "Delay", ""},
+                                        {p.vibratoParameters.VibratoAttackTime, "Time", "sec"}});
+      panel.setKnobs(true, 3, 80, 70);
+      // 行 2 つ（48）よりつまみ 1 段（80）が高いので、高さはつまみで決まる
+      expectEquals(panel.preferredHeight(), BaseComponent::heightFor(0) + 80);
+      panel.setBounds(0, 0, 300, panel.preferredHeight());
+      const auto sw = panel.item(0).getBounds();
+      const auto delay = panel.item(3).getBounds();
+      const auto depth = panel.item(1).getBounds();
+      const auto time = panel.item(4).getBounds();
+      expectEquals(sw.getWidth(), 70);
+      expectEquals(delay.getY(), sw.getBottom());
+      expect(depth.getX() >= sw.getRight() && depth.getY() == sw.getY(), "knobs start to the right of the rows, at the top");
+      expectEquals(time.getY(), depth.getY());
+      expect(panel.getLocalBounds().contains(time), "the last knob fits");
+      // 行かつまみの片方しかなければ、ふつうの並べ方
+      ParameterListPanel knobsOnly("TEST", {{p.vibratoParameters.VibratoAmount, "Depth", ""}});
+      knobsOnly.setKnobs(true, 3, 80, 70);
+      expectEquals(knobsOnly.preferredHeight(), BaseComponent::heightFor(0) + 80);
+      render(panel);
     }
 
     beginTest("PlayMonitor gets the newest voice's step per layer and row, -1 when silent");
