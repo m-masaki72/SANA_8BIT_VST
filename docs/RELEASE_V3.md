@@ -14,8 +14,8 @@
 
 ## 1. PR をマージする
 
-- #31〜#63 と、このリリース準備の PR を、下のブランチ（#31）から順に master へマージする。
-- 重ねて作ったブランチなので、下から 1 つずつマージすれば衝突しない。
+- 重ねて作った #31〜#90 は、`release/v3` ブランチから master への 1 本の PR にまとめた（元の PR は閉じて、そこから参照できる）。
+- **先生**: その PR を master へマージする（中身を 1 つに潰さず、履歴を残す「Create a merge commit」がよい）。
 - マージしたら master を取ってくる: `git checkout master; git pull`
 
 ## 2. AI サーバーを公開する（Cloudflare Workers）
