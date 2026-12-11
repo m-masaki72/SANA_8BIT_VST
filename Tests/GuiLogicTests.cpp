@@ -491,6 +491,7 @@ class GuiLogicTests : public UnitTest {
           for (const auto& [screen, shotName] : screens) {
             editor.showScreen(screen);
             shot(String("full_ja_") + shotName, 2.0f);
+            shot(String("full_ja_1x_") + shotName, 1.0f);  // README 用の等倍
           }
           editor.showScreen(sana_gui::Screen::Wave);
           if (auto* page = wavePage(editor)) {

@@ -8,7 +8,7 @@ This is Simple VSTi Synthesizer for chiptune.
 
 ## Description
 "SANA 8BIT VST" is a chiptune synthesizer plugin built with the [JUCE](https://juce.com/) framework.
-Each of its two layers plays short step patterns (volume, pitch, wave shape, arpeggio, brightness) over a small palette of chip waveforms, then the sound goes through chip-style effects. An AI assistant, SANA, can make or change sounds from a sentence.
+Each of its two layers plays short step patterns (volume, pitch, wave shape, arpeggio, brightness) over a small palette of chip waveforms, then the sound goes through chip-style effects with knobs. An AI assistant, SANA, can make or change sounds from a sentence.
 
 Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 
@@ -23,7 +23,7 @@ Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 - **SANA, the AI assistant** (always on the right, with a little pixel character below): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. SANA works on the screen you have open; **Everything** lets it change the whole sound. Each proposal shows the rows it changes as small lines over the original. Ask a question ("where is portamento?") and SANA answers and can show you the place.
   - **Copy prompt** in the ≡ menu copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
   - **Send** passes the request to the SANA AI server (see Privacy). If the server cannot be reached or the daily limit is used up, Copy prompt / Paste JSON still work.
-- **Look**: flat pixel-art style (SANA Night colours, DotGothic16 font). The ≡ menu sets the size (the whole window scales), shows the on-screen keyboard and, in the Standalone app, turns SANA's voice on or off. The interface follows the system language (Japanese or English).
+- **Look**: a little handheld game console. The pages sit on green LCD screens (DotGothic16 font, 7-segment numbers), the buttons are keys, the preset is a cartridge in the slot (P14 / 20) and the effects have LCD knobs. The ≡ menu picks the console colour (Handheld purple, Charcoal, Ivory, Skeleton, Forest with an amber screen) and the size (the whole window scales), shows the on-screen keyboard and, in the Standalone app, turns SANA's voice and the key clicks on or off. The interface follows the system language (Japanese or English).
 
 ![Japanese screen](./ScreenShot/SANA_V3_ja.png)
 
