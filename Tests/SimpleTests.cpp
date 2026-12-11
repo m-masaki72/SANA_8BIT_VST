@@ -1,0 +1,188 @@
+// 簡単にした編集（SimpleSteps: ステップ数・速さ・型・波形・明るさ）と、チャットのヘルプ（Help）のテスト
+#include <JuceHeader.h>
+
+#include "DSP/SimpleSteps.h"
+#include "GUI/Help.h"
+
+using StepTable::RowKind;
+using StepTable::Row;
+
+class SimpleStepsTests : public UnitTest {
+ public:
+  SimpleStepsTests() : UnitTest("Simple steps", "DSP") {}
+
+  void runTest() override {
+    beginTest("Step count and speed snap to the fixed choices");
+    {
+      expectEquals(SimpleSteps::nextStepCount(16, +1), 32);
+      expectEquals(SimpleSteps::nextStepCount(16, -1), 8);
+      expectEquals(SimpleSteps::nextStepCount(32, +1), 32);
+      expectEquals(SimpleSteps::nextStepCount(4, -1), 4);
+      expectEquals(SimpleSteps::nextStepCount(10, +1), 16, "an odd count goes to the next choice up");
+      expectEquals(SimpleSteps::nextStepCount(10, -1), 8);
+      expectEquals(SimpleSteps::nextSpeed(100.0f, +1), 200.0f);
+      expectEquals(SimpleSteps::nextSpeed(100.0f, -1), 50.0f);
+      expectEquals(SimpleSteps::nextSpeed(400.0f, +1), 400.0f);
+      expectEquals(SimpleSteps::nextSpeed(25.0f, -1), 25.0f);
+    }
+
+    beginTest("Every tile matches itself at every step count");
+    {
+      for (const auto kind : SimpleSteps::ROWS) {
+        if (kind == RowKind::Wave) {
+          continue;
+        }
+        const auto& tiles = SimpleSteps::tilesFor(kind);
+        expect(!tiles.empty());
+        for (int i = 0; i < (int)tiles.size(); ++i) {
+          for (const int n : SimpleSteps::STEP_COUNTS) {
+            const auto row = SimpleSteps::makeTile(kind, i, n);
+            expectEquals(SimpleSteps::matchTile(kind, row), i, String(tiles[(size_t)i].en) + " " + String(n));
+            expect(row.isEmpty() || (int)row.steps.size() == n);
+          }
+        }
+        expectEquals(SimpleSteps::matchTile(kind, Row{}), kind == RowKind::Volume ? -1 : 0, "empty = None");
+      }
+    }
+
+    beginTest("Changing the step count keeps tiles and loops, and skips empty rows");
+    {
+      Patch::Data data;
+      expectEquals(SimpleSteps::stepCount(data), 0);
+      auto& table = data.layers[0].table;
+      table.rows[(size_t)RowKind::Volume] = SimpleSteps::makeTile(RowKind::Volume, 3, 16);  // Tremolo（くり返す）
+      table.rows[(size_t)RowKind::Pitch] = SimpleSteps::makeTile(RowKind::Pitch, 1, 16);
+      table.rows[(size_t)RowKind::Arpeggio].steps = {0, 1, 2, 3, 4, 5};  // 型でない行
+      expectEquals(SimpleSteps::stepCount(data), 16);
+      SimpleSteps::setStepCount(data, 8);
+      expectEquals(SimpleSteps::stepCount(data), 8);
+      expectEquals(SimpleSteps::matchTile(RowKind::Volume, table.row(RowKind::Volume)), 3);
+      expect(SimpleSteps::loops(table.row(RowKind::Volume)));
+      expectEquals(SimpleSteps::matchTile(RowKind::Pitch, table.row(RowKind::Pitch)), 1);
+      expectEquals((int)table.row(RowKind::Arpeggio).steps.size(), 8);
+      expectEquals(table.row(RowKind::Arpeggio).at(7), 5, "the last step is held");
+      expect(table.row(RowKind::Cutoff).isEmpty());
+      expect(data.layers[1].table.row(RowKind::Volume).isEmpty());
+    }
+
+    beginTest("Repeat on and off");
+    {
+      auto row = SimpleSteps::makeTile(RowKind::Volume, 0, 8);  // Pluck（1 回）
+      expect(!SimpleSteps::loops(row));
+      SimpleSteps::setLoops(row, RowKind::Volume, true);
+      expect(SimpleSteps::loops(row));
+      SimpleSteps::setLoops(row, RowKind::Volume, false);
+      expect(!SimpleSteps::loops(row));
+      Row empty;
+      SimpleSteps::setLoops(empty, RowKind::Volume, true);
+      expect(empty.isEmpty(), "nothing to repeat");
+    }
+
+    beginTest("Brightness is one flat cutoff row; 100 means no row");
+    {
+      Row cutoff;
+      expectEquals(SimpleSteps::brightness(cutoff), 100);
+      SimpleSteps::setBrightness(cutoff, 40, 8);
+      expectEquals(SimpleSteps::brightness(cutoff), 40);
+      expectEquals((int)cutoff.steps.size(), 8);
+      cutoff.steps[3] = 10;
+      expectEquals(SimpleSteps::brightness(cutoff), -1, "a row that moves");
+      SimpleSteps::setBrightness(cutoff, 100, 8);
+      expect(cutoff.isEmpty());
+      SimpleSteps::setBrightness(cutoff, -5, 0);
+      expectEquals(SimpleSteps::brightness(cutoff), 0);
+      expectEquals((int)cutoff.steps.size(), SimpleSteps::DEFAULT_STEPS);
+    }
+
+    beginTest("Wave tiles fill the row and are recognised again");
+    {
+      for (int t = 0; t < (int)SimpleSteps::waveTiles().size(); ++t) {
+        Patch::Layer layer;
+        SimpleSteps::applyWaveTile(layer, t, 16);
+        expectEquals(SimpleSteps::matchWaveTile(layer), t, SimpleSteps::waveTiles()[(size_t)t].en);
+      }
+      Patch::Layer layer;
+      expectEquals(SimpleSteps::matchWaveTile(layer), 0, "an empty row plays slot A (square)");
+    }
+
+    beginTest("Painting a wave reuses slots and stops when all four are in use");
+    {
+      Patch::Layer layer;
+      SimpleSteps::applyWaveTile(layer, 0, 8);  // 全部 Square
+      expect(SimpleSteps::paintWave(layer, 1, Wave::Shape::Saw, 8));
+      expect(SimpleSteps::paintWave(layer, 2, Wave::Shape::Triangle, 8));
+      expect(SimpleSteps::paintWave(layer, 3, Wave::Shape::NoiseLong, 8));
+      expect(SimpleSteps::paintWave(layer, 4, Wave::Shape::Saw, 8), "an existing slot");
+      expect(!SimpleSteps::paintWave(layer, 5, Wave::Shape::Square25, 8), "no free slot");
+      expect(SimpleSteps::slotAt(layer, 5) == Wave::Slot::builtin(Wave::Shape::Square50));
+      // 1 か所だけで使っている枠は、そこを塗り替えるなら使い回せる
+      expect(SimpleSteps::paintWave(layer, 2, Wave::Shape::Square25, 8));
+      expect(SimpleSteps::slotAt(layer, 2) == Wave::Slot::builtin(Wave::Shape::Square25));
+      expect(SimpleSteps::slotAt(layer, 1) == Wave::Slot::builtin(Wave::Shape::Saw));
+      expect(SimpleSteps::slotAt(layer, 4) == Wave::Slot::builtin(Wave::Shape::Saw));
+      expect(!SimpleSteps::paintWave(layer, 8, Wave::Shape::Saw, 8), "outside the row");
+
+      Patch::Layer hit;
+      SimpleSteps::applyWaveTile(hit, 5, 16);
+      expect(SimpleSteps::paintWave(hit, 5, Wave::Shape::Saw, 16), "a free slot after Hit");
+    }
+  }
+};
+
+class HelpTests : public UnitTest {
+ public:
+  HelpTests() : UnitTest("Help", "GUI") {}
+
+  void runTest() override {
+    beginTest("Every topic answers its own name as a question");
+    {
+      const auto topics = sana_gui::Help::topics();
+      expect(topics.size() >= 10);
+      for (const auto& topic : topics) {
+        if (topic == "ai") {
+          continue;  // 「ai」は多くの英単語に含まれるので、話題の語にしていない
+        }
+        const auto answer = sana_gui::Help::answer("What is " + topic + "?");
+        expect(answer.has_value(), topic);
+        if (answer) {
+          expectEquals(answer->topic, topic);
+          expect(answer->text.isNotEmpty(), topic);
+        }
+      }
+    }
+
+    beginTest("Sound requests are not taken as questions");
+    {
+      expect(!sana_gui::Help::answer("make it brighter").has_value());
+      expect(!sana_gui::Help::answer("").has_value());
+      expect(sana_gui::Help::looksLikeQuestion("where is portamento?"));
+      expect(sana_gui::Help::looksLikeQuestion(String::fromUTF8("ポルタメントってどこ？")));
+      expect(!sana_gui::Help::looksLikeQuestion(String::fromUTF8("もっと明るくして")));
+      // 「？」が付いていても、音を変えるお願いは AI に回す
+      expect(!sana_gui::Help::looksLikeQuestion(String::fromUTF8("もっと明るくできる？")));
+      expect(!sana_gui::Help::looksLikeQuestion("can you make it softer?"));
+      // 言葉だけで答える話題（鳴らし方など）でも、お願いなら答えない
+      expect(!sana_gui::Help::answer(String::fromUTF8("和音っぽくして")).has_value());
+      expect(!sana_gui::Help::answer(String::fromUTF8("モノにしてもっと太く")).has_value());
+      // はっきりした質問は、お願いの言葉が混ざっていても答える
+      expect(sana_gui::Help::answer(String::fromUTF8("ポルタメントをかけたいけどどこ？")).has_value());
+      expect(sana_gui::Help::answer("mono").has_value());
+    }
+
+    beginTest("Portamento points to the detailed settings");
+    {
+      const auto answer = sana_gui::Help::answer("Where is portamento?");
+      expect(answer.has_value());
+      if (answer) {
+        expectEquals(answer->topic, String("portamento"));
+        expect(answer->hasPlace());
+        expect(answer->screen == sana_gui::Screen::Settings);
+      }
+      const auto ja = sana_gui::Help::answer(String::fromUTF8("ポルタメントってどこ？"));
+      expect(ja.has_value() && ja->topic == "portamento");
+    }
+  }
+};
+
+static SimpleStepsTests simpleStepsTests;
+static HelpTests helpTests;

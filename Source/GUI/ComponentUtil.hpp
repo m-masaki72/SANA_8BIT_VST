@@ -1,30 +1,33 @@
 #pragma once
 #include "JuceHeader.h"
 #include "../DSP/SynthParameters.h"
+#include "Theme.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
 // 各パネル共通の見た目（パラメータパネルとスコープで共有する）
 namespace sana_gui {
-inline Colour backgroundColour() { return Colour(60, 14, 60); }
-constexpr float HEADER_HEIGHT = 24.0f;
+constexpr float HEADER_HEIGHT = 22.0f;
 
-inline void paintPanelHeader(Graphics& g, Rectangle<int> bounds, const String& text) {
+// 色は panel の LookAndFeel（テーマ）から引く
+inline void paintPanelHeader(Graphics& g, const Component& panel, const String& text) {
+  const auto bounds = panel.getLocalBounds();
   {  // 枠の描画
     auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
     auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;
-    g.setColour(Colours::orange);
-    g.drawRoundedRectangle(x, y, width, height, 8.0f, 2.0f);
+    drawPixelFrame(g, Rectangle<float>(x, y, width, height), colourOf(panel, panelOutlineColourId));
   }
-  {  // ヘッダー描画
-    g.setFont(Font(24, Font::bold));
-    auto x = 20.f, y = 0.0f;
-    auto width = (float)g.getCurrentFont().getStringWidth(text), height = HEADER_HEIGHT;
-    g.setColour(backgroundColour());
+  {  // ヘッダー描画（字の幅は切り上げて左右に余白を足す。ぴったりだと最後の字が落ちる）
+    g.setFont(dotFont(FONT_PANEL));  // ページの見出し（FONT_PAGE）より小さく
+    const float pad = (float)SP_S;
+    auto x = (float)SP_M, y = 0.0f;
+    auto width = std::ceil(GlyphArrangement::getStringWidth(g.getCurrentFont(), text)) + pad * 2, height = HEADER_HEIGHT;
+    width = std::min(width, (float)bounds.getWidth() - x * 2);
+    g.setColour(colourOf(panel, backgroundColourId));
     g.fillRect(x, y, width, height);
-    g.setColour(Colours::orange);
-    g.drawText(text, Rectangle<float>(x, y, width, height), Justification::centred, false);
+    g.setColour(colourOf(panel, panelTitleColourId));
+    g.drawFittedText(text, Rectangle<float>(x, y, width, height).toNearestInt(), Justification::centred, 1, 0.8f);
   }
 }
 
@@ -40,9 +43,34 @@ void setParameter(Param* param, Value value, bool alreadyInGesture = false) {
     param->endChangeGesture();
   }
 }
+inline float enabledAlpha(bool enabled) { return enabled ? 1.0f : DISABLED_ALPHA; }
+
+// ラベル・チェック・コンボの左端をそろえる（字の左端 = 部品の左端 + LABEL_INSET）
+constexpr int LABEL_INSET = 4;
+inline void alignLabel(Label& label) {
+  label.setJustificationType(Justification::centredLeft);
+  label.setBorderSize(BorderSize<int>(1, LABEL_INSET, 1, 2));
+}
 }  // namespace sana_gui
 
-class TextSlider : public Component {
+// パラメータと結び付いたウィジェット。GUI 操作は自分でパラメータへ書き込み、
+// syncFromParameter() でパラメータ側の値（オートメーション等）を表示へ反映する
+class ParameterWidget : public Component {
+ public:
+  // GUI 操作でパラメータを書き込んだ後に呼ばれる（パネルのレイアウト更新など用）
+  std::function<void()> onUserChange;
+
+  virtual void syncFromParameter() = 0;
+
+ protected:
+  void notifyUserChange() {
+    if (onUserChange) {
+      onUserChange();
+    }
+  }
+};
+
+class TextSlider : public ParameterWidget {
   public:
   int LOCAL_MARGIN = 2;
   int LABEL_WIDTH = 60;
@@ -51,40 +79,51 @@ class TextSlider : public Component {
   Label label;
 
   TextSlider(std::string labelName, std::string unit, float value, float start,
-             float end, Slider::Listener *listener, float degree = 0.1f,
-             float pivot = 0.0f)
+             float end, float degree = 0.1f, float pivot = 0.0f)
       : slider(Slider::SliderStyle::LinearHorizontal,
                Slider::TextEntryBoxPosition::TextBoxLeft) {
     slider.setRange(start, end, degree);
     slider.setValue(value, dontSendNotification);
-    slider.setTextValueSuffix(std::string(" ") + unit);
-    slider.addListener(listener);
+    if (unit == "Hz") {
+      // 1000 Hz 以上は kHz で短く出す（打ち込みは「2.5k」「2500」どちらでも）
+      slider.textFromValueFunction = [this](double v) {
+        return v >= 1000.0 ? String(v / 1000.0, 1) + " kHz"
+                           : String(v, slider.getNumDecimalPlacesToDisplay()) + " Hz";
+      };
+      slider.valueFromTextFunction = [](const String& text) {
+        const double v = text.retainCharacters("0123456789.-").getDoubleValue();
+        return text.containsIgnoreCase("k") ? v * 1000.0 : v;
+      };
+      slider.updateText();
+    } else {
+      slider.setTextValueSuffix(std::string(" ") + unit);
+    }
 
     if (pivot > 0.0f) {
       slider.setSkewFactorFromMidPoint(pivot);
     }
 
     label.setText(labelName, dontSendNotification);
-    label.setJustificationType(Justification::centred);
+    sana_gui::alignLabel(label);
     label.setEditable(false, false, false);
 
     addAndMakeVisible(slider);
     addAndMakeVisible(label);
-  };
+  }
 
   TextSlider(std::string labelName, std::string unit,
-             AudioParameterFloat *param, Slider::Listener *listener,
-             float degree = 0.1f, float pivot = 0.0f)
+             AudioParameterFloat *param, float degree = 0.1f, float pivot = 0.0f)
       : TextSlider(labelName, unit, param->get(), param->range.start,
-                   param->range.end, listener, degree, pivot) {
+                   param->range.end, degree, pivot) {
     attachGesture(param);
-  };
-  TextSlider(std::string labelName, std::string unit, AudioParameterInt *param,
-             Slider::Listener *listener)
-      : TextSlider(labelName, unit, param->get(), param->getRange().getStart(),
-                   param->getRange().getEnd(), listener, 1.0f) {
+    bindParameter(param);
+  }
+  TextSlider(std::string labelName, std::string unit, AudioParameterInt *param)
+      : TextSlider(labelName, unit, (float)param->get(), (float)param->getRange().getStart(),
+                   (float)param->getRange().getEnd(), 1.0f) {
     attachGesture(param);
-  };
+    bindParameter(param);
+  }
 
   // ドラッグ（IncDec ボタン操作を含む）の間はホストにジェスチャー中であることを伝える
   void attachGesture(AudioProcessorParameter *param) {
@@ -98,53 +137,96 @@ class TextSlider : public Component {
     };
   }
 
+  // スライダー操作でパラメータへ書き込み、同期時はパラメータの値を表示する
+  template <typename Param>
+  void bindParameter(Param *param) {
+    slider.onValueChange = [this, param] {
+      sana_gui::setParameter(param, (decltype(param->get()))getValue(), isDragging());
+      notifyUserChange();
+    };
+    _sync = [this, param] { setValue((float)param->get()); };
+  }
+
+  void syncFromParameter() override {
+    if (_sync) {
+      _sync();
+    }
+  }
+
   bool isDragging() const { return _dragging; }
 
   virtual void setAlpha(float alpha) {
     slider.setAlpha(alpha);
     label.setAlpha(alpha);
-  };
+  }
+
+  // つまみの形（G24）: 上に名前、真ん中に回すつまみ（上下・左右のドラッグ）、下に値
+  void setKnob(bool knob) {
+    _knob = knob;
+    slider.setSliderStyle(knob ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
+    label.setJustificationType(knob ? Justification::centred : Justification::centredLeft);
+    label.setMinimumHorizontalScale(knob ? 0.6f : 0.0f);  // 狭いつまみの名前は字を詰めて収める
+    if (!knob) {
+      // 横のスライダーに戻す: 値の欄は左、地と枠はテーマの色（Slider の既定の大きさ）
+      slider.setTextBoxStyle(Slider::TextBoxLeft, false, 80, 20);
+      slider.removeColour(Slider::textBoxBackgroundColourId);
+      slider.removeColour(Slider::textBoxOutlineColourId);
+    }
+    resized();
+  }
+  bool isKnob() const { return _knob; }
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
+    if (_knob) {
+      label.setBounds(bounds.removeFromTop(KNOB_LABEL_HEIGHT));
+      slider.setTextBoxStyle(Slider::TextBoxBelow, false, bounds.getWidth(), KNOB_VALUE_HEIGHT);
+      // つまみの数値は LCD に直接書いた字に見せる（箱の地と枠は透明）
+      slider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+      slider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
+      slider.setBounds(bounds);
+      return;
+    }
+    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(0, LOCAL_MARGIN));
     slider.setBounds(bounds.reduced(LOCAL_MARGIN));
-  };
+  }
 
   virtual void setValue(float val) {
     slider.setValue(val, dontSendNotification);
-  };
+  }
 
-  virtual float getValue() { return (float)slider.getValue(); };
-
-  virtual void addListener(Slider::Listener *listener) {
-    slider.addListener(listener);
-  };
+  virtual float getValue() { return (float)slider.getValue(); }
 
  private:
+  static constexpr int KNOB_LABEL_HEIGHT = 20;
+  static constexpr int KNOB_VALUE_HEIGHT = 20;
   TextSlider();
+  bool _knob = false;
   bool _dragging = false;
+  std::function<void()> _sync;
 };
 
 class TextSliderIncDec : public TextSlider {
  public:
   TextSliderIncDec(std::string labelName, std::string unit, int value,
-                   int start, int end, Slider::Listener *listener)
-      : TextSlider(labelName, unit, value, start, end, listener, 1.0f) {
+                   int start, int end)
+      : TextSlider(labelName, unit, (float)value, (float)start, (float)end, 1.0f) {
     slider.setSliderStyle(Slider::SliderStyle::IncDecButtons);
-  };
+  }
 
-  TextSliderIncDec(std::string labelName, std::string unit,
-                   AudioParameterInt *param, Slider::Listener *listener)
+  // IncDec はクリックごとに setParameter 側でジェスチャーを張る（ドラッグジェスチャーは付けない）
+  TextSliderIncDec(std::string labelName, std::string unit, AudioParameterInt *param)
       : TextSliderIncDec(labelName, unit, param->get(),
                          param->getRange().getStart(),
-                         param->getRange().getEnd(), listener){};
+                         param->getRange().getEnd()) {
+    bindParameter(param);
+  }
 
  private:
   TextSliderIncDec();
 };
 
-class TextSelector : public Component {
+class TextSelector : public ParameterWidget {
  public:
   int LOCAL_MARGIN = 2;
   int LABEL_WIDTH = 60;
@@ -152,33 +234,34 @@ class TextSelector : public Component {
   ComboBox selector;
   Label label;
 
-  TextSelector(std::string labelName, AudioParameterChoice *paramList, ComboBox::Listener *listener)
-      : selector(labelName) {
-    selector.addItemList(paramList->getAllValueStrings(), 1);
-    selector.setSelectedItemIndex(paramList->getIndex(), dontSendNotification);
+  TextSelector(std::string labelName, AudioParameterChoice *param)
+      : selector(labelName), _param(param) {
+    selector.addItemList(param->getAllValueStrings(), 1);
+    selector.setSelectedItemIndex(param->getIndex(), dontSendNotification);
     selector.setJustificationType(Justification::centred);
-    selector.addListener(listener);
+    selector.onChange = [this] {
+      sana_gui::setParameter(_param, getSelectedItemIndex());
+      notifyUserChange();
+    };
     addAndMakeVisible(selector);
 
     label.setText(labelName, dontSendNotification);
-    label.setJustificationType(Justification::centred);
+    sana_gui::alignLabel(label);
     label.setEditable(false, false, false);
     addAndMakeVisible(label);
-  };
+  }
+
+  void syncFromParameter() override { setSelectedItemIndex(_param->getIndex()); }
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(LOCAL_MARGIN));
-    selector.setBounds(bounds.reduced(LOCAL_MARGIN * 2));
-  };
-
-  virtual void addListener(ComboBox::Listener *listener) {
-    selector.addListener(listener);
-  };
+    label.setBounds(bounds.removeFromLeft(LABEL_WIDTH).reduced(0, LOCAL_MARGIN));
+    selector.setBounds(bounds.reduced(LOCAL_MARGIN));
+  }
 
   virtual int getSelectedItemIndex() {
     return selector.getSelectedItemIndex();
-  };
+  }
 
   virtual void setSelectedItemIndex(int index) {
     selector.setSelectedItemIndex(index, dontSendNotification);
@@ -191,40 +274,42 @@ class TextSelector : public Component {
 
  private:
   TextSelector();
+  AudioParameterChoice *_param;
 };
 
-class SwitchButton : public Component {
+class SwitchButton : public ParameterWidget {
  public:
   const std::int32_t LOCAL_MARGIN = 2;
   const std::int32_t LABEL_WIDTH = 60;
 
   ToggleButton button;
 
-  SwitchButton(std::string label, AudioParameterBool *param, ToggleButton::Listener *listener) {
+  SwitchButton(std::string label, AudioParameterBool *param) : _param(param) {
     button.setButtonText(label);
     button.setToggleState(param->get(), dontSendNotification);
-    button.addListener(listener);
+    button.onClick = [this] {
+      sana_gui::setParameter(_param, getToggleState());
+      notifyUserChange();
+    };
     addAndMakeVisible(button);
-  };
+  }
+
+  void syncFromParameter() override { setToggleState(_param->get()); }
 
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
-    bounds.removeFromLeft(LABEL_WIDTH * 0.2);
-    button.setBounds(bounds.reduced(LOCAL_MARGIN));
-  };
+    button.setBounds(bounds.reduced(0, LOCAL_MARGIN));  // チェックの左端をラベルの字にそろえる
+  }
 
   virtual void setToggleState(bool flag) {
     button.setToggleState(flag, dontSendNotification);
-  };
+  }
 
   virtual bool getToggleState() { return button.getToggleState(); }
 
-  virtual void addListener(Button::Listener *listener) {
-    button.addListener(listener);
-  };
-
  private:
   SwitchButton();
+  AudioParameterBool *_param;
 };
 
 class PageButton : public Component {
@@ -237,171 +322,31 @@ class PageButton : public Component {
   PageButton(std::string labelName, Button::Listener *listener)
       : button(labelName) {
     button.addListener(listener);
-    button.setColour(TextButton::ColourIds::buttonColourId,
-                     Colours::rebeccapurple);
-    button.setColour(TextButton::ColourIds::buttonOnColourId,
-                     Colours::rebeccapurple.darker().darker());
-    button.setColour(TextButton::ColourIds::textColourOffId, Colours::white);
-    button.setColour(TextButton::ColourIds::textColourOnId, Colours::white);
+    sana_gui::setButtonRole(button, sana_gui::ButtonRole::Toggle);
+    updateColours();
     button.setToggleState(true, NotificationType::dontSendNotification);
 
     addAndMakeVisible(button);
-  };
+  }
   virtual void resized() override {
     Rectangle<int> bounds = getLocalBounds();
     button.setBounds(bounds.reduced(LOCAL_MARGIN));
-  };
+  }
 
   virtual void setToggleState(bool flag) {
     button.setToggleState(flag, NotificationType::dontSendNotification);
-  };
+  }
+
+  void lookAndFeelChanged() override { updateColours(); }
+  void parentHierarchyChanged() override { updateColours(); }
 
  private:
   PageButton();
-};
 
-// 縦棒をマウスでなぞって値を入力するステップ入力UIの共通実装。
-// 値の書き込みはマウス操作時のみ行い、paint() は描画だけに専念する。
-class StepSliders : public Component, private juce::Timer {
- public:
-  StepSliders(std::int32_t numSteps, std::int32_t numLevels, std::int32_t gridColumns,
-              std::int32_t gridRows)
-      : _numSteps(numSteps),
-        _numLevels(numLevels),
-        _gridColumns(gridColumns),
-        _gridRows(gridRows),
-        _values((size_t)numSteps, 0) {
-    startTimerHz(10);
+  // ページボタンだけはテーマのページ色で塗る（文字色は LookAndFeel のまま）
+  void updateColours() {
+    button.setColour(TextButton::ColourIds::buttonColourId, sana_gui::colourOf(*this, sana_gui::pageButtonColourId));
+    button.setColour(TextButton::ColourIds::buttonOnColourId,
+                     sana_gui::colourOf(*this, sana_gui::pageButtonOnColourId));
   }
-
-  virtual void paint(Graphics& g) override {
-    const auto width = (float)getWidth();
-    const auto height = (float)getHeight();
-
-    // Draw Scale Line
-    g.setColour(Colours::white);
-    for (auto i = 0; i <= _gridRows; ++i) {
-      const float p_y = height / (float)_gridRows * i;
-      g.drawLine(Line<float>(0.0f, p_y, width, p_y), 1.0f);
-    }
-    for (auto i = 0; i <= _gridColumns; ++i) {
-      const float p_x = width / (float)_gridColumns * i;
-      g.drawLine(Line<float>(p_x, 0.0f, p_x, height), 1.0f);
-    }
-
-    // Draw Slider
-    const auto barWidth = width / (float)_numSteps;
-    for (auto i = 0; i < _numSteps; ++i) {
-      const auto barHeight = height * (_values[(size_t)i] + 1.0f) / (float)_numLevels;
-      Rectangle<float> area(i * barWidth, height - barHeight, barWidth, barHeight);
-      const float saturateRate = (i + _numSteps / 2.f) / (_numSteps + _numSteps / 2.f);
-      g.setColour(Colours::lime.withSaturation(saturateRate));
-      g.fillRect(area.reduced(0.5f));
-    }
-  }
-
-  // 座標から (ステップ, 値) を求める。テストからも使えるよう public
-  static std::pair<std::int32_t, std::int32_t> positionToStep(Point<float> pos, float width,
-                                                              float height, std::int32_t numSteps,
-                                                              std::int32_t numLevels) {
-    if (width <= 0.0f || height <= 0.0f) {
-      return {0, 0};
-    }
-    auto index = (std::int32_t)std::floor(pos.x * (float)numSteps / width);
-    index = jlimit(0, numSteps - 1, index);
-    auto value = (numLevels - 1) - (std::int32_t)std::floor(pos.y * (float)numLevels / height);
-    value = jlimit(0, numLevels - 1, value);
-    return {index, value};
-  }
-
- protected:
-  virtual std::int32_t readParam(std::int32_t index) = 0;
-  virtual void writeParam(std::int32_t index, std::int32_t value) = 0;
-
- private:
-  virtual void timerCallback() override {
-    bool changed = false;
-    for (auto i = 0; i < _numSteps; ++i) {
-      const auto v = readParam(i);
-      if (_values[(size_t)i] != v) {
-        _values[(size_t)i] = v;
-        changed = true;
-      }
-    }
-    if (changed) {
-      repaint();
-    }
-  }
-
-  void applyPosition(Point<float> pos) {
-    const auto step = positionToStep(pos, (float)getWidth(), (float)getHeight(), _numSteps, _numLevels);
-    if (_values[(size_t)step.first] != step.second) {
-      _values[(size_t)step.first] = step.second;
-      writeParam(step.first, step.second);
-      repaint();
-    }
-  }
-
-  // ドラッグが速いと途中のステップを飛ばすので、前回位置との間を補間して書き込む
-  void applyStroke(Point<float> from, Point<float> to) {
-    const auto stepWidth = getWidth() / (float)_numSteps;
-    const auto distance = std::abs(to.x - from.x);
-    const auto count = std::max(1, (int)std::ceil(distance / std::max(1.0f, stepWidth * 0.5f)));
-    for (auto i = 1; i <= count; ++i) {
-      applyPosition(from + (to - from) * ((float)i / (float)count));
-    }
-  }
-
-  virtual void mouseDown(const MouseEvent& e) override {
-    _lastPosition = e.position;
-    applyPosition(e.position);
-  }
-
-  virtual void mouseDrag(const MouseEvent& e) override {
-    applyStroke(_lastPosition, e.position);
-    _lastPosition = e.position;
-  }
-
-  const std::int32_t _numSteps;
-  const std::int32_t _numLevels;
-  const std::int32_t _gridColumns;
-  const std::int32_t _gridRows;
-  std::vector<std::int32_t> _values;
-  Point<float> _lastPosition;
-};
-
-class WaveSampleSliders : public StepSliders {
- public:
-  WaveSampleSliders(WaveformMemoryParameters* waveformMemoryParams)
-      : StepSliders(WAVESAMPLE_LENGTH, 16, 8, 4),
-        _waveformMemoryParamsPtr(waveformMemoryParams) {}
-
- protected:
-  virtual std::int32_t readParam(std::int32_t index) override {
-    return _waveformMemoryParamsPtr->WaveSamplesArray[index]->get();
-  }
-  virtual void writeParam(std::int32_t index, std::int32_t value) override {
-    sana_gui::setParameter(_waveformMemoryParamsPtr->WaveSamplesArray[index], value);
-  }
-
- private:
-  WaveformMemoryParameters* _waveformMemoryParamsPtr;
-};
-
-class PatternSliders : public StepSliders {
- public:
-  PatternSliders(WavePatternParameters* wavePatternParameters)
-      : StepSliders(WAVEPATTERN_LENGTH, WAVEPATTERN_TYPES, WAVEPATTERN_LENGTH, WAVEPATTERN_TYPES),
-        _wavePatternParameters(wavePatternParameters) {}
-
- protected:
-  virtual std::int32_t readParam(std::int32_t index) override {
-    return _wavePatternParameters->WavePatternArray[index]->get();
-  }
-  virtual void writeParam(std::int32_t index, std::int32_t value) override {
-    sana_gui::setParameter(_wavePatternParameters->WavePatternArray[index], value);
-  }
-
- private:
-  WavePatternParameters* _wavePatternParameters;
 };

@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 
+#include "DSP/FactoryPresets.h"
 #include "TestHelpers.h"
 
 using namespace sana_test;
@@ -39,8 +40,9 @@ class ParameterStateTests : public UnitTest {
       const int count = ids.size();
       ids.removeDuplicates(false);
       expectEquals(ids.size(), count);
-      // 8 + 2 + 5 + 2 + 2 + 4 + 32 + 4 + 1 + (16 + 4 + 3)
-      expectEquals(count, 83);
+      // 全 129 個から、ホストに出さない v2 のつまみ 64 個（オシレーター 7・Sweep 2・波形メモリ 32・
+      // Wave Pattern 16 + 4 + 3）を引いた数
+      expectEquals(count, 65);
     }
 
     beginTest("Parameter IDs used by saved projects still exist");
@@ -101,6 +103,30 @@ class ParameterStateTests : public UnitTest {
         automatable += param->isAutomatable() ? 1 : 0;
       }
       expectEquals(automatable, p.getParameters().size() - 1);
+    }
+
+    beginTest("Retired v2 knobs are hidden from the host but still saved and loaded");
+    {
+      PluginProcessor p;
+      StringArray hostIds;
+      for (auto* param : p.getParameters()) {
+        hostIds.add(dynamic_cast<RangedAudioParameter*>(param)->paramID);
+      }
+      for (auto* id : {"OSC_WAVE_TYPE", "AMPENV_ATTACK", "AMPENV_SUSTAIN", "SWEEP_SWITCH", "OSC_COLOR_TYPE",
+                       "w0", "WavePatternType0", "PATTERN_ENABLE"}) {
+        expect(!hostIds.contains(id), id);
+        expect(p.findParameter(id) != nullptr, id);
+      }
+      for (auto* id : {"VOLUME", "PROGRAM_INDEX", "VIBRATO_ENABLE", "LAYER_LEVEL", "L2_LAYER_LEVEL"}) {
+        expect(hostIds.contains(id), id);
+      }
+
+      // 隠したつまみも状態に入り、読み込める（古い状態の変換に使う）
+      setParam(p, "AMPENV_SUSTAIN", 0.25f);
+      auto xml = stateXml(p);
+      PluginProcessor q;
+      loadXml(q, *xml);
+      expectWithinAbsoluteError(getParam(q, "AMPENV_SUSTAIN"), 0.25f, 1e-4f);
     }
 
     beginTest("State XML carries the version attribute");
@@ -237,7 +263,8 @@ class ParameterStateTests : public UnitTest {
       xml.setAttribute("OSC_WAVE_TYPE", 1000);
       xml.setAttribute("w0", 99);
       loadXml(p, xml);
-      expectEquals(getParam(p, "VOLUME"), 8.0f);
+      // 正規化値の往復で ulp 単位の誤差が出る環境（macOS arm64 の FMA 等）があるため許容誤差で比べる
+      expectWithinAbsoluteError(getParam(p, "VOLUME"), 8.0f, 1.0e-4f);
       expectEquals(getParam(p, "ECHO_REPEAT"), (float)ECHO_REPEAT_MAX);
       expectEquals(getParam(p, "PITCH_BEND_RANGE"), 0.0f);
       expect(p.chipOscParameters.OscWaveType->getIndex() < OSC_WAVE_TYPES.size());
@@ -274,18 +301,6 @@ class ParameterStateTests : public UnitTest {
       expectWithinAbsoluteError(p.getTailLengthSeconds(), 3.0, 1e-3);
     }
 
-    beginTest("Presets have names and selecting one does not touch automation-only state");
-    {
-      PluginProcessor p;
-      expectEquals(p.getNumPrograms(), NUM_OF_PRESETS);
-      StringArray names;
-      for (int i = 0; i < p.getNumPrograms(); ++i) {
-        names.add(p.getProgramName(i));
-        expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
-      }
-      expectEquals(p.getProgramName(0), String("Initial Program"));
-    }
-
     beginTest("Selecting a preset updates the program index; getCurrentProgram has no side effects");
     {
       PluginProcessor p;
@@ -314,17 +329,74 @@ class ParameterStateTests : public UnitTest {
       expectEquals(getParam(p, "VOLUME"), -20.0f);
     }
 
-    beginTest("Noise presets select the long-noise waveform by name");
+    beginTest("Factory preset data uses known parameter IDs and valid values");
     {
       PluginProcessor p;
-      bool foundNoise = false;
-      for (int i = 0; i < p.getNumPrograms(); ++i) {
-        p.setCurrentProgram(i);
-        const auto name = p.chipOscParameters.OscWaveType->getCurrentChoiceName();
-        expect(OSC_WAVE_TYPES.contains(name));
-        foundNoise = foundNoise || name == "NES_LongNoise";
+      expectEquals(FactoryPresets::count(), NUM_OF_PRESETS);
+      expectEquals(p.getNumPrograms(), NUM_OF_PRESETS);
+      expectEquals(p.getProgramName(0), String("Initial Program"));
+      for (int i = 0; i < FactoryPresets::count(); ++i) {
+        expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
+        if (const auto v3 = FactoryPresets::getPreset(i); v3.isObject()) {
+          // V3 のプリセットは共通形式で、棄却される項目がない
+          expect(i >= 12, "v2 presets keep the params form");
+          const auto result = p.decodePreset(v3, PresetFormat::Options{true, PresetFormat::SCOPE_ALL, false});
+          expect(result.ok);
+          expect(result.rejected.isEmpty(), p.getProgramName(i) + ": " + result.rejected.joinIntoString(", "));
+          expectEquals(result.name, p.getProgramName(i));
+          continue;
+        }
+        expect(i < 12, "preset " + String(i) + " is neither form");
+        auto* params = FactoryPresets::getParams(i).getDynamicObject();
+        expect(params != nullptr, "preset " + String(i) + " has no params");
+        if (params == nullptr) {
+          continue;
+        }
+        for (const auto& [id, value] : params->getProperties()) {
+          auto* param = p.findParameter(id.toString());
+          expect(param != nullptr, "unknown ID " + id.toString());
+          expect(param != nullptr && setParameterFromVar(*param, value), "bad value for " + id.toString());
+        }
       }
-      expect(foundNoise, "no preset uses NES_LongNoise");
+      auto* wave = p.findParameter("OSC_WAVE_TYPE");
+      expect(!setParameterFromVar(*wave, "NoSuchWave"));
+      expect(!setParameterFromVar(*wave, 3));
+      expect(!setParameterFromVar(*p.findParameter("ECHO_ENABLE"), 1.0));
+      expect(setParameterFromVar(*p.findParameter("VOLUME"), 100.0));
+      expectWithinAbsoluteError(getParam(p, "VOLUME"), 8.0f, 1e-4f);
+    }
+
+    beginTest("V3 factory presets load layers, effects and step rows, and the next preset resets them");
+    {
+      PluginProcessor p;
+      int gbBass = -1;
+      for (int i = 0; i < p.getNumPrograms(); ++i) {
+        if (p.getProgramName(i) == "GB Bass") {
+          gbBass = i;
+        }
+      }
+      expect(gbBass >= 12);
+      p.setCurrentProgram(gbBass);
+      expectEquals(p.getCurrentProgram(), gbBass);
+      expectEquals(p.getPresetName(), String("GB Bass"));
+      const auto json = p.presetJson("x");
+      expectEquals(json["effects"]["circuit"]["model"].toString(), String("GameBoy"));
+      expect((bool)json["layers"]["L2"]["enable"]);
+      expectEquals((int)json["layers"]["L2"]["detuneSemi"], -12);
+      // 読み込みは Undo 履歴に積まない
+      expect(!p.getPatch().undoManager().canUndo());
+
+      // 演奏の設定（発音モード・基準ピッチ）は変えない
+      setParam(p, "VOICING_TYPE", 1.0f);
+      setParam(p, "PITCH_STANDARD", 442.0f);
+      p.setCurrentProgram(gbBass + 1);
+      expectEquals(getParam(p, "VOICING_TYPE"), 1.0f);
+      expectEquals(getParam(p, "PITCH_STANDARD"), 442.0f);
+
+      p.setCurrentProgram(0);
+      const auto reset = p.presetJson("x");
+      expectEquals(reset["effects"]["circuit"]["model"].toString(), String("None"));
+      expect(!(bool)reset["layers"]["L2"]["enable"]);
     }
   }
 };

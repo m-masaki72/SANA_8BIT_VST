@@ -1,5 +1,7 @@
 #pragma once
 
+#include <JuceHeader.h>
+
 #include <algorithm>
 #include <vector>
 
@@ -12,7 +14,7 @@ class EchoBuffer {
       : sampleRate(freq), echoCount(count), echoTime(sec), maxEchoTime(maxSec), maxEchoCount(maxCount) {
     reserveMax();
     init();
-  };
+  }
 
   void setSampleRate(int freq) {
     if (sampleRate != freq) {
@@ -29,7 +31,7 @@ class EchoBuffer {
 
   void init() {
     index = 0;
-    bufSize = std::max(0, (int)(sampleRate * echoTime));
+    bufSize = std::max(0, (int)((float)sampleRate * echoTime));
     echoCount = std::max(0, echoCount);
     if (isPreallocated()) {
       bufSize = std::min(bufSize, capacityFor(maxEchoTime));
@@ -37,20 +39,26 @@ class EchoBuffer {
     }
 
     if ((int)buf.size() < echoCount) {
-      buf.resize(echoCount);
+      buf.resize((size_t)echoCount);
     }
     for (int i = 0; i < echoCount; ++i) {
-      if ((int)buf[i].size() < bufSize) {
-        buf[i].resize(bufSize);
+      if ((int)buf[(size_t)i].size() < bufSize) {
+        buf[(size_t)i].resize((size_t)bufSize);
       }
     }
+    _written = true;  // サイズ変更時は必ずゼロ埋めする
     clear();
   }
 
+  // 何も書き込まれていなければゼロ埋めを省く（endVoice 毎の大きな memset を避ける）
   void clear() {
     index = 0;
+    if (!_written) {
+      return;
+    }
+    _written = false;
     for (int i = 0; i < echoCount; ++i) {
-      std::fill(buf[i].begin(), buf[i].begin() + bufSize, 0.0f);
+      std::fill(buf[(size_t)i].begin(), buf[(size_t)i].begin() + bufSize, 0.0f);
     }
   }
 
@@ -59,20 +67,21 @@ class EchoBuffer {
       return;
     }
     for (int i = echoCount - 1; i > 0; --i) {
-      buf[i][index] = buf[i - 1][index] * amp;
+      buf[(size_t)i][(size_t)index] = buf[(size_t)(i - 1)][(size_t)index] * amp;
     }
-    buf[0][index] = val * amp;
-  };
+    buf[0][(size_t)index] = val * amp;
+    _written = true;
+  }
 
   float getSample(int repeatCount) const {
     if (repeatCount < 0 || repeatCount >= echoCount || index >= bufSize) {
       return 0.0f;
     }
-    return buf[repeatCount][index];
-  };
+    return buf[(size_t)repeatCount][(size_t)index];
+  }
 
   void updateParam(float sec, int count) {
-    if (echoTime != sec || echoCount != count) {
+    if (!juce::exactlyEqual(echoTime, sec) || echoCount != count) {
       echoTime = sec;
       echoCount = count;
       init();
@@ -88,7 +97,7 @@ class EchoBuffer {
 
  private:
   bool isPreallocated() const { return maxEchoTime > 0.0f && maxEchoCount > 0; }
-  int capacityFor(float sec) const { return std::max(0, (int)(sampleRate * sec)); }
+  int capacityFor(float sec) const { return std::max(0, (int)((float)sampleRate * sec)); }
 
   void reserveMax() {
     if (!isPreallocated()) {
@@ -96,11 +105,11 @@ class EchoBuffer {
     }
     const auto capacity = capacityFor(maxEchoTime);
     if ((int)buf.size() < maxEchoCount) {
-      buf.resize(maxEchoCount);
+      buf.resize((size_t)maxEchoCount);
     }
     for (auto& b : buf) {
       if ((int)b.size() < capacity) {
-        b.resize(capacity);
+        b.resize((size_t)capacity);
       }
     }
   }
@@ -114,4 +123,5 @@ class EchoBuffer {
 
   int bufSize = 0;
   int index = 0;
+  bool _written = true;
 };

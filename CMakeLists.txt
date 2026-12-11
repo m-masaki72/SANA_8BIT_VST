@@ -1,10 +1,21 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SANA_8bit_VST VERSION 2.0.0)
+project(SANA_8bit_VST VERSION 3.0.0)
 
 # C++ standard
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# 警告をエラー扱いにする（CI は ON。ローカルは既定 OFF で -DSANA_WARNINGS_AS_ERRORS=ON で確認できる）
+option(SANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+function(sana_target_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)  # ソースに日本語コメントがあるため
+    endif()
+    if(SANA_WARNINGS_AS_ERRORS)
+        target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)
+    endif()
+endfunction()
 
 # macOS Universal Binary support
 if(APPLE)
@@ -25,27 +36,86 @@ set(PLUGIN_SOURCES
     Source/PluginProcessor.cpp
     Source/PluginProcessor.h
     Source/EditorGUI.cpp
+    Source/PresetLibrary.cpp
+    Source/PresetLibrary.h
+    Source/AiClient.cpp
+    Source/AiClient.h
+    Source/AiSignature.cpp
+    Source/AiSignature.h
+    Source/AiPrompt.cpp
+    Source/AiPrompt.h
+    Source/AiSession.cpp
+    Source/AiSession.h
     Source/EditorGUI.h
     Source/BaseAudioProcessor.cpp
     Source/BaseAudioProcessor.h
     Source/DSP/AmpEnvelope.cpp
     Source/DSP/AmpEnvelope.h
-    Source/DSP/ColorEnvelope.cpp
-    Source/DSP/ColorEnvelope.h
+    Source/DSP/Chorus.cpp
+    Source/DSP/Chorus.h
+    Source/DSP/Circuit.cpp
+    Source/DSP/Circuit.h
+    Source/DSP/ReverbFx.cpp
+    Source/DSP/ReverbFx.h
+    Source/DSP/LegacyConversion.cpp
+    Source/DSP/LegacyConversion.h
+    Source/DSP/FactoryPresets.cpp
+    Source/DSP/FactoryPresets.h
     Source/DSP/DspUtils.h
     Source/DSP/MIDIEcho.h
     Source/DSP/SimpleSound.cpp
     Source/DSP/SimpleSound.h
     Source/DSP/SimpleVoice.cpp
     Source/DSP/SimpleVoice.h
+    Source/DSP/SimpleSteps.cpp
+    Source/DSP/SimpleSteps.h
+    Source/DSP/StateVariableFilter.h
+    Source/DSP/StepEdit.cpp
+    Source/DSP/StepEdit.h
+    Source/DSP/StepTable.h
+    Source/DSP/StepTableState.cpp
+    Source/DSP/StepTableState.h
+    Source/DSP/Handoff.h
+    Source/DSP/PatchState.cpp
+    Source/DSP/PatchState.h
+    Source/DSP/PlayMonitor.h
+    Source/DSP/CharacterVoice.h
+    Source/DSP/ClickSound.h
+    Source/DSP/PresetFormat.cpp
+    Source/DSP/PresetFormat.h
     Source/DSP/SynthParameters.cpp
     Source/DSP/SynthParameters.h
     Source/DSP/Waveforms.cpp
+    Source/DSP/VoiceEngine.h
+    Source/DSP/WavePalette.cpp
+    Source/DSP/WavePalette.h
     Source/DSP/Waveforms.h
     Source/GUI/ComponentUtil.hpp
+    Source/GUI/EditorSettings.cpp
+    Source/GUI/EditorSettings.h
+    Source/GUI/Pages.cpp
+    Source/GUI/FlowMap.cpp
+    Source/GUI/FlowMap.h
+    Source/GUI/Help.cpp
+    Source/GUI/Help.h
+    Source/GUI/StepBars.cpp
+    Source/GUI/StepBars.h
+    Source/GUI/TileStrip.cpp
+    Source/GUI/TileStrip.h
+    Source/GUI/Pages.h
+    Source/GUI/PresetBar.cpp
+    Source/GUI/PresetBar.h
+    Source/GUI/AiBar.cpp
+    Source/GUI/AiBar.h
+    Source/GUI/Character.cpp
+    Source/GUI/Character.h
     Source/GUI/ParametersComponent.cpp
     Source/GUI/ParametersComponent.h
     Source/GUI/ScopeComponent.hpp
+    Source/GUI/Console.cpp
+    Source/GUI/Console.h
+    Source/GUI/Theme.cpp
+    Source/GUI/Theme.h
 )
 
 # プラグインとテストで共通に使う JUCE モジュール（依存モジュールは JUCE が自動で追加する）
@@ -86,10 +156,14 @@ juce_add_plugin(SANA_8bit_VST
     PRODUCT_NAME "SANA_8bit_VST"
     PLUGIN_NAME "SANA_8bit_VST"
     DESCRIPTION "SANA_8bit_VST"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon/sana_icon.png"
 )
 
 # Generate JuceHeader.h for legacy compatibility
 juce_generate_juce_header(SANA_8bit_VST)
+
+# 埋め込みのデータ（キャラクターのセリフ、見出し・数値のドット絵フォント DotGothic16 = SIL OFL 1.1）。BinaryData.h / namespace BinaryData
+juce_add_binary_data(SANA_8bit_BinaryData SOURCES Resources/character/lines.json Resources/fonts/DotGothic16-Regular.ttf)
 
 # Disable Unity Build to avoid include order issues
 set_target_properties(SANA_8bit_VST PROPERTIES UNITY_BUILD OFF)
@@ -110,18 +184,29 @@ target_compile_definitions(SANA_8bit_VST PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=1
 )
 
-# Force UTF-8 encoding for MSVC (fixes Japanese comments in source files)
-if(MSVC)
-    target_compile_options(SANA_8bit_VST PRIVATE /utf-8)
+# AI サーバーへの署名の合言葉（Source/AiSignature.h、docs/RELEASE_V3.md）。
+# 公開リポジトリなのでソースには書かず、configure のときに環境変数 SANA_APP_SECRET から入れる（キャッシュには残さない）。
+# テストのターゲットには入れない（テストは決まった合言葉で確かめる）
+set(SANA_APP_SECRET "$ENV{SANA_APP_SECRET}")
+if(SANA_APP_SECRET)
+    if(NOT SANA_APP_SECRET MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "SANA_APP_SECRET must be lowercase hex")
+    endif()
+    target_compile_definitions(SANA_8bit_VST PRIVATE SANA_APP_SECRET="${SANA_APP_SECRET}")
+    message(STATUS "AI request signing: on")
+else()
+    message(STATUS "AI request signing: off (SANA_APP_SECRET is not set)")
 endif()
+
+sana_target_warnings(SANA_8bit_VST)
 
 # Link JUCE modules
 target_link_libraries(SANA_8bit_VST
     PRIVATE
         juce::juce_audio_plugin_client
+        SANA_8bit_BinaryData
         ${SANA_JUCE_MODULES}
     PUBLIC
         juce::juce_recommended_config_flags
@@ -149,9 +234,30 @@ if(SANA_BUILD_TESTS)
         Tests/EnvelopeTests.cpp
         Tests/EchoBufferTests.cpp
         Tests/FilterTests.cpp
+        Tests/StepTableTests.cpp
+        Tests/StateVariableFilterTests.cpp
+        Tests/StepTableStateTests.cpp
+        Tests/PatchStateTests.cpp
+        Tests/LayerTests.cpp
+        Tests/CircuitTests.cpp
+        Tests/ChorusTests.cpp
+        Tests/ReverbTests.cpp
+        Tests/PerformanceTests.cpp
+        Tests/LegacyConversionTests.cpp
         Tests/ParameterStateTests.cpp
         Tests/GuiLogicTests.cpp
+        Tests/EditorSettingsTests.cpp
+        Tests/PagesTests.cpp
+        Tests/PresetFormatTests.cpp
+        Tests/AiPatchTests.cpp
+        Tests/AiSessionTests.cpp
+        Tests/AiClientTests.cpp
+        Tests/CharacterTests.cpp
+        Tests/StepEditTests.cpp
+        Tests/TileTests.cpp
+        Tests/SimpleTests.cpp
         Tests/ProcessorTests.cpp
+        Tests/GoldenRenderTests.cpp
     )
 
     target_include_directories(SANA_8bit_Tests PRIVATE
@@ -171,14 +277,14 @@ if(SANA_BUILD_TESTS)
         JucePlugin_ProducesMidiOutput=0
         JucePlugin_IsMidiEffect=0
         JucePlugin_VersionString="${PROJECT_VERSION}"
+        SANA_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests"
     )
 
-    if(MSVC)
-        target_compile_options(SANA_8bit_Tests PRIVATE /utf-8)
-    endif()
+    sana_target_warnings(SANA_8bit_Tests)
 
     target_link_libraries(SANA_8bit_Tests
         PRIVATE
+            SANA_8bit_BinaryData
             ${SANA_JUCE_MODULES}
         PUBLIC
             juce::juce_recommended_config_flags

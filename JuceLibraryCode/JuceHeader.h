@@ -52,7 +52,7 @@ namespace ProjectInfo
 {
     const char* const  projectName    = "SANA_8bit_VST";
     const char* const  companyName    = "";
-    const char* const  versionString  = "2.00";
-    const int          versionNumber  = 0x20000;
+    const char* const  versionString  = "3.0.0";
+    const int          versionNumber  = 0x30000;
 }
 #endif

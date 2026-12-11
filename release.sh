@@ -1,9 +1,9 @@
 #!/bin/sh
 # GitHub Actions でビルド・検証し、ドラフトリリースを作成する（ローカルビルドは不要）
-# usage: ./release.sh v2.1.0 [ref]
+# usage: ./release.sh v3.0.0 [ref]
 set -eu
 if [ $# -lt 1 ]; then
-    echo "usage: $0 <tag e.g. v2.1.0> [git ref, default: current branch]" >&2
+    echo "usage: $0 <tag e.g. v3.0.0> [git ref, default: current branch]" >&2
     exit 1
 fi
 tag=$1

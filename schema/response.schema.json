@@ -1,0 +1,498 @@
+{
+  "type": "object",
+  "properties": {
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "At most 24 characters"
+          },
+          "explanation": {
+            "type": "string",
+            "description": "At most 80 characters"
+          },
+          "oscillators": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "layer": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    2
+                  ]
+                },
+                "dcBlock": {
+                  "type": "boolean"
+                },
+                "palette": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Square50",
+                          "Square25",
+                          "Square12.5",
+                          "Triangle",
+                          "StepTriangle",
+                          "Sine",
+                          "Saw",
+                          "NoiseLong",
+                          "NoiseShort",
+                          "NoiseWhite",
+                          "NoiseRough"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "custom": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "description": "32 samples, 0 to 15"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Wave slot A to D; null keeps the slot"
+                  },
+                  "description": "Up to 4 slots (A to D)"
+                },
+                "knobs": {
+                  "type": "object",
+                  "properties": {
+                    "filterType": {
+                      "type": "string",
+                      "enum": [
+                        "LowPass",
+                        "HighPass",
+                        "BandPass"
+                      ],
+                      "description": "Filter-Type"
+                    },
+                    "resonance": {
+                      "type": "number",
+                      "description": "Resonance, 0 to 100, default 0"
+                    },
+                    "cutoffKeytrack": {
+                      "type": "number",
+                      "description": "Cutoff-Keytrack, 0 to 100, default 0"
+                    },
+                    "cutoffDepth": {
+                      "type": "number",
+                      "description": "Cutoff-Depth, 0 to 100, default 100"
+                    },
+                    "arpeggioDepth": {
+                      "type": "number",
+                      "description": "Arpeggio-Depth, 0 to 100, default 100"
+                    },
+                    "pitchDepth": {
+                      "type": "number",
+                      "description": "Pitch-Depth, 0 to 100, default 100"
+                    },
+                    "velocitySense": {
+                      "type": "number",
+                      "description": "Velocity-Sense, 0 to 100, default 100"
+                    },
+                    "vibratoOn": {
+                      "type": "boolean",
+                      "description": "Vibrato-Enable"
+                    },
+                    "vibratoDelay": {
+                      "type": "boolean",
+                      "description": "Vibrato-Attack-Deley-Switch"
+                    },
+                    "vibratoDepth": {
+                      "type": "number",
+                      "description": "Vibrato-Depth, 0 to 12, default 0.5"
+                    },
+                    "vibratoSpeed": {
+                      "type": "number",
+                      "description": "Vibrato-Speed, 0 to 20, default 4"
+                    },
+                    "vibratoAttack": {
+                      "type": "number",
+                      "description": "Vibrato-AttackTime, 0 to 15, default 0"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "row": {
+                        "type": "string",
+                        "enum": [
+                          "volume",
+                          "arpeggio",
+                          "pitch",
+                          "wave",
+                          "cutoff"
+                        ]
+                      },
+                      "steps": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "A",
+                                "B",
+                                "C",
+                                "D"
+                              ]
+                            }
+                          ]
+                        },
+                        "description": "One value per step, at most 32. volume 0 to 15, arpeggio -24 to 24, pitch -1200 to 1200, wave \"A\" to \"D\", cutoff 0 to 100"
+                      },
+                      "shape": {
+                        "type": "string",
+                        "enum": [
+                          "adsr",
+                          "decay",
+                          "swell",
+                          "tremolo",
+                          "delayed",
+                          "arp_major",
+                          "arp_minor",
+                          "arp_octave",
+                          "pitch_up",
+                          "pitch_down",
+                          "wah"
+                        ],
+                        "description": "Instead of steps: a template expanded by the plugin"
+                      },
+                      "length": {
+                        "type": "integer",
+                        "description": "Steps of the shape, 1 to 32"
+                      },
+                      "strength": {
+                        "type": "number",
+                        "description": "Strength of the shape, 0 to 1"
+                      },
+                      "loop": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        },
+                        "description": "[start, end] step indexes"
+                      },
+                      "release": {
+                        "type": "integer",
+                        "description": "Step index jumped to at note-off, -1 for none"
+                      },
+                      "stepMs": {
+                        "type": "number",
+                        "description": "Step length in ms, 1 to 10000 (60 Hz frame = 16.67)"
+                      },
+                      "tempoSync": {
+                        "type": "boolean"
+                      },
+                      "division": {
+                        "type": "integer",
+                        "description": "Note division when tempoSync, 1 to 64 (16 = 1/16)"
+                      },
+                      "smooth": {
+                        "type": "boolean",
+                        "description": "Interpolate between steps"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "relative",
+                          "fixed",
+                          "absolute",
+                          "accumulate"
+                        ],
+                        "description": "arpeggio: relative / fixed, pitch (cents): absolute / accumulate"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Replaces the whole row; unwritten fields go to their defaults",
+                    "required": [
+                      "row"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "layer"
+              ]
+            }
+          },
+          "effects": {
+            "type": "object",
+            "properties": {
+              "circuit": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "None",
+                      "NES",
+                      "GameBoy",
+                      "PSG",
+                      "C64"
+                    ],
+                    "description": "Circuit-Type"
+                  },
+                  "lowCut": {
+                    "type": "number",
+                    "description": "Circuit-LowCut, 0 to 2000, default 0"
+                  },
+                  "hiCut": {
+                    "type": "number",
+                    "description": "Circuit-HiCut, 1000 to 20000, default 20000"
+                  },
+                  "drive": {
+                    "type": "number",
+                    "description": "Circuit-Drive, 0 to 100, default 0"
+                  },
+                  "bits": {
+                    "type": "integer",
+                    "description": "Circuit-Bits, 1 to 16, default 16"
+                  },
+                  "rate": {
+                    "type": "number",
+                    "description": "Circuit-Rate, 1000 to 48000, default 48000"
+                  },
+                  "mix": {
+                    "type": "number",
+                    "description": "Circuit-Mix, 0 to 100, default 100"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "chorus": {
+                "type": "object",
+                "properties": {
+                  "rate": {
+                    "type": "number",
+                    "description": "Chorus-Rate, 0.05 to 8, default 0.8"
+                  },
+                  "depth": {
+                    "type": "number",
+                    "description": "Chorus-Depth, 0 to 100, default 30"
+                  },
+                  "detune": {
+                    "type": "number",
+                    "description": "Chorus-Detune, 0 to 50, default 0"
+                  },
+                  "width": {
+                    "type": "number",
+                    "description": "Chorus-Width, 0 to 100, default 70"
+                  },
+                  "mix": {
+                    "type": "number",
+                    "description": "Chorus-Mix, 0 to 100, default 0"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "echo": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean",
+                    "description": "Echo-Enable"
+                  },
+                  "time": {
+                    "type": "number",
+                    "description": "Echo-Duration, 0.01 to 3, default 0.1"
+                  },
+                  "repeat": {
+                    "type": "integer",
+                    "description": "Echo-Repeat, 1 to 5, default 1"
+                  },
+                  "volume": {
+                    "type": "number",
+                    "description": "Echo-VolumeOffset, 0 to 200, default 50"
+                  },
+                  "pingPong": {
+                    "type": "boolean",
+                    "description": "Echo-PingPong"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "reverb": {
+                "type": "object",
+                "properties": {
+                  "size": {
+                    "type": "number",
+                    "description": "Reverb-Size, 0 to 100, default 50"
+                  },
+                  "damping": {
+                    "type": "number",
+                    "description": "Reverb-Damping, 0 to 100, default 50"
+                  },
+                  "mix": {
+                    "type": "number",
+                    "description": "Reverb-Mix, 0 to 100, default 0"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "hiCutOn": {
+                    "type": "boolean",
+                    "description": "Filter-Hicut-Enable"
+                  },
+                  "hiCut": {
+                    "type": "number",
+                    "description": "Filter-Hicut-Freq, 40 to 20000, default 20000"
+                  },
+                  "lowCutOn": {
+                    "type": "boolean",
+                    "description": "Filter-Lowcut-Enable"
+                  },
+                  "lowCut": {
+                    "type": "number",
+                    "description": "Filter-Lowcut-Freq, 40 to 20000, default 40"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "layers": {
+            "type": "object",
+            "properties": {
+              "L1": {
+                "type": "object",
+                "properties": {
+                  "enable": {
+                    "type": "boolean",
+                    "description": "Enable"
+                  },
+                  "level": {
+                    "type": "number",
+                    "description": "Level, 0 to 100, default 100"
+                  },
+                  "detuneSemi": {
+                    "type": "integer",
+                    "description": "Detune-Semi, -24 to 24, default 0"
+                  },
+                  "detuneCent": {
+                    "type": "number",
+                    "description": "Detune-Cent, -100 to 100, default 0"
+                  },
+                  "pan": {
+                    "type": "number",
+                    "description": "Pan, -100 to 100, default 0"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "L2": {
+                "type": "object",
+                "properties": {
+                  "enable": {
+                    "type": "boolean",
+                    "description": "Enable"
+                  },
+                  "level": {
+                    "type": "number",
+                    "description": "Level, 0 to 100, default 100"
+                  },
+                  "detuneSemi": {
+                    "type": "integer",
+                    "description": "Detune-Semi, -24 to 24, default 0"
+                  },
+                  "detuneCent": {
+                    "type": "number",
+                    "description": "Detune-Cent, -100 to 100, default 0"
+                  },
+                  "pan": {
+                    "type": "number",
+                    "description": "Pan, -100 to 100, default 0"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "voicing": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "POLY",
+                      "MONO",
+                      "PORTAMENTO"
+                    ],
+                    "description": "Voicing-Type"
+                  },
+                  "portamento": {
+                    "type": "number",
+                    "description": "Step-Time, 0 to 3, default 0.5"
+                  },
+                  "stepSpeed": {
+                    "type": "number",
+                    "description": "Step-Speed, 25 to 400, default 100"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "master": {
+                "type": "object",
+                "properties": {
+                  "volume": {
+                    "type": "number",
+                    "description": "Volume, -32 to 8, default -20"
+                  },
+                  "pitchStandard": {
+                    "type": "integer",
+                    "description": "Pitch-Standard, 400 to 500, default 440"
+                  },
+                  "pitchBendRange": {
+                    "type": "integer",
+                    "description": "Pitch-Bend-Range, 0 to 24, default 2"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "A SANA 8bit VST sound or a diff (only the items to change)",
+        "required": [
+          "name",
+          "explanation"
+        ]
+      },
+      "description": "Exactly 3 diffs"
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SANA_8bit_VST preset AI response",
+  "required": [
+    "proposals"
+  ]
+}

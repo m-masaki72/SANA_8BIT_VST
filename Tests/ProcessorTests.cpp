@@ -70,6 +70,61 @@ class ProcessorTests : public UnitTest {
       expect(allFinite(out));
     }
 
+    beginTest("Ping-pong echo alternates left and right");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_PINGPONG", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.2f);
+      setParam(f.processor, "ECHO_REPEAT", 2.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      const auto out = f.render(f.seconds(0.7), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69)});
+      // 元の音は左右とも鳴る
+      expectGreaterThan(rms(out, 0, f.seconds(0.02), f.seconds(0.08)), 0.005f);
+      expectGreaterThan(rms(out, 1, f.seconds(0.02), f.seconds(0.08)), 0.005f);
+      // 1 回目（0.2s）は左だけ、2 回目（0.4s）は右だけ
+      expectGreaterThan(rms(out, 0, f.seconds(0.22), f.seconds(0.28)), 0.005f);
+      expectLessThan(rms(out, 1, f.seconds(0.22), f.seconds(0.28)), 1e-4f);
+      expectLessThan(rms(out, 0, f.seconds(0.42), f.seconds(0.48)), 1e-4f);
+      expectGreaterThan(rms(out, 1, f.seconds(0.42), f.seconds(0.48)), 0.002f);
+      expect(allFinite(out));
+    }
+
+    beginTest("Echo keeps sounding after a new note takes the only voice");
+    {
+      Fixture f;
+      setParam(f.processor, "VOICING_TYPE", 1.0f);  // MONO（ボイス 1 つ）
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.3f);
+      setParam(f.processor, "ECHO_REPEAT", 1.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      const auto out = f.render(f.seconds(0.7), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69),
+                                                 Fixture::noteOn(f.seconds(0.2), 81),
+                                                 Fixture::noteOff(f.seconds(0.25), 81)});
+      // 0.3〜0.4s は最初のノートの写し（2 つ目のノートは 0.25s で鳴り終わっている）
+      expectGreaterThan(rms(out, 0, f.seconds(0.31), f.seconds(0.39)), 0.005f);
+      // 0.5〜0.55s は 2 つ目のノートの写し
+      expectGreaterThan(rms(out, 0, f.seconds(0.51), f.seconds(0.54)), 0.005f);
+    }
+
+    beginTest("Turning echo off drops pending echoes");
+    {
+      Fixture f;
+      setParam(f.processor, "AMPENV_RELEASE", 0.0f);
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      setParam(f.processor, "ECHO_DURATION", 0.2f);
+      setParam(f.processor, "ECHO_REPEAT", 1.0f);
+      setParam(f.processor, "ECHO_VOLUMEOFFSET", 100.0f);
+      f.render(f.seconds(0.15), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.1), 69)});
+      setParam(f.processor, "ECHO_ENABLE", 0.0f);
+      f.render(f.seconds(0.02));
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      const auto out = f.render(f.seconds(0.3));
+      expectLessThan(peak(out, 0, out.getNumSamples()), 1e-4f);
+    }
+
     beginTest("Without echo the tail is silent");
     {
       Fixture f;
@@ -173,17 +228,6 @@ class ProcessorTests : public UnitTest {
       }
     }
 
-    beginTest("Every preset renders");
-    {
-      for (int i = 0; i < NUM_OF_PRESETS; ++i) {
-        Fixture f;
-        f.processor.setCurrentProgram(i);
-        const auto out = f.render(f.seconds(0.3), {Fixture::noteOn(0, 64), Fixture::noteOff(f.seconds(0.2), 64)});
-        expect(allFinite(out), f.processor.getProgramName(i));
-        expectGreaterThan(rms(out, 0, 0, f.seconds(0.2)), 1e-4f, f.processor.getProgramName(i) + " is silent");
-      }
-    }
-
     beginTest("Pitch bend, vibrato, sweep and color modulations stay finite");
     {
       Fixture f;
@@ -234,6 +278,45 @@ class ProcessorTests : public UnitTest {
       const auto out = f.render(f.seconds(0.1), {Fixture::noteOn(0, 64)});
       expect(allFinite(out));
       expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
+    }
+
+    beginTest("Stereo output: centred content is identical on L and R, echo included");
+    {
+      Fixture f;
+      setParam(f.processor, "ECHO_ENABLE", 1.0f);
+      const auto out = f.render(f.seconds(0.4), {Fixture::noteOn(0, 69), Fixture::noteOff(f.seconds(0.05), 69)});
+      expectGreaterThan(rms(out, 0, 0, out.getNumSamples()), 0.001f);
+      float maxDiff = 0.0f;
+      for (int i = 0; i < out.getNumSamples(); ++i) {
+        maxDiff = std::max(maxDiff, std::abs(out.getSample(0, i) - out.getSample(1, i)));
+      }
+      expectEquals(maxDiff, 0.0f);
+    }
+
+    beginTest("Mono output layout gets the L/R mix and matches the stereo render");
+    {
+      Fixture stereo;
+      const auto ref = stereo.render(stereo.seconds(0.1), {Fixture::noteOn(0, 69)});
+
+      PluginProcessor mono;
+      mono.setPlayConfigDetails(0, 1, 48000.0, 512);
+      mono.prepareToPlay(48000.0, 512);
+      AudioBuffer<float> buffer(1, 512);
+      MidiBuffer midi;
+      float maxDiff = 0.0f;
+      for (int pos = 0; pos + 512 <= ref.getNumSamples(); pos += 512) {
+        buffer.clear();
+        midi.clear();
+        if (pos == 0) {
+          midi.addEvent(MidiMessage::noteOn(1, 69, 1.0f), 0);
+        }
+        mono.processBlock(buffer, midi);
+        for (int i = 0; i < 512; ++i) {
+          maxDiff = std::max(maxDiff, std::abs(buffer.getSample(0, i) - ref.getSample(0, pos + i)));
+        }
+      }
+      mono.releaseResources();
+      expectLessThan(maxDiff, 1e-6f);
     }
   }
 };

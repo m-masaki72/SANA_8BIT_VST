@@ -4,7 +4,7 @@
 class BaseAudioProcessor : public AudioProcessor {
  public:
   BaseAudioProcessor();
-  ~BaseAudioProcessor();
+  ~BaseAudioProcessor() override;
 
 #ifndef JucePlugin_PreferredChannelConfigurations
   bool isBusesLayoutSupported(const BusesLayout& layouts) const override;

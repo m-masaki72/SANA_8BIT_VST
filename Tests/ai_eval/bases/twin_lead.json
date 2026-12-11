@@ -1,0 +1,211 @@
+{
+  "format": "SANA_8bit_VST preset",
+  "version": 1,
+  "name": "Twin Lead",
+  "oscillators": [
+    {
+      "layer": 1,
+      "dcBlock": false,
+      "palette": [
+        "Square25",
+        "Square50",
+        "Square50",
+        "Square50"
+      ],
+      "knobs": {
+        "filterType": "LowPass",
+        "resonance": 0.0,
+        "cutoffKeytrack": 0.0,
+        "cutoffDepth": 100.0,
+        "arpeggioDepth": 100.0,
+        "pitchDepth": 100.0,
+        "velocitySense": 100.0,
+        "vibratoOn": true,
+        "vibratoDelay": true,
+        "vibratoDepth": 0.299999982118607,
+        "vibratoSpeed": 5.0,
+        "vibratoAttack": 4.0
+      },
+      "rows": [
+        {
+          "row": "volume",
+          "steps": [
+            8,
+            15,
+            14,
+            12,
+            11,
+            9,
+            8,
+            7,
+            6,
+            5,
+            5,
+            4,
+            3,
+            2,
+            1,
+            0
+          ],
+          "release": 5,
+          "stepMs": 16.666666030883789
+        },
+        {
+          "row": "arpeggio",
+          "steps": [],
+          "stepMs": 16.666666030883789,
+          "mode": "relative"
+        },
+        {
+          "row": "pitch",
+          "steps": [],
+          "stepMs": 16.666666030883789,
+          "mode": "absolute"
+        },
+        {
+          "row": "wave",
+          "steps": [],
+          "stepMs": 16.666666030883789
+        },
+        {
+          "row": "cutoff",
+          "steps": [],
+          "stepMs": 16.666666030883789
+        }
+      ]
+    },
+    {
+      "layer": 2,
+      "dcBlock": false,
+      "palette": [
+        "Square12.5",
+        "Square50",
+        "Square50",
+        "Square50"
+      ],
+      "knobs": {
+        "filterType": "LowPass",
+        "resonance": 0.0,
+        "cutoffKeytrack": 0.0,
+        "cutoffDepth": 100.0,
+        "arpeggioDepth": 100.0,
+        "pitchDepth": 100.0,
+        "velocitySense": 100.0,
+        "vibratoOn": true,
+        "vibratoDelay": true,
+        "vibratoDepth": 0.299999982118607,
+        "vibratoSpeed": 5.0,
+        "vibratoAttack": 4.0
+      },
+      "rows": [
+        {
+          "row": "volume",
+          "steps": [
+            8,
+            15,
+            14,
+            12,
+            11,
+            9,
+            8,
+            7,
+            6,
+            5,
+            5,
+            4,
+            3,
+            2,
+            1,
+            0
+          ],
+          "release": 5,
+          "stepMs": 16.666666030883789
+        },
+        {
+          "row": "arpeggio",
+          "steps": [],
+          "stepMs": 16.666666030883789,
+          "mode": "relative"
+        },
+        {
+          "row": "pitch",
+          "steps": [],
+          "stepMs": 16.666666030883789,
+          "mode": "absolute"
+        },
+        {
+          "row": "wave",
+          "steps": [],
+          "stepMs": 16.666666030883789
+        },
+        {
+          "row": "cutoff",
+          "steps": [],
+          "stepMs": 16.666666030883789
+        }
+      ]
+    }
+  ],
+  "effects": {
+    "circuit": {
+      "model": "None",
+      "lowCut": 0.0,
+      "hiCut": 20000.0,
+      "drive": 0.0,
+      "bits": 16,
+      "rate": 48000.0,
+      "mix": 100.0
+    },
+    "chorus": {
+      "rate": 0.8,
+      "depth": 30.0,
+      "detune": 0.0,
+      "width": 70.0,
+      "mix": 25.0
+    },
+    "echo": {
+      "on": true,
+      "time": 0.25,
+      "repeat": 2,
+      "volume": 40.0,
+      "pingPong": true
+    },
+    "reverb": {
+      "size": 50.0,
+      "damping": 50.0,
+      "mix": 0.0
+    },
+    "filter": {
+      "hiCutOn": false,
+      "hiCut": 20000.0,
+      "lowCutOn": false,
+      "lowCut": 40.0
+    }
+  },
+  "layers": {
+    "L1": {
+      "enable": true,
+      "level": 100.0,
+      "detuneSemi": 0,
+      "detuneCent": -6.0,
+      "pan": -30.0
+    },
+    "L2": {
+      "enable": true,
+      "level": 70.0,
+      "detuneSemi": 0,
+      "detuneCent": 6.0,
+      "pan": 30.0
+    },
+    "voicing": {
+      "mode": "POLY",
+      "portamento": 0.5,
+      "stepSpeed": 100.0
+    },
+    "master": {
+      "volume": -20.0,
+      "pitchStandard": 440,
+      "pitchBendRange": 2
+    }
+  }
+}
