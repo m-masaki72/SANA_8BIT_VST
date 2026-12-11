@@ -209,9 +209,23 @@ void PresetBar::showMenu() {
   const auto users = _library.userPresets();
   const int factoryCount = FactoryPresets::count();
   const int current = currentPosition();
+  // ファクトリーは用途のフォルダに分ける（番号は並びのまま。フォルダのないものは先頭に）
   PopupMenu factory;
   for (int i = 0; i < factoryCount; ++i) {
-    factory.addItem(i + 1, FactoryPresets::getName(i), true, i == current);
+    if (FactoryPresets::getCategory(i).isEmpty()) {
+      factory.addItem(i + 1, FactoryPresets::getName(i), true, i == current);
+    }
+  }
+  for (const auto& category : FactoryPresets::categories()) {
+    PopupMenu folder;
+    bool holdsCurrent = false;
+    for (int i = 0; i < factoryCount; ++i) {
+      if (FactoryPresets::getCategory(i) == category) {
+        folder.addItem(i + 1, FactoryPresets::getName(i), true, i == current);
+        holdsCurrent = holdsCurrent || i == current;
+      }
+    }
+    factory.addSubMenu(category, folder, true, nullptr, holdsCurrent);
   }
   PopupMenu menu;
   menu.addSubMenu("Factory", factory);

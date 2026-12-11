@@ -100,11 +100,11 @@ class CharacterBrain {
 };
 
 // キャラクターの絵と吹き出し。見えている間だけ 30 fps のタイマーで PlayMonitor を読み、CharacterBrain を進める。
-// 絵は仮のドット絵（16×16）。正式な絵に差し替えるときは sprite() の中身だけを替える
+// 絵は仮のドット絵（20×20 の横長の携帯ゲーム機）。正式な絵に差し替えるときは sprite() の中身だけを替える
 class CharacterView : public Component, private Timer {
  public:
   static constexpr int FPS = 30;
-  static constexpr int SPRITE_SIZE = 16;
+  static constexpr int SPRITE_SIZE = 20;
 
   CharacterView(PlayMonitor& monitor, CharacterLines lines);
   ~CharacterView() override;
@@ -122,7 +122,7 @@ class CharacterView : public Component, private Timer {
   // 新しく話したとき（tick の中から）。声を鳴らすのに使う
   std::function<void(const String&)> onSpeak;
 
-  // ポーズとコマ（0..）の絵。'.' = 透明、'o' = 枠、'b' = 体、'e' = 目、'm' = 口、'c' = ほお
+  // ポーズとコマ（0..）の絵。'.' = 透明、'o' = 枠、'k' = 箱、's' = 画面、'g' = 画面のつや、'n' = つまみ、'a' = アンテナ、'e' = 顔、'm' = 舌・スピーカー、'c' = ほお
   static StringArray sprite(Pose pose, int frame);
   static int frameCount(Pose pose);
 

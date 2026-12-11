@@ -233,39 +233,46 @@ Pose CharacterBrain::pose(double now) const {
 String CharacterBrain::speech(double now) const { return now < _speechUntil || _thinking ? _speech : String(); }
 
 namespace {
-// 仮のドット絵: チップの体にアンテナが 1 本。顔（目と口）はポーズごとに 10×5 を重ねる
+// 仮のドット絵: 横長の携帯ゲーム機（肩のボタン・十字キー・A/B・電源ランプ）。画面（x 5..14, y 7..12）にポーズごとの顔 10×6 を重ねる
 const char* const BODY[CharacterView::SPRITE_SIZE] = {
-    "........m.......",  //
-    "........o.......",  //
-    "........o.......",  //
-    "...oooooooooo...",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "..obbbbbbbbbbo..",  //
-    "...oooooooooo...",  //
-    "....o.o..o.o....",  //  足（左右対称）
-    "................",  //
+    "....................",  //  余白（跳ねる・震える分）
+    "....................",  //
+    "....................",  //
+    "....................",  //
+    "..nnnn........nnnn..",  //  肩のボタン
+    ".oooooooooooooooooo.",  //
+    "okgkooooooooooookkko",  //  電源ランプ・画面の上の縁
+    "okkkoggssssssssokkko",  //  画面（x 5..14, y 7..12）
+    "okakogsssssssssokkno",  //  十字キー・A
+    "oaaaossssssssssoknko",  //  B
+    "okakossssssssssokkko",  //
+    "okkkossssssssssokmko",  //  スピーカー
+    "okkkossssssssssokmko",  //
+    "okkkooooooooooookmko",  //  画面の下の縁
+    "okkkkkkkmkkmkkkkkkko",  //  スタート・セレクト
+    ".oooooooooooooooooo.",  //
+    "....................",  //
+    "....................",  //
+    "....................",  //
+    "....................",  //
 };
-const int FACE_X = 3;
-const int FACE_Y = 5;
+const int FACE_X = 5;
+const int FACE_Y = 7;
 const int FACE_W = 10;
-const int FACE_H = 5;
+const int LAMP_X = 2;  // 電源ランプ
+const int LAMP_Y = 6;
+const int FACE_H = 6;
 
 struct Face {
   const char* rows[FACE_H];
 };
-const Face FACE_IDLE{{"..........", "..e....e..", "..e....e..", ".c......c.", "....mm...."}};
-const Face FACE_BLINK{{"..........", "..........", "..e....e..", ".c......c.", "....mm...."}};
-const Face FACE_HAPPY{{"..........", "..e....e..", ".e.e..e.e.", ".c.m..m.c.", "....mm...."}};
-const Face FACE_SURPRISED{{".ee....ee.", ".ee....ee.", "..........", "....mm....", "....mm...."}};
-const Face FACE_THINK{{"...e....e.", "...e....e.", "..........", ".c......c.", ".....mmm.."}};
-const Face FACE_SLEEP{{"..........", "..........", ".ee....ee.", "..........", ".....m...."}};
+// ニコニコ: ^ ^ の目とほお、笑った口
+const Face FACE_IDLE{{"..........", "..e....e..", ".e.e..e.e.", "c........c", "..e....e..", "...eeee..."}};
+const Face FACE_BLINK{{"..........", "..........", ".eee..eee.", "c........c", "..e....e..", "...eeee..."}};
+const Face FACE_HAPPY{{"..........", "..e....e..", ".e.e..e.e.", "c........c", "..eeeeee..", "...emme..."}};
+const Face FACE_SURPRISED{{"..ee..ee..", "..ee..ee..", "..........", "....ee....", "...e..e...", "....ee...."}};
+const Face FACE_THINK{{"...ee...ee", "...ee...ee", "..........", "c........c", "..........", ".....eee.."}};
+const Face FACE_SLEEP{{"..........", "..........", ".ee....ee.", "c........c", "..........", "....ee...."}};
 
 const Face& faceFor(Pose pose, int frame) {
   switch (pose) {
@@ -319,7 +326,7 @@ StringArray CharacterView::sprite(Pose pose, int frame) {
     }
     rows.set(FACE_Y + y, row);
   }
-  // 動き: 喜ぶと跳ねる・驚くと震える・考えるとアンテナが光る・眠るとアンテナが消える
+  // 動き: 喜ぶと跳ねる・驚くと震える・考えると電源ランプが色を変える・眠るとランプが点滅する
   if (pose == Pose::Happy && frame == 1) {
     rows.remove(0);
     rows.add(String::repeatedString(".", SPRITE_SIZE));
@@ -328,10 +335,10 @@ StringArray CharacterView::sprite(Pose pose, int frame) {
       rows.set(y, frame == 0 ? rows[y].substring(1) + "." : "." + rows[y].dropLastCharacters(1));
     }
   } else if (pose == Pose::Thinking) {
-    const char tip[] = "meb";
-    rows.set(0, String("........") + String::charToString((juce_wchar)tip[frame]) + String("......."));
+    const char lamp[] = "mao";
+    rows.set(LAMP_Y, rows[LAMP_Y].replaceSection(LAMP_X, 1, String::charToString((juce_wchar)lamp[frame])));
   } else if (pose == Pose::Sleeping && frame == 1) {
-    rows.set(0, String::repeatedString(".", SPRITE_SIZE));
+    rows.set(LAMP_Y, rows[LAMP_Y].replaceSection(LAMP_X, 1, "k"));
   }
   return rows;
 }
@@ -387,10 +394,14 @@ void CharacterView::paint(Graphics& g) {
   const auto colourFor = [&](juce_wchar c) -> std::optional<Colour> {
     switch (c) {
       case 'o': return text;
-      case 'b': return accent;
+      case 'k': return background.interpolatedWith(text, 0.4f);
+      case 's': return accent;
+      case 'g': return accent.interpolatedWith(Colours::white, 0.6f);
+      case 'n': return accent.interpolatedWith(Colours::white, 0.3f);
+      case 'a': return text.withMultipliedAlpha(0.75f);
       case 'e': return background;
       case 'm': return background.interpolatedWith(text, 0.3f);
-      case 'c': return accent.interpolatedWith(Colours::red, 0.35f);
+      case 'c': return accent.interpolatedWith(Colours::red, 0.45f);
       default: return std::nullopt;
     }
   };

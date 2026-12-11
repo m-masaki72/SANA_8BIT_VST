@@ -337,6 +337,10 @@ class ParameterStateTests : public UnitTest {
       expectEquals(p.getProgramName(0), String("Initial Program"));
       for (int i = 0; i < FactoryPresets::count(); ++i) {
         expect(p.getProgramName(i).isNotEmpty(), "preset " + String(i) + " has no name");
+        // メニューのフォルダ: Initial Program だけが直下、ほかは決まったフォルダのどれか
+        const auto folder = FactoryPresets::getCategory(i);
+        expect(i == 0 ? folder.isEmpty() : FactoryPresets::categories().contains(folder),
+               p.getProgramName(i) + ": category '" + folder + "'");
         if (const auto v3 = FactoryPresets::getPreset(i); v3.isObject()) {
           // V3 のプリセットは共通形式で、棄却される項目がない
           expect(i >= 12, "v2 presets keep the params form");

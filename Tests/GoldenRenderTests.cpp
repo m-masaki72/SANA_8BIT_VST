@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "DSP/FactoryPresets.h"
 #include "TestHelpers.h"
 
 using namespace sana_test;
@@ -27,6 +28,12 @@ constexpr float kRmsAbs = 5e-4f;
 constexpr int kZcAbs = 2;
 constexpr float kZcRel = 0.05f;
 
+// 乱数のノイズ（NoiseWhite / NoiseRough）は種が毎回変わり、10ms の窓では RMS が 3〜4 割揺れる。
+// そのプリセットは 100ms ごとの平均の RMS（音量の形）だけを、広い許容値で比べる
+constexpr int kNoiseGroup = 10;
+constexpr float kNoiseRel = 0.25f;
+constexpr float kNoiseAbs = 1e-3f;
+
 struct Frame {
   float rms;
   int zc;
@@ -38,6 +45,25 @@ struct Case {
   int program;
   bool echo;
 };
+
+bool usesRandomNoise(int program) {
+  const auto json = JSON::toString(FactoryPresets::getPreset(program));
+  return json.contains("NoiseWhite") || json.contains("NoiseRough");
+}
+
+// kNoiseGroup 窓ずつの RMS（エネルギーの平均の平方根）
+std::vector<float> groupedRms(const std::vector<Frame>& frames) {
+  std::vector<float> out;
+  for (size_t i = 0; i < frames.size(); i += kNoiseGroup) {
+    const auto end = std::min(frames.size(), i + kNoiseGroup);
+    double energy = 0.0;
+    for (size_t j = i; j < end; ++j) {
+      energy += (double)frames[j].rms * (double)frames[j].rms;
+    }
+    out.push_back((float)std::sqrt(energy / (double)(end - i)));
+  }
+  return out;
+}
 
 std::vector<Case> makeCases() {
   std::vector<Case> cases;
@@ -174,6 +200,18 @@ class GoldenRenderTests : public UnitTest {
 
       int failures = 0;
       String firstFailure;
+      if (!c.echo && usesRandomNoise(c.program)) {
+        const auto got = groupedRms(frames);
+        const auto want = groupedRms(ref);
+        for (size_t i = 0; i < want.size(); ++i) {
+          if (std::abs(got[i] - want[i]) > want[i] * kNoiseRel + kNoiseAbs && failures++ == 0) {
+            firstFailure << "first at " << String((double)(i * kNoiseGroup) * kWindow / kSampleRate, 2) << "s: rms "
+                         << String(got[i], 6) << " (ref " << String(want[i], 6) << ", 100ms average)";
+          }
+        }
+        expect(failures == 0, c.fileName + ": " + String(failures) + " windows differ, " + firstFailure);
+        continue;
+      }
       for (size_t i = 0; i < ref.size(); ++i) {
         const auto rmsTol = ref[i].rms * kRmsRel + kRmsAbs;
         const auto zcTol = std::max(kZcAbs, (int)std::ceil((float)ref[i].zc * kZcRel));

@@ -256,7 +256,7 @@ class CharacterTests : public UnitTest {
       }
     }
 
-    beginTest("Sprites are 16 x 16 for every pose and frame");
+    beginTest("Sprites are 20 x 20 for every pose and frame");
     {
       for (const auto pose : {Pose::Idle, Pose::Thinking, Pose::Happy, Pose::Surprised, Pose::Sleeping}) {
         expect(CharacterView::frameCount(pose) >= 2);
@@ -265,7 +265,7 @@ class CharacterTests : public UnitTest {
           expectEquals(rows.size(), CharacterView::SPRITE_SIZE);
           for (const auto& row : rows) {
             expectEquals(row.length(), CharacterView::SPRITE_SIZE);
-            expect(row.containsOnly(".obemc"), row);
+            expect(row.containsOnly(".oksgnaemc"), row);
           }
         }
         expect(CharacterView::sprite(pose, 0) != CharacterView::sprite(pose, 1));  // 動く
