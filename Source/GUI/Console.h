@@ -26,11 +26,25 @@ void drawLcd(Graphics& g, Rectangle<float> r, const Component& c, float radius);
 Rectangle<float> drawScreen(Graphics& g, Rectangle<float> r, const Component& c, float pad);
 // 液晶のガラス（中身の上に重ねる）: 走査線、斜めの映り込み、角のかっこ
 void drawGlass(Graphics& g, Rectangle<float> lcd, const Component& c);
+// 斜めの映り込みだけ
+void drawGlare(Graphics& g, Rectangle<float> lcd, float radius);
+// E4 の大きな画面の枠: 右下だけ大きく丸いベゼル、外に光る緑の輪とにじみ（glow = false なら輪は暗い）。
+// r はベゼルの本体（輪は外に 5px はみ出す）。nubY >= 0 なら左にその高さで緑の突起
+void drawGlowBezel(Graphics& g, Rectangle<float> r, const Component& c, float nubY, bool glow = true);
+// スピーカーの格子（10px おきの穴。右下だけ大きく丸い）
+void drawGrille(Graphics& g, Rectangle<float> r, const Component& c);
+// 9x9 のきらめき（筐体の飾り）
+void drawSparkle(Graphics& g, Point<float> topLeft, Colour colour);
+// 十字キー（左右の腕に < > のボタンを重ねる）
+void drawDpad(Graphics& g, Rectangle<float> r, const Component& c);
+// SVG のパス（M h v H V L z）を view の座標から box に合わせて塗る。stroke > 0 なら線
+void fillSvg(Graphics& g, const char* d, Rectangle<float> box, float viewWidth, float viewHeight, Colour colour,
+             float stroke = 0.0f, bool evenOdd = false);
 
 void drawScrew(Graphics& g, Point<float> centre, float radius, const Component& c);
 // 筐体の細い溝（横）
 void drawGroove(Graphics& g, float y, float x1, float x2, const Component& c);
-// クリーム色の小さな番号札（「1」「2」…）
+// クリーム色の小さな番号札（「1」「2」…。E4 の 14x14）
 void drawNumberTag(Graphics& g, Rectangle<float> r, const String& text, const Component& c);
 // ランプ。点いていれば光がにじむ
 void drawLed(Graphics& g, Point<float> centre, float radius, Colour colour, bool lit);
@@ -50,17 +64,14 @@ float sevenSegmentWidth(const String& digits, float height);
 String leadingNumber(const String& text);
 // スピーカーの穴（ずらした丸い穴を並べる）
 void drawSpeaker(Graphics& g, Rectangle<float> r, const Component& c);
-// ドット絵のアイコン（"wave" / "layers" / "effects" / "settings"）。左上から 1 ドット px で描く。描いた幅を返す
-float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float px, Colour colour);
-float pixelIconWidth(const String& name, float px);
+// E4 のアイコン（タブ: "wave" / "layers" / "effects" / "settings"、流れの箱: "mixer" / "circuit" / "chorus" /
+// "echo" / "reverb" / "out"）を size 四方に描く。描いた幅を返す（知らない名前は 0）
+float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float size, Colour colour);
+float pixelIconWidth(const String& name, float size);
 
-// カートリッジ（G24）: 差し込み口に挿さった樹脂の本体と、紙のラベル。lift は浮き上がり（px、押すと負）
-constexpr float CARTRIDGE_INSET = 6.0f;   // 差し込み口の左右の余白
-constexpr float CARTRIDGE_GRIP = 14.0f;   // 両端の滑り止めの幅
-constexpr float CARTRIDGE_STRIPE = 8.0f;  // ラベルの左の縞
-constexpr float SLOT_LIP = 5.0f;          // 差し込み口の手前の縁
+// 音色名の液晶（G27、E4）: ベゼルと液晶。lift は押したとき負（字が 1px 沈む）
 void drawCartridge(Graphics& g, Rectangle<float> r, const Component& c, float lift, bool hover);
-// ラベルの字: 左に番号（P01・U03）、真ん中に名前、右に数（/20）
+// 液晶の字: 番号（P08 → 7 セグメントの「08/20」、U03 → 「U03/5」）と名前を真ん中に
 void drawCartridgeText(Graphics& g, Rectangle<float> r, const Component& c, float lift, const String& tag,
                        const String& name, const String& count);
 // ステッカー（傾けて貼った紙。round なら丸）

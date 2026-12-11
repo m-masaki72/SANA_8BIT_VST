@@ -14,7 +14,9 @@ constexpr float GAP = 2.0f;
 constexpr int WAVE_POINTS = 24;
 constexpr float DRAG_START = 4.0f;    // 波形の行: これより動いたら塗り始める
 constexpr float WHEEL_STEP = 0.1f;    // ホイール 1 目盛りの量（JUCE の deltaY）
-constexpr float VALUE_MIN_CELL = 22.0f;  // これより細いマスには数字を書かない
+constexpr float VALUE_MIN_CELL = 14.0f;  // これより細いマスには数字を書かない
+constexpr float VALUE_ROW = 18.0f;       // E4: 上に値の行（破線の下）
+constexpr float NUMBER_ROW = 14.0f;      // E4: 下にステップの番号
 constexpr float SEGMENT_MIN = 6.0f;      // 棒の 1 区切りの最小の高さ（値の幅が広い行はいくつかまとめる）
 constexpr float SEGMENT_GHOST = 0.09f;   // 消えている区切りの濃さ（液晶の焼け）
 
@@ -73,7 +75,9 @@ int StepBars::count() const {
   return row.isEmpty() ? _displayCount : (int)row.steps.size();
 }
 
-Rectangle<float> StepBars::barArea() const { return getLocalBounds().toFloat().reduced(4.0f, 6.0f); }
+Rectangle<float> StepBars::barArea() const {
+  return getLocalBounds().toFloat().withTrimmedTop(VALUE_ROW + 4.0f).withTrimmedBottom(NUMBER_ROW).reduced(2.0f, 0.0f);
+}
 
 Rectangle<float> StepBars::cellBounds(int step) const {
   const auto area = barArea();
@@ -134,8 +138,11 @@ void StepBars::paint(Graphics& g) {
   const auto range = StepTable::rangeOf(_kind);
   const float span = (float)std::max(1, range.max - range.min);
   const float cellWidth = area.getWidth() / (float)n;
-  g.setColour(colourOf(*this, panelOutlineColourId));
-  drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
+  // E4: 上の破線（行のタブとの境）
+  g.setColour(colourOf(*this, lightFaintColourId));
+  for (float x = 0.0f; x < (float)getWidth(); x += 6.0f) {
+    g.fillRect(x, 0.0f, 3.0f, 1.0f);
+  }
   if (area.getHeight() < 1.0f || area.getWidth() < 1.0f) {
     return;  // 縮めすぎて棒の場所がない（区切りの計算が 0 割りになる）
   }
@@ -155,8 +162,16 @@ void StepBars::paint(Graphics& g) {
     auto cell = Rectangle<float>(area.getX() + cellWidth * (float)i, area.getY(), cellWidth, area.getHeight())
                     .reduced(cellWidth > 8.0f ? GAP * 0.5f : 0.0f, 0.0f);
     const bool playing = i == _playStep;
-    g.setColour(grid.withAlpha(playing ? 0.9f : 0.35f));
-    g.fillRect(cell);
+    if (playing || _kind == RowKind::Wave) {
+      g.setColour(grid.withAlpha(playing ? 0.9f : 0.35f));
+      g.fillRect(cell);
+    }
+    // 下にステップの番号（4 つごとに明るく）
+    if (cellWidth >= 9.0f) {
+      g.setColour(i % 4 == 0 ? colourOf(*this, lightTextColourId) : colourOf(*this, lightColourId).withMultipliedAlpha(0.75f));
+      g.setFont(dotFont(cellWidth >= 14.0f ? 10.0f : 8.0f));
+      g.drawText(String(i + 1), cell.withY(area.getBottom() + 2.0f).withHeight(NUMBER_ROW - 2.0f).expanded(2.0f, 0.0f), Justification::centred, false);
+    }
     // 空の行（まだ作っていない）は薄く。波形の線は細くて見えにくいので薄くしすぎない
     const float emptyAlpha = _kind == RowKind::Wave ? 0.6f : 0.35f;
     const auto colour = (empty ? accent.withAlpha(emptyAlpha) : accent).brighter(playing ? 0.5f : 0.0f);
@@ -188,15 +203,15 @@ void StepBars::paint(Graphics& g) {
       g.fillRect(cell.withTop(area.getBottom() - 2.0f));
     }
     if (showValues) {
-      // 値は棒の外（上か下）の空いているほうに書く
-      const bool below = centred(_kind) ? value > 0 : y < area.getY() + 16.0f;
-      auto label = cell.withHeight(14.0f);
+      // E4: 値は上の行にそろえる。音程・アルペジオは 0 の線の、棒と反対側
+      auto label = cell.withHeight(14.0f).expanded(2.0f, 0.0f);
       if (centred(_kind)) {
-        label = label.withY(below ? zeroY + 2.0f : zeroY - 16.0f);
+        label = label.withY(value > 0 ? zeroY + 2.0f : zeroY - 16.0f);
       } else {
-        label = label.withY(below ? y + 2.0f : y - 15.0f);
+        label = label.withY(area.getY() - VALUE_ROW);
       }
-      g.setColour(below && !centred(_kind) ? colourOf(*this, backgroundColourId) : findColour(Label::textColourId).withAlpha(empty ? 0.5f : 0.9f));
+      g.setFont(dotFont(10.0f));
+      g.setColour(colourOf(*this, lightColourId).withMultipliedAlpha(empty ? 0.5f : 1.0f));
       const auto text = _kind == RowKind::Pitch && value != 0 ? String(value) : (value > 0 && centred(_kind) ? "+" + String(value) : String(value));
       g.drawFittedText(text, label.toNearestInt(), Justification::centred, 1, 0.7f);
     }

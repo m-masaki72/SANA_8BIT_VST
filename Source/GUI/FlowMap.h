@@ -67,6 +67,10 @@ class FlowMap : public Component, private Timer {
   Box focus() const { return _focus; }
   // 箱を押したとき
   std::function<void(Box)> onSelect;
+  // いま触っている箱が変わったとき（画面の枠の突起を動かす）
+  std::function<void()> onFocusChanged;
+  // いま触っている箱から画面へ伸びる線の高さ（この部品の座標。どれも選んでいなければ -1）
+  int connectorY() const;
 
   Rectangle<int> boxBounds(Box box) const { return _bounds[(size_t)box]; }
   const BoxStatus& status(Box box) const { return _status[(size_t)box]; }
@@ -86,7 +90,7 @@ class FlowMap : public Component, private Timer {
   Box _focus = Box::Layer1;
   std::array<Rectangle<int>, BOX_COUNT> _bounds;
   std::array<BoxStatus, BOX_COUNT> _status;
-  Rectangle<int> _caption;
+  Rectangle<int> _caption, _mixRow, _meter, _logo;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlowMap)
 };

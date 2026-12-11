@@ -486,7 +486,20 @@ Font dotFont(float height) {
   return Font(FontOptions(dot->typeface).withHeight(height));
 }
 
-Font smallFont(float height) { return Font(FontOptions(height)); }
+ShellTypeface::ShellTypeface()
+    : medium(Typeface::createSystemTypefaceFor(BinaryData::MPLUS1pMedium_ttf, (size_t)BinaryData::MPLUS1pMedium_ttfSize)),
+      bold(Typeface::createSystemTypefaceFor(BinaryData::MPLUS1pBold_ttf, (size_t)BinaryData::MPLUS1pBold_ttfSize)) {}
+
+Font shellFont(float height, bool bold) {
+  SharedResourcePointer<ShellTypeface> shell;
+  const auto& typeface = bold ? shell->bold : shell->medium;
+  if (typeface == nullptr) {
+    return Font(FontOptions(height, bold ? Font::bold : Font::plain));
+  }
+  return Font(FontOptions(typeface).withHeight(height));
+}
+
+Font smallFont(float height) { return shellFont(height, false); }
 
 void SanaLookAndFeel::applyTheme(ThemeId id) {
   _theme = id;
@@ -645,7 +658,8 @@ Colour selectedColour(Button& button, Colour fallback) {
 }
 
 bool isKeycap(Surface surface, ButtonRole role) {
-  return surface == Surface::Shell && role != ButtonRole::Display && role != ButtonRole::Cartridge;
+  return surface == Surface::Shell && role != ButtonRole::Display && role != ButtonRole::Cartridge &&
+         role != ButtonRole::Dpad;
 }
 
 // キーの側面の厚みと、押して沈んだ量（どちらも基準座標の px）
@@ -675,7 +689,10 @@ float keyRadius(const Button& button) {
   if (buttonRole(button) == ButtonRole::Primary && std::abs(button.getWidth() - button.getHeight()) <= 4) {
     return (float)jmin(button.getWidth(), button.getHeight()) / 2.0f;
   }
-  return jmin(6.0f, (float)button.getHeight() / 4.0f);
+  if (button.getProperties()[PILL_PROPERTY]) {
+    return (float)button.getHeight() / 2.0f;
+  }
+  return jmin(7.0f, (float)button.getHeight() / 4.0f);
 }
 
 // カートリッジの浮き上がり（指を乗せると少し上がり、押すと奥へ沈む）
@@ -684,7 +701,7 @@ float cartridgeLift(bool hover, bool down) { return down ? -1.0f : (hover ? 1.0f
 // ボタンの字（キーは太い普通の字、液晶の中はドット絵の字）
 Font buttonFont(const Button& button, Surface surface) {
   if (surface == Surface::Shell && isKeycap(surface, buttonRole(button))) {
-    return Font(FontOptions(jmin(14.0f, (float)button.getHeight() * 0.55f), Font::bold));
+    return shellFont(button.getProperties()[PILL_PROPERTY] ? 12.0f : jmin(13.0f, (float)button.getHeight() * 0.45f));
   }
   return button.getHeight() >= 20 ? dotFont(FONT_DOT) : smallFont((float)button.getHeight() * 0.6f);
 }
@@ -699,7 +716,13 @@ void SanaLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Co
     return;
   }
   const bool hover = shouldDrawButtonAsHighlighted && !shouldDrawButtonAsDown;
-  if (buttonRole(button) == ButtonRole::Display) {
+  if (buttonRole(button) == ButtonRole::Dpad) {
+    // 十字キーの腕: 押すと沈んだ影、指を乗せると少し明るく
+    if (shouldDrawButtonAsDown || hover) {
+      g.setColour(shouldDrawButtonAsDown ? Colours::black.withAlpha(0.3f) : Colours::white.withAlpha(0.12f));
+      g.fillRoundedRectangle(r, 3.0f);
+    }
+  } else if (buttonRole(button) == ButtonRole::Display) {
     drawDisplay(g, button, hover, shouldDrawButtonAsDown);
   } else if (buttonRole(button) == ButtonRole::Cartridge) {
     console::drawCartridge(g, r, button, cartridgeLift(hover, shouldDrawButtonAsDown), hover);
@@ -718,64 +741,76 @@ void SanaLookAndFeel::drawKeycap(Graphics& g, Button& button, const Colour& face
   const auto depth = keyDepth(button, down);
   const float radius = keyRadius(button);
   const bool sunk = depth.sink > 0.0f;
+  const auto face = r.withTrimmedTop(depth.sink).withTrimmedBottom(depth.side - depth.sink);
 
-  Colour top = findColour(keyTopColourId);
-  Colour bottom = findColour(keyBottomColourId);
-  Colour side = findColour(keySideColourId);
-  if (button.isColourSpecified(TextButton::buttonColourId) && faceColour != bottom) {
-    bottom = faceColour;  // 部品が自分の色を持っているとき
-    top = faceColour.brighter(0.35f);
-  }
   if (!enabled) {
-    top = bottom = findColour(keyOffColourId);
-    side = top.darker(0.3f);
-  } else if (role == ButtonRole::Primary) {
-    bottom = findColour(primaryColourId);
-    top = bottom.brighter(0.5f);
+    // 効かないキー: 平らな濃い紫（E4 の .off）
+    g.setColour(findColour(keyOffColourId));
+    g.fillRoundedRectangle(face, radius);
+    return;
+  }
+
+  // E4 の .key: 上から 4 段のグラデーション、3px の裾、台に落ちる影
+  Colour side = findColour(keySideColourId);
+  Colour c0 = findColour(keyTopColourId), c3 = findColour(keyBottomColourId);
+  if (button.isColourSpecified(TextButton::buttonColourId) && faceColour != c3) {
+    c3 = faceColour;  // 部品が自分の色を持っているとき
+    c0 = faceColour.brighter(0.35f);
+  }
+  Colour c1 = c0.interpolatedWith(c3, 0.4f), c2 = c0.interpolatedWith(c3, 0.72f);
+  if (role == ButtonRole::Primary) {
+    c3 = findColour(primaryColourId).darker(0.08f);
+    c2 = findColour(primaryColourId);
+    c1 = c2.brighter(0.2f);
+    c0 = c2.brighter(0.75f);
     side = findColour(primarySideColourId);
   } else if (on) {
-    bottom = selectedColour(button, findColour(keyOnColourId));
-    top = bottom.brighter(0.18f);
-    side = side.darker(0.25f);
+    // 選ばれたキー: 濃い紫で 2px 沈む（E4 の .on）
+    const auto base = selectedColour(button, findColour(keyOnColourId));
+    c0 = c1 = base;
+    c2 = c3 = base.brighter(0.15f);
   }
-  if (hover && enabled) {
-    top = top.brighter(0.08f);
-    bottom = bottom.brighter(0.06f);
-  }
-
-  // 側面（キーの裾）。下ほど暗くして、台に落ちる影に見せる
-  if (enabled) {
-    g.setGradientFill(ColourGradient(side, 0.0f, r.getY(), side.darker(0.7f), 0.0f, r.getBottom(), false));
-    g.fillRoundedRectangle(r, radius);
+  if (hover) {
+    c0 = c0.brighter(0.12f);
+    c1 = c1.brighter(0.1f);
+    c2 = c2.brighter(0.08f);
+    c3 = c3.brighter(0.08f);
   }
 
-  // 面: 上が明るい縦のグラデーション（ふくらんだプラスチック）
-  const auto face = r.withTrimmedTop(depth.sink).withTrimmedBottom(depth.side - depth.sink);
-  ColourGradient grad(top, 0.0f, face.getY(), bottom, 0.0f, face.getBottom(), false);
-  grad.addColour(0.45, top.interpolatedWith(bottom, 0.4f));
+  if (!sunk) {
+    // 台に落ちるぼかした影
+    for (int i = 3; i >= 1; --i) {
+      const float e = (float)i * 1.5f;
+      g.setColour(Colours::black.withAlpha(0.09f));
+      g.fillRoundedRectangle(r.translated(0.0f, 2.0f + (float)i).expanded(e - 1.0f, 0.0f), radius + e);
+    }
+  }
+  // 裾
+  g.setColour(side);
+  g.fillRoundedRectangle(r, radius);
+
+  ColourGradient grad(c0, 0.0f, face.getY(), c3, 0.0f, face.getBottom(), false);
+  grad.addColour(0.40, c1);
+  grad.addColour(0.55, c2);
   g.setGradientFill(grad);
   g.fillRoundedRectangle(face, radius);
 
-  if (enabled) {
-    if (sunk) {
-      // 沈んだキー: 上の縁に内側の影
-      g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.28f), 0.0f, face.getY(), Colours::transparentBlack, 0.0f,
-                                       face.getY() + jmin(5.0f, face.getHeight() / 3.0f), false));
-      g.fillRoundedRectangle(face, radius);
-    } else {
-      // 出ているキー: 上の縁の光と、下の縁の陰
-      g.setColour(Colours::white.withAlpha(0.55f));
-      g.fillRect(face.getX() + radius, face.getY() + 1.0f, face.getWidth() - radius * 2.0f, 1.0f);
-      g.setColour(Colours::black.withAlpha(0.12f));
-      g.fillRect(face.getX() + radius, face.getBottom() - 1.0f, face.getWidth() - radius * 2.0f, 1.0f);
-    }
-    if (hover) {
-      g.setColour(findColour(markColourId));
-      g.drawRoundedRectangle(face.reduced(1.0f), jmax(1.0f, radius - 1.0f), 2.0f);
-    }
-    if (on && (role == ButtonRole::Tab || role == ButtonRole::Toggle) && face.getHeight() >= 16.0f) {
-      console::drawCornerBrackets(g, face.reduced(3.0f), Colours::white.withAlpha(0.9f), 5.0f, 1.5f);
-    }
+  if (sunk) {
+    // 沈んだキー: 上の縁に内側の影
+    g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.35f), 0.0f, face.getY(), Colours::transparentBlack, 0.0f,
+                                     face.getY() + jmin(6.0f, face.getHeight() / 3.0f), false));
+    g.fillRoundedRectangle(face, radius);
+  } else {
+    // 出ているキー: 上の縁の白い光と、下の縁の陰
+    g.setColour(Colours::white.withAlpha(0.75f));
+    g.fillRect(face.getX() + radius, face.getY(), face.getWidth() - radius * 2.0f, 1.0f);
+    g.setGradientFill(ColourGradient(Colours::transparentBlack, 0.0f, face.getBottom() - 3.0f,
+                                     Colour(0x2e1e1846), 0.0f, face.getBottom(), false));
+    g.fillRoundedRectangle(face, radius);
+  }
+  if (hover && !on) {
+    g.setColour(findColour(markColourId));
+    g.drawRoundedRectangle(face.expanded(1.0f), radius + 1.0f, 2.0f);
   }
 }
 
@@ -792,12 +827,20 @@ void SanaLookAndFeel::drawScreenButton(Graphics& g, Button& button, const Colour
     g.fillRoundedRectangle(r.reduced(down ? 1.0f : 0.0f), radius);
     return;
   }
-  if (on && role != ButtonRole::Tile) {
+  if (on) {
     // 点いた項目: 光る色で塗りつぶし、字は液晶の地の色で抜く
     g.setColour(selectedColour(button, light).withMultipliedAlpha(alpha));
     g.fillRoundedRectangle(r, radius);
     if (down) {
       g.setColour(Colours::black.withAlpha(0.2f));
+      g.fillRoundedRectangle(r, radius);
+    }
+    return;
+  }
+  if (button.getProperties()[FLAT_PROPERTY]) {
+    // 字だけの切り替え: 指を乗せたときだけ薄く
+    if (hover || down) {
+      g.setColour(light.withAlpha(down ? 0.25f : 0.12f));
       g.fillRoundedRectangle(r, radius);
     }
     return;
@@ -835,6 +878,20 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
   const bool keycap = isKeycap(_surface, role);
   // キーの面（drawKeycap）と同じく、Action のキーは切り替えの状態を見ない（面と字の色をそろえる）
   const bool on = button.getToggleState() && !(keycap && role == ButtonRole::Action);
+  if (role == ButtonRole::Dpad) {
+    // 腕の三角（5x7）
+    const auto centre = button.getLocalBounds().toFloat().getCentre().translated(0.0f, shouldDrawButtonAsDown ? 1.0f : 0.0f);
+    const auto label = button.getButtonText();
+    const float dir = label == "<" || label == "-" ? -1.0f : 1.0f;
+    Path tri;
+    tri.addTriangle(centre.x + dir * 2.5f, centre.y, centre.x - dir * 2.5f, centre.y - 3.5f, centre.x - dir * 2.5f,
+                    centre.y + 3.5f);
+    // 液晶の中（ステップ数・速さの ◂ ▸）は光る色
+    g.setColour(_surface == Surface::Screen ? findColour(lightColourId).withMultipliedAlpha(enabled ? 1.0f : DISABLED_ALPHA)
+                                            : findColour(keyTopColourId).interpolatedWith(findColour(keyBottomColourId), 0.4f));
+    g.fillPath(tri);
+    return;
+  }
   if (role == ButtonRole::Cartridge) {
     const bool hover = button.isOver() && !shouldDrawButtonAsDown;
     console::drawCartridgeText(g, button.getLocalBounds().toFloat(), button, cartridgeLift(hover, shouldDrawButtonAsDown),
@@ -859,6 +916,28 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
 
   // 字を置く面（キーは沈んだぶん下がる）
   auto area = keycap ? keyFace(button, shouldDrawButtonAsDown) : button.getLocalBounds().toFloat();
+  if (keycap && button.getProperties()[TYPE_KEY_PROPERTY]) {
+    // E4 の型キー: 上の段に LED と名前、下の段に小さな字（2A03 など）
+    const auto sub = button.getProperties()[SUBLABEL_PROPERTY].toString();
+    auto face = area.reduced(6.0f, 2.0f);
+    auto top = sub.isEmpty() ? face : face.removeFromTop(face.getHeight() * 0.55f);
+    const auto name = button.getButtonText();
+    const auto nameFont = shellFont(13.0f, on);
+    const float nameWidth = std::min(GlyphArrangement::getStringWidth(nameFont, name), top.getWidth() - 14.0f);
+    float left = top.getCentreX() - (nameWidth + 12.0f) / 2.0f;
+    console::drawLed(g, {left + 3.5f, top.getCentreY()}, 3.5f, findColour(lightColourId), on);
+    left += 12.0f;
+    g.setColour(colour);
+    g.setFont(nameFont);
+    g.drawFittedText(name, Rectangle<float>(left, top.getY(), nameWidth + 2.0f, top.getHeight()).toNearestInt(),
+                     Justification::centredLeft, 1, 0.7f);
+    if (sub.isNotEmpty()) {
+      g.setColour(colour.withMultipliedAlpha(0.75f));
+      g.setFont(dotFont(11.0f));
+      g.drawFittedText(sub, face.toNearestInt(), Justification::centredTop, 1, 0.7f);
+    }
+    return;
+  }
   area = area.reduced(jmin(6.0f, area.getHeight() * 0.25f), 1.0f);
   const auto text = button.getButtonText();
   if (area.getWidth() <= 0.0f || text.isEmpty()) {
@@ -867,24 +946,28 @@ void SanaLookAndFeel::drawButtonText(Graphics& g, TextButton& button, bool, bool
 
   // 選ばれたタブ・切り替えは字の左に ▸（色だけに頼らない）
   const bool mark = on && (role == ButtonRole::Tab || role == ButtonRole::Toggle);
-  // 入りきるときだけ: ▸、ドット絵のアイコン、字の順に真ん中へ
+  // 入りきるときだけ: アイコン、▸、字の順に真ん中へ
   const float textWidth = GlyphArrangement::getStringWidth(font, text);
   const auto icon = button.getProperties()[PIXEL_ICON_PROPERTY].toString();
-  constexpr float MARK_WIDTH = 10.0f, ICON_GAP = 6.0f;
-  const float iconWidth = icon.isEmpty() ? 0.0f : console::pixelIconWidth(icon, PIXEL) + ICON_GAP;
+  constexpr float MARK_WIDTH = 9.0f, ICON_SIZE = 11.0f, ICON_GAP = 7.0f;
+  const bool led = on && keycap && button.getProperties()[PILL_PROPERTY];
+  const float iconWidth = led ? 12.0f : icon.isEmpty() ? 0.0f : console::pixelIconWidth(icon, ICON_SIZE) + ICON_GAP;
   const bool showMark = mark && area.getWidth() >= textWidth + MARK_WIDTH + 4.0f;
   const bool showIcon = iconWidth > 0.0f && area.getWidth() >= textWidth + iconWidth + (showMark ? MARK_WIDTH : 0.0f) + 4.0f;
   if (showMark || showIcon) {
     float left = area.getCentreX() - (textWidth + (showMark ? MARK_WIDTH : 0.0f) + (showIcon ? iconWidth : 0.0f)) / 2.0f;
+    if (showIcon && led) {
+      console::drawLed(g, {left + 3.5f, area.getCentreY()}, 3.5f, findColour(lightColourId), true);
+      left += iconWidth;
+    } else if (showIcon) {
+      const auto iconColour = keycap && !on && enabled ? findColour(keySideColourId) : colour;
+      console::drawPixelIcon(g, icon, {std::round(left), std::round(area.getCentreY() - ICON_SIZE * 0.5f)}, ICON_SIZE,
+                             iconColour);
+      left += iconWidth;
+    }
     if (showMark) {
       console::drawPlayMark(g, {left, area.getCentreY()}, 7.0f, colour);
       left += MARK_WIDTH;
-    }
-    if (showIcon) {
-      const float iconHeight = 7.0f * PIXEL;
-      console::drawPixelIcon(g, icon, {std::round(left), std::round(area.getCentreY() - iconHeight * 0.5f)}, PIXEL,
-                             colour);
-      left += iconWidth;
     }
     area = area.withTrimmedLeft(left - area.getX()).withWidth(textWidth + 2.0f);
   }
@@ -967,27 +1050,81 @@ void SanaLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int
     return;
   }
 
-  // 目盛りのドット（値まで点く）
-  constexpr int DOTS = 11;
-  for (int i = 0; i < DOTS; ++i) {
-    const float proportion = (float)i / (float)(DOTS - 1);
-    const float angle = rotaryStartAngle + proportion * (rotaryEndAngle - rotaryStartAngle);
-    const auto p = centre.getPointOnCircumference(radius - PX, angle);
-    g.setColour(proportion <= sliderPosProportional + 0.001f ? lit : lit.withMultipliedAlpha(0.2f));
-    g.fillRect(snapped(Rectangle<float>(PX * 2, PX * 2).withCentre(p)));
-  }
-
-  // 本体と指し示す線
-  const float body = radius - PX * 4;
-  const auto face = slider.findColour(Slider::backgroundColourId).withMultipliedAlpha(alpha);
-  g.setColour(face.darker(0.55f));
-  g.fillEllipse(Rectangle<float>(body * 2, body * 2).withCentre(centre.translated(PX / 2, PX / 2)));
-  g.setColour(face.brighter(0.3f));
-  g.fillEllipse(Rectangle<float>(body * 2 - PX, body * 2 - PX).withCentre(centre));
+  // 筐体のつまみ（E4）: 細かい目盛り、くぼんだ溝に値まで光る弧、藤色のドームと黒い指し線
   const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
-  g.setColour(slider.findColour(Slider::thumbColourId).withMultipliedAlpha(alpha));
-  g.drawLine(Line<float>(centre.getPointOnCircumference(body * 0.25f, angle), centre.getPointOnCircumference(body - PX, angle)),
-             PX * 1.5f);
+  const float tickOuter = radius, tickInner = radius - 3.0f;
+  constexpr int TICKS = 11;
+  g.setColour(findColour(trayColourId).brighter(0.6f).withMultipliedAlpha(alpha));
+  for (int i = 0; i < TICKS; ++i) {
+    const float a = rotaryStartAngle + (float)i / (float)(TICKS - 1) * (rotaryEndAngle - rotaryStartAngle);
+    g.drawLine(Line<float>(centre.getPointOnCircumference(tickInner, a), centre.getPointOnCircumference(tickOuter, a)), 1.0f);
+  }
+  const float arcRadius = radius - 6.5f;
+  Path groove;
+  groove.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
+  g.setColour(Colours::black.withAlpha(0.35f * alpha));
+  g.strokePath(groove, PathStrokeType(4.0f, PathStrokeType::curved, PathStrokeType::rounded));
+  if (sliderPosProportional > 0.001f) {
+    Path value;
+    value.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, rotaryStartAngle, angle, true);
+    const auto glow = findColour(lightColourId).withMultipliedAlpha(alpha);  // 筐体では液晶と同じ光る色
+    g.setColour(glow.withMultipliedAlpha(0.3f));
+    g.strokePath(value, PathStrokeType(7.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    g.setColour(glow);
+    g.strokePath(value, PathStrokeType(4.0f, PathStrokeType::curved, PathStrokeType::rounded));
+  }
+  // ドーム: 落ちる影、側面、上の面（上が明るいグラデーション）
+  const float body = arcRadius - 5.0f;
+  const auto dome = Rectangle<float>(body * 2.0f, body * 2.0f).withCentre(centre);
+  g.setColour(Colours::black.withAlpha(0.35f * alpha));
+  g.fillEllipse(dome.translated(0.0f, 2.5f).expanded(0.5f));
+  g.setColour(findColour(keySideColourId).withMultipliedAlpha(alpha));
+  g.fillEllipse(dome.translated(0.0f, 1.5f));
+  g.setGradientFill(ColourGradient(findColour(keyTopColourId).brighter(0.15f).withMultipliedAlpha(alpha), dome.getX(),
+                                   dome.getY(), findColour(keyBottomColourId).withMultipliedAlpha(alpha), dome.getX(),
+                                   dome.getBottom(), false));
+  g.fillEllipse(dome);
+  g.setColour(Colours::white.withAlpha(0.5f * alpha));
+  g.drawEllipse(dome.reduced(1.0f), 1.0f);
+  g.setColour(findColour(keyTextColourId).withMultipliedAlpha(alpha));
+  g.drawLine(Line<float>(centre.getPointOnCircumference(body * 0.35f, angle), centre.getPointOnCircumference(body - 3.0f, angle)),
+             2.5f);
+}
+
+// 筐体のつまみの値は小さな液晶に（E4）。ほかのラベルはいつもどおり
+void SanaLookAndFeel::drawLabel(Graphics& g, Label& label) {
+  auto* slider = dynamic_cast<Slider*>(label.getParentComponent());
+  if (_surface != Surface::Shell || label.isBeingEdited()) {
+    LookAndFeel_V4::drawLabel(g, label);
+    return;
+  }
+  if (slider == nullptr || !slider->isRotary()) {
+    // くぼみ（TRAY_PROPERTY）の中の名前は筐体の印刷の字で
+    bool tray = false;
+    for (auto* p = label.getParentComponent(); p != nullptr && !tray; p = p->getParentComponent()) {
+      tray = p->getProperties().contains(TRAY_PROPERTY);
+    }
+    if (!tray) {
+      LookAndFeel_V4::drawLabel(g, label);
+      return;
+    }
+    g.setColour(findColour(silkColourId).withMultipliedAlpha(label.isEnabled() ? 1.0f : DISABLED_ALPHA));
+    g.setFont(shellFont(12.0f));
+    g.drawFittedText(label.getText(), label.getLocalBounds(), label.getJustificationType(), 1,
+                     label.getMinimumHorizontalScale());
+    return;
+  }
+  const auto font = getLabelFont(label);
+  const auto text = label.getText();
+  const float width = std::min((float)label.getWidth(), GlyphArrangement::getStringWidth(font, text) + 14.0f);
+  const auto lcd = label.getLocalBounds().toFloat().withSizeKeepingCentre(width, (float)label.getHeight()).reduced(0.0f, 1.0f);
+  g.setColour(Colours::black.withAlpha(0.35f));
+  g.fillRoundedRectangle(lcd.expanded(1.0f), 3.0f);
+  g.setColour(findColour(lcdColourId));
+  g.fillRoundedRectangle(lcd, 2.5f);
+  g.setColour(findColour(lightColourId).withMultipliedAlpha(label.isEnabled() ? 1.0f : DISABLED_ALPHA));
+  g.setFont(font);
+  g.drawFittedText(text, lcd.reduced(3.0f, 0.0f).toNearestInt(), Justification::centred, 1, 0.6f);
 }
 
 Label* SanaLookAndFeel::createSliderTextBox(Slider& slider) {
@@ -1060,7 +1197,7 @@ void SanaLookAndFeel::drawTooltip(Graphics& g, const String& text, int width, in
   // V4 と同じ大きさ・折り返しで書く（getTooltipBounds の大きさに収まる）
   AttributedString s;
   s.setJustification(Justification::centred);
-  s.append(text, Font(FontOptions(13.0f, Font::bold)), findColour(TooltipWindow::textColourId));
+  s.append(text, shellFont(13.0f), findColour(TooltipWindow::textColourId));
   TextLayout layout;
   layout.createLayoutWithBalancedLineLengths(s, 400.0f);
   layout.draw(g, r);

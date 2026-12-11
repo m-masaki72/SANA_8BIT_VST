@@ -19,19 +19,14 @@ struct Textures : public DeletedAtShutdown {
     constexpr int GRAIN = 48;
     grain = Image(Image::ARGB, GRAIN, GRAIN, true);
     {
-      Random random(0x5A4E);  // 毎回同じ模様
       Image::BitmapData data(grain, Image::BitmapData::writeOnly);
       for (int y = 0; y < GRAIN; ++y) {
         for (int x = 0; x < GRAIN; ++x) {
-          const float n = random.nextFloat();
           Colour c = Colours::transparentBlack;
-          if (n < 0.10f) {
-            c = Colours::black.withAlpha(0.07f);
-          } else if (n > 0.92f) {
-            c = Colours::white.withAlpha(0.05f);
-          }
           if (x % 6 == 2 && y % 6 == 2) {
             c = Colours::white.withAlpha(0.07f);
+          } else if ((x % 6 == 1 || x % 6 == 3) && y % 6 == 2) {
+            c = Colours::white.withAlpha(0.025f);
           }
           data.setPixelColour(x, y, c);
         }
@@ -136,48 +131,58 @@ void drawShell(Graphics& g, Rectangle<float> r, const Component& c, float radius
   const auto shell = colourOf(c, shellColourId);
   g.setColour(shell);
   g.fillRoundedRectangle(r, radius);
-  // 上から光が当たり、下ほど少し沈む
-  g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.06f), 0.0f, r.getY(), shell.darker(0.8f).withAlpha(0.28f), 0.0f,
-                                   r.getBottom(), false));
-  g.fillRoundedRectangle(r, radius);
-  // 左上のつや
-  g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), r.getX() + r.getWidth() * 0.18f, r.getY(),
-                                   Colours::transparentWhite, r.getX() + r.getWidth() * 0.18f,
-                                   r.getY() + r.getHeight() * 0.6f, true));
-  g.fillRoundedRectangle(r, radius);
+  // 上から光が当たり、下ほど沈む（上 28% まで白、下は濃い紫）
+  {
+    ColourGradient light(Colours::white.withAlpha(0.10f), 0.0f, r.getY(), Colour(0x470c0628), 0.0f, r.getBottom(), false);
+    light.addColour(0.28, Colours::white.withAlpha(0.0f));
+    g.setGradientFill(light);
+    g.fillRoundedRectangle(r, radius);
+  }
+  // 左上のつや（横長の楕円）
+  {
+    const float cx = r.getX() + r.getWidth() * 0.18f, cy = r.getY();
+    const float rx = r.getWidth() * 0.55f, ry = jmin(r.getHeight(), 540.0f) * 0.35f;
+    ColourGradient gloss(Colours::white.withAlpha(0.20f), cx, cy, Colours::transparentWhite, cx + rx, cy, true);
+    gloss.addColour(0.7, Colours::transparentWhite);
+    FillType fill(gloss);
+    fill.transform = AffineTransform::scale(1.0f, ry / rx, cx, cy);
+    g.setFillType(fill);
+    g.fillRoundedRectangle(r, radius);
+  }
   fillTiled(g, textures().grain, r, radius);
   drawTraces(g, r, c, radius);
-  // 上の縁の光
-  g.setColour(Colours::white.withAlpha(0.14f));
-  g.fillRect(r.getX() + radius, r.getY(), r.getWidth() - radius * 2.0f, 1.0f);
 }
 
 void drawTray(Graphics& g, Rectangle<float> r, const Component& c, float radius) {
+  // 外の下の縁に光
+  g.setColour(Colours::white.withAlpha(0.22f));
+  g.fillRoundedRectangle(r.translated(0.0f, 1.0f), radius);
   g.setColour(colourOf(c, trayColourId));
   g.fillRoundedRectangle(r, radius);
-  fillTiled(g, textures().grain, r, radius);
-  innerShadow(g, r, radius, 8.0f, 0.38f);
-  // 下の縁（くぼみの縁に当たる光）
-  g.setColour(Colours::white.withAlpha(0.10f));
+  innerShadow(g, r, radius, 6.0f, 0.6f);
+  // 内の下の縁
+  g.setColour(Colours::white.withAlpha(0.12f));
   g.fillRect(r.getX() + radius, r.getBottom() - 1.0f, r.getWidth() - radius * 2.0f, 1.0f);
 }
 
 void drawBezel(Graphics& g, Rectangle<float> r, const Component& c, float radius) {
   const auto bezel = colourOf(c, bezelColourId);
-  // 筐体に落ちる影（下に 1px）
-  g.setColour(Colours::black.withAlpha(0.25f));
-  g.fillRoundedRectangle(r.translated(0.0f, 1.0f), radius);
+  // 筐体に落ちる影
+  g.setColour(Colours::black.withAlpha(0.3f));
+  g.fillRoundedRectangle(r.translated(0.0f, 2.0f), radius);
   g.setGradientFill(ColourGradient(bezel.brighter(0.3f), 0.0f, r.getY(), bezel.darker(0.45f), 0.0f, r.getBottom(), false));
   g.fillRoundedRectangle(r, radius);
-  g.setColour(colourOf(c, edgeColourId).withAlpha(0.9f));
-  g.drawRoundedRectangle(r.reduced(0.75f), radius, 1.5f);
+  g.setColour(bezel.darker(0.6f));
+  g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
 }
 
 void drawLcd(Graphics& g, Rectangle<float> r, const Component& c, float radius) {
   g.setColour(colourOf(c, lcdColourId));
   g.fillRoundedRectangle(r, radius);
   fillTiled(g, textures().pixelGrid, r, radius);
-  innerShadow(g, r, radius, 7.0f, 0.5f);
+  innerShadow(g, r, radius, 8.0f, 0.75f);
+  g.setColour(Colours::black.withAlpha(0.6f));
+  g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
 }
 
 Rectangle<float> drawScreen(Graphics& g, Rectangle<float> r, const Component& c, float pad) {
@@ -201,22 +206,147 @@ void drawGlass(Graphics& g, Rectangle<float> lcd, const Component& c) {
   g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.05f), 0.0f, lcd.getY(), Colours::transparentWhite, 0.0f,
                                    lcd.getY() + lcd.getHeight() * 0.18f, false));
   g.fillRoundedRectangle(lcd, 4.0f);
-  drawCornerBrackets(g, lcd.reduced(3.0f), colourOf(c, lightColourId).withAlpha(0.7f), 7.0f, 2.0f);
+  drawCornerBrackets(g, lcd.reduced(3.0f), colourOf(c, lightColourId), 6.0f, 2.0f);
+}
+
+namespace {
+// 角ごとに丸みの違う四角（右下だけ大きく丸い。E4 のベゼル）
+Path bezelPath(Rectangle<float> r, float radius, float bottomRight) {
+  radius = jmin(radius, r.getWidth() / 2.0f, r.getHeight() / 2.0f);
+  bottomRight = jmin(bottomRight, r.getWidth() / 2.0f, r.getHeight() / 2.0f);
+  const float x = r.getX(), y = r.getY(), right = r.getRight(), bottom = r.getBottom();
+  Path p;
+  p.startNewSubPath(x + radius, y);
+  p.lineTo(right - radius, y);
+  p.quadraticTo(right, y, right, y + radius);
+  p.lineTo(right, bottom - bottomRight);
+  p.quadraticTo(right, bottom, right - bottomRight, bottom);
+  p.lineTo(x + radius, bottom);
+  p.quadraticTo(x, bottom, x, bottom - radius);
+  p.lineTo(x, y + radius);
+  p.quadraticTo(x, y, x + radius, y);
+  p.closeSubPath();
+  return p;
+}
+}  // namespace
+
+void drawGlowBezel(Graphics& g, Rectangle<float> r, const Component& c, float nubY, bool glow) {
+  const auto green = colourOf(c, lightColourId);
+  const auto bezel = colourOf(c, bezelColourId);
+  const auto dark = bezel.darker(0.5f);
+  constexpr float RADIUS = 12.0f, CORNER = 30.0f;
+  // 筐体に落ちる影
+  g.setColour(Colours::black.withAlpha(0.28f));
+  g.fillPath(bezelPath(r.translated(0.0f, 8.0f).expanded(2.0f), RADIUS, CORNER));
+  g.setColour(Colours::black.withAlpha(0.18f));
+  g.fillPath(bezelPath(r.translated(0.0f, 10.0f).expanded(5.0f), RADIUS + 3.0f, CORNER + 3.0f));
+  if (glow) {
+    // 緑の光のにじみ
+    for (int i = 5; i >= 1; --i) {
+      const float e = 4.0f + (float)i * 2.0f;
+      g.setColour(green.withAlpha(0.045f));
+      g.fillPath(bezelPath(r.expanded(e), RADIUS + e, CORNER + e));
+    }
+  }
+  // 外から: 濃い縁 1px、光る輪 3px、濃い輪 1px、本体
+  g.setColour(bezel);
+  g.fillPath(bezelPath(r.expanded(5.0f), RADIUS + 5.0f, CORNER + 5.0f));
+  g.setColour(glow ? green : colourOf(c, keyBottomColourId));
+  g.fillPath(bezelPath(r.expanded(4.0f), RADIUS + 4.0f, CORNER + 4.0f));
+  g.setColour(dark);
+  g.fillPath(bezelPath(r.expanded(1.0f), RADIUS + 1.0f, CORNER + 1.0f));
+  g.setGradientFill(ColourGradient(bezel.brighter(0.3f), 0.0f, r.getY(), dark, 0.0f, r.getBottom(), false));
+  g.fillPath(bezelPath(r, RADIUS, CORNER));
+  // 左の突起（流れの図の線がつながるところ）
+  if (nubY >= 0.0f) {
+    g.setColour(green);
+    g.fillRoundedRectangle(r.getX() - 9.0f, nubY, 9.0f, 14.0f, 3.0f);
+  }
+}
+
+void drawGrille(Graphics& g, Rectangle<float> r, const Component& c) {
+  Graphics::ScopedSaveState state(g);
+  g.reduceClipRegion(bezelPath(r, 10.0f, 26.0f));
+  const auto dark = colourOf(c, bezelColourId);
+  for (float y = r.getY() + 5.0f; y < r.getBottom(); y += 10.0f) {
+    for (float x = r.getX() + 5.0f; x < r.getRight(); x += 10.0f) {
+      g.setColour(Colours::white.withAlpha(0.22f));
+      g.fillEllipse(x - 2.5f, y - 0.3f, 5.0f, 5.0f);
+      g.setColour(dark);
+      g.fillEllipse(x - 2.3f, y - 3.1f, 4.6f, 4.6f);
+    }
+  }
+}
+
+void drawSparkle(Graphics& g, Point<float> topLeft, Colour colour) {
+  fillSvg(g, "M4 0h1v3H4zM4 6h1v3H4zM0 4h3v1H0zM6 4h3v1H6zM3 3h3v3H3z", {topLeft.x, topLeft.y, 9.0f, 9.0f}, 9.0f, 9.0f,
+          colour);
+}
+
+void drawDpad(Graphics& g, Rectangle<float> r, const Component& c) {
+  const auto tray = colourOf(c, trayColourId);
+  const auto bezel = colourOf(c, bezelColourId);
+  const float arm = r.getWidth() / 3.0f;
+  const Rectangle<float> vertical(r.getX() + arm, r.getY(), arm, r.getHeight());
+  const Rectangle<float> horizontal(r.getX(), r.getCentreY() - arm / 2.0f, r.getWidth(), arm);
+  g.setColour(bezel.darker(0.3f));
+  g.fillRoundedRectangle(vertical.translated(0.0f, 2.0f), 3.0f);
+  g.fillRoundedRectangle(horizontal.translated(0.0f, 2.0f), 3.0f);
+  g.setGradientFill(ColourGradient(tray.brighter(0.12f), 0.0f, r.getY(), tray.darker(0.12f), 0.0f, r.getBottom(), false));
+  g.fillRoundedRectangle(vertical, 3.0f);
+  g.setGradientFill(ColourGradient(tray.brighter(0.3f), 0.0f, horizontal.getY(), tray.darker(0.1f), 0.0f,
+                                   horizontal.getBottom(), false));
+  g.fillRoundedRectangle(horizontal, 3.0f);
+  g.setColour(bezel);
+  g.fillEllipse(Rectangle<float>(8.0f, 8.0f).withCentre(r.getCentre()));
+}
+
+void fillSvg(Graphics& g, const char* d, Rectangle<float> box, float viewWidth, float viewHeight, Colour colour,
+             float stroke, bool evenOdd) {
+  // 同じ文字列は 1 回だけ読む（メッセージスレッドだけ）
+  static std::map<const char*, Path> cache;
+  auto it = cache.find(d);
+  if (it == cache.end()) {
+    it = cache.emplace(d, Drawable::parseSVGPath(String::fromUTF8(d))).first;
+  }
+  Path path = it->second;
+  path.setUsingNonZeroWinding(!evenOdd);
+  const auto t = AffineTransform::scale(box.getWidth() / viewWidth, box.getHeight() / viewHeight)
+                     .translated(box.getX(), box.getY());
+  g.setColour(colour);
+  if (stroke > 0.0f) {
+    g.strokePath(path, PathStrokeType(stroke * box.getWidth() / viewWidth, PathStrokeType::mitered, PathStrokeType::butt),
+                 t);
+  } else {
+    g.fillPath(path, t);
+  }
+}
+
+void drawGlare(Graphics& g, Rectangle<float> lcd, float radius) {
+  const auto from = lcd.getTopLeft();
+  const auto to = from + Point<float>(std::cos(degreesToRadians(28.0f)), std::sin(degreesToRadians(28.0f))) *
+                             (lcd.getWidth() * 0.55f);
+  ColourGradient glare(Colours::white.withAlpha(0.075f), from, Colours::transparentWhite, to, false);
+  glare.addColour(0.58, Colours::white.withAlpha(0.04f));
+  glare.addColour(0.6, Colours::transparentWhite);
+  g.setGradientFill(glare);
+  g.fillRoundedRectangle(lcd, radius);
 }
 
 void drawScrew(Graphics& g, Point<float> centre, float radius, const Component& c) {
   const auto r = Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre);
   g.setColour(Colours::black.withAlpha(0.35f));
-  g.fillEllipse(r.translated(0.0f, 0.8f).expanded(0.5f));
-  const auto light = colourOf(c, keyTopColourId).brighter(0.15f);
-  const auto dark = colourOf(c, edgeColourId).brighter(0.15f);
-  g.setGradientFill(ColourGradient(light, r.getX(), r.getY(), dark, r.getRight(), r.getBottom(), false));
+  g.fillEllipse(r.translated(0.0f, 1.0f));
+  const auto light = colourOf(c, keyTopColourId).brighter(0.12f);
+  const auto dark = colourOf(c, keyBottomColourId).darker(0.25f);
+  g.setGradientFill(ColourGradient(light, centre.x - radius * 0.3f, centre.y - radius * 0.4f, dark, centre.x + radius,
+                                   centre.y + radius, true));
   g.fillEllipse(r);
-  // 十字の溝
-  g.setColour(colourOf(c, keySideColourId).withAlpha(0.8f));
-  const float s = radius * 0.55f;
-  g.drawLine(centre.x - s, centre.y - s, centre.x + s, centre.y + s, 1.2f);
-  g.drawLine(centre.x - s, centre.y + s, centre.x + s, centre.y - s, 1.2f);
+  // 斜めの溝
+  const float a = degreesToRadians(-35.0f);
+  const Point<float> d(std::cos(a) * radius * 0.7f, std::sin(a) * radius * 0.7f);
+  g.setColour(colourOf(c, keySideColourId));
+  g.drawLine({centre - d, centre + d}, 1.6f);
 }
 
 void drawGroove(Graphics& g, float y, float x1, float x2, const Component& c) {
@@ -227,12 +357,12 @@ void drawGroove(Graphics& g, float y, float x1, float x2, const Component& c) {
 }
 
 void drawNumberTag(Graphics& g, Rectangle<float> r, const String& text, const Component& c) {
-  g.setColour(Colours::black.withAlpha(0.3f));
-  g.fillRoundedRectangle(r.translated(0.0f, 1.0f), 3.0f);
+  g.setColour(Colours::black.withAlpha(0.5f));
+  g.fillRoundedRectangle(r.translated(0.0f, 1.0f), 4.0f);
   g.setColour(colourOf(c, markColourId));
-  g.fillRoundedRectangle(r, 3.0f);
-  g.setColour(colourOf(c, trayColourId));
-  g.setFont(Font(FontOptions(jmin(11.0f, r.getHeight() - 2.0f), Font::bold)));
+  g.fillRoundedRectangle(r, 4.0f);
+  g.setColour(colourOf(c, keyTextColourId));
+  g.setFont(shellFont(jmin(10.0f, r.getHeight() - 3.0f)));
   g.drawText(text, r, Justification::centred, false);
 }
 
@@ -253,7 +383,7 @@ void drawLed(Graphics& g, Point<float> centre, float radius, Colour colour, bool
 
 void drawSilk(Graphics& g, const String& text, Rectangle<float> area, Justification j, const Component& c, float size) {
   g.setColour(colourOf(c, silkColourId));
-  g.setFont(Font(FontOptions(size, Font::bold)).withExtraKerningFactor(0.06f));
+  g.setFont(shellFont(size).withExtraKerningFactor(0.08f));
   g.drawText(text, area, j, true);
 }
 
@@ -356,22 +486,48 @@ Path digitPath(uint8_t bits, bool plus, float x, float y, float height) {
   return p;
 }
 
-// ドット絵（'#' が点）
-const std::vector<const char*>& pixelIconRows(const String& name) {
-  static const std::vector<const char*> wave{"........", "###.###.", "#.#.#.#.", "#.#.#.#.",
-                                             "#.#.#.#.", "#.###.##", "........"};
-  static const std::vector<const char*> layers{"######..", "#....#..", "#.######", "#.#....#",
-                                               "###....#", "..#....#", "..######"};
-  static const std::vector<const char*> effects{"...#...", "#..#..#", ".#.#.#.", "..###..",
-                                                ".#.#.#.", "#..#..#", "...#..."};
-  static const std::vector<const char*> settings{"..##....", "########", "..##....", "........",
-                                                 ".....##.", "########", ".....##."};
-  static const std::vector<const char*> none;
-  if (name == "wave") return wave;
-  if (name == "layers") return layers;
-  if (name == "effects") return effects;
-  if (name == "settings") return settings;
-  return none;
+// E4 のアイコン（view x view の座標。stroke > 0 なら線）
+struct VectorIcon {
+  const char* d;
+  float view;  // 高さ（横長のアイコンは aspect で幅を広げる）
+  float stroke;
+  bool evenOdd;
+  float aspect = 1.0f;
+};
+
+const VectorIcon* vectorIcon(const String& name) {
+  static const VectorIcon wave{"M0.5 8.5h2v-6h3v6h3v-6h2", 11.0f, 1.6f, false};
+  static const VectorIcon layers{"M0.5 4.5h7v6h-7zM3.5 0.5h7v6h-3", 11.0f, 1.4f, false};
+  static const VectorIcon effects{"M5 0h1v4H5zM5 7h1v4H5zM0 5h4v1H0zM7 5h4v1H7zM4 4h3v3H4z", 11.0f, 0.0f, false};
+  static const VectorIcon settings{"M4 0h3v2H4zM4 9h3v2H4zM0 4h2v3H0zM9 4h2v3H9zM2 2h7v7H2zM4 4v3h3V4z", 11.0f, 0.0f, true};
+  static const VectorIcon mixer{"M1 0h2v9H1zM6 0h2v9H6zM0 5h4v2H0zM5 2h4v2H5z", 9.0f, 0.0f, false};
+  static const VectorIcon circuit{"M2 2h5v5H2zM0 3h2v1H0zM0 5h2v1H0zM7 3h2v1H7zM7 5h2v1H7zM3 0h1v2H3zM5 0h1v2H5zM3 7h1v2H3zM5 7h1v2H5z",
+                                  9.0f, 0.0f, false};
+  static const VectorIcon chorus{"M0 3h2v1H0zM2 2h2v1H2zM4 3h2v1H4zM6 2h3v1H6zM0 6h2v1H0zM2 5h2v1H2zM4 6h2v1H4zM6 5h3v1H6z", 9.0f,
+                                 0.0f, false};
+  static const VectorIcon echo{"M0 1h2v8H0zM3 3h2v6H3zM6 5h2v4H6z", 9.0f, 0.0f, false};
+  static const VectorIcon reverb{"M3 3h3v3H3zM1 1h7v1H1zM1 7h7v1H1zM1 1h1v7H1zM7 1h1v7H7z", 9.0f, 0.0f, false};
+  static const VectorIcon out{"M0 3h2v3H0zM2 2h1v5H2zM3 1h1v7H3zM5 3h1v3H5zM7 1h1v7H7z", 9.0f, 0.0f, false};
+  if (name == "wave") return &wave;
+  if (name == "layers") return &layers;
+  if (name == "effects") return &effects;
+  if (name == "settings") return &settings;
+  if (name == "mixer") return &mixer;
+  if (name == "circuit") return &circuit;
+  if (name == "chorus") return &chorus;
+  if (name == "echo") return &echo;
+  if (name == "reverb") return &reverb;
+  if (name == "out") return &out;
+  // 音量の型（E4: 28x15 の線で形を描く）
+  static const VectorIcon pluck{"M1 13L3 2L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
+  static const VectorIcon hold{"M1 13L3 3H25L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
+  static const VectorIcon swell{"M1 13L26 3L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
+  static const VectorIcon tremolo{"M1 13L3 3L7 8L11 3L15 8L19 3L23 8L27 13", 15.0f, 2.0f, false, 28.0f / 15.0f};
+  if (name == "env-pluck") return &pluck;
+  if (name == "env-hold") return &hold;
+  if (name == "env-swell") return &swell;
+  if (name == "env-tremolo") return &tremolo;
+  return nullptr;
 }
 }  // namespace
 
@@ -421,38 +577,22 @@ String leadingNumber(const String& text) {
   return digit ? text.substring(0, end) : String();
 }
 
-void drawSpeaker(Graphics& g, Rectangle<float> r, const Component& c) {
-  constexpr float HOLE = 1.8f, STEP_X = 6.0f, STEP_Y = 5.2f;
-  const auto dark = colourOf(c, trayColourId).darker(1.2f);
-  int row = 0;
-  for (float y = r.getY() + HOLE; y <= r.getBottom() - HOLE; y += STEP_Y, ++row) {
-    const float offset = (row % 2 == 0) ? 0.0f : STEP_X * 0.5f;
-    for (float x = r.getX() + HOLE + offset; x <= r.getRight() - HOLE; x += STEP_X) {
-      // 穴の下の縁に光、中は暗い
-      g.setColour(Colours::white.withAlpha(0.16f));
-      g.fillEllipse(x - HOLE, y - HOLE + 0.8f, HOLE * 2.0f, HOLE * 2.0f);
-      g.setColour(dark);
-      g.fillEllipse(x - HOLE, y - HOLE, HOLE * 2.0f, HOLE * 2.0f);
-    }
-  }
+void drawSpeaker(Graphics& g, Rectangle<float> r, const Component& c) { drawGrille(g, r, c); }
+
+float pixelIconWidth(const String& name, float size) {
+  const auto* icon = vectorIcon(name);
+  return icon != nullptr ? std::round(size * icon->aspect) : 0.0f;
 }
 
-float pixelIconWidth(const String& name, float px) {
-  const auto& rows = pixelIconRows(name);
-  return rows.empty() ? 0.0f : (float)std::strlen(rows.front()) * px;
-}
-
-float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float px, Colour colour) {
-  const auto& rows = pixelIconRows(name);
-  g.setColour(colour);
-  for (size_t y = 0; y < rows.size(); ++y) {
-    for (size_t x = 0; rows[y][x] != '\0'; ++x) {
-      if (rows[y][x] == '#') {
-        g.fillRect(topLeft.x + (float)x * px, topLeft.y + (float)y * px, px, px);
-      }
-    }
+float drawPixelIcon(Graphics& g, const String& name, Point<float> topLeft, float size, Colour colour) {
+  const auto* icon = vectorIcon(name);
+  if (icon == nullptr) {
+    return 0.0f;
   }
-  return pixelIconWidth(name, px);
+  const float width = std::round(size * icon->aspect);
+  fillSvg(g, icon->d, {topLeft.x, topLeft.y, width, size}, icon->view * icon->aspect, icon->view, colour, icon->stroke,
+          icon->evenOdd);
+  return width;
 }
 
 void SegmentLabel::paint(Graphics& g) {
@@ -553,7 +693,7 @@ void Keyboard::drawWhiteNote(int midiNoteNumber, Graphics& g, Rectangle<float> a
   const auto text = getWhiteNoteText(midiNoteNumber);
   if (text.isNotEmpty()) {
     g.setColour(textColour.withAlpha(0.5f));
-    g.setFont(FontOptions(9.0f, Font::bold));
+    g.setFont(shellFont(9.0f));
     g.drawText(text, face.withTrimmedBottom(3.0f), Justification::centredBottom, false);
   }
 
@@ -639,107 +779,59 @@ void Keyboard::drawUpDownButton(Graphics& g, int w, int h, bool isMouseOver, boo
 //==============================================================================
 // カートリッジ（G24）
 
-namespace {
-Rectangle<float> cartridgeBody(Rectangle<float> slot, float lift) {
-  return slot.reduced(CARTRIDGE_INSET, 0.0f).withTrimmedTop(3.0f - lift).withTrimmedBottom(SLOT_LIP - 1.0f);
-}
-
-Rectangle<float> cartridgeLabel(Rectangle<float> slot, float lift) {
-  const auto body = cartridgeBody(slot, lift);
-  return body.reduced(CARTRIDGE_GRIP, 0.0f).withTrimmedTop(3.0f).withTrimmedBottom(2.0f);
-}
-
-}  // namespace
-
 void drawCartridge(Graphics& g, Rectangle<float> r, const Component& c, float lift, bool hover) {
-  // 差し込み口: 筐体の暗い溝
-  g.setColour(colourOf(c, bezelColourId));
-  g.fillRoundedRectangle(r, 4.0f);
-  innerShadow(g, r, 4.0f, 6.0f, 0.5f);
-
-  // 本体: 樹脂の色、上の角は丸く、下は差し込み口に入っている
-  const auto plastic = colourOf(c, cartridgeColourId);
-  const auto body = cartridgeBody(r, lift);
-  g.setColour(Colours::black.withAlpha(0.35f));
-  g.fillRoundedRectangle(body.translated(0.0f, 1.5f), 4.0f);
-  g.setGradientFill(ColourGradient(plastic.brighter(0.18f), 0.0f, body.getY(), plastic.darker(0.12f), 0.0f,
-                                   body.getBottom(), false));
-  g.fillRoundedRectangle(body, 4.0f);
-  fillTiled(g, textures().grain, body, 4.0f);
-  g.setColour(Colours::white.withAlpha(0.3f));
-  g.fillRect(body.getX() + 4.0f, body.getY(), body.getWidth() - 8.0f, 1.0f);
-
-  // 両端の滑り止めの溝
-  for (const bool left : {true, false}) {
-    const float x0 = left ? body.getX() + 3.0f : body.getRight() - CARTRIDGE_GRIP + 3.0f;
-    for (int i = 0; i < 3; ++i) {
-      const float x = x0 + (float)i * 3.0f;
-      g.setColour(plastic.darker(0.45f));
-      g.fillRect(x, body.getY() + 4.0f, 1.0f, body.getHeight() - 7.0f);
-      g.setColour(plastic.brighter(0.35f));
-      g.fillRect(x + 1.0f, body.getY() + 4.0f, 1.0f, body.getHeight() - 7.0f);
-    }
-  }
-
-  // ラベル: 紙、左に 2 色の縞
-  const auto label = cartridgeLabel(r, lift);
-  g.setColour(plastic.darker(0.4f));
-  g.fillRoundedRectangle(label.expanded(1.0f), 3.0f);
-  g.setColour(colourOf(c, paperColourId));
-  g.fillRoundedRectangle(label, 2.5f);
-  {
-    Graphics::ScopedSaveState state(g);
-    Path clip;
-    clip.addRoundedRectangle(label, 2.5f);
-    g.reduceClipRegion(clip);
-    const auto stripe = label.withWidth(CARTRIDGE_STRIPE);
-    const auto a = colourOf(c, primaryColourId);
-    const auto b = colourOf(c, layer2AccentColourId);
-    for (float y = stripe.getY(); y < stripe.getBottom(); y += 6.0f) {
-      g.setColour(a);
-      g.fillRect(stripe.getX(), y, stripe.getWidth(), 3.0f);
-      g.setColour(b);
-      g.fillRect(stripe.getX(), y + 3.0f, stripe.getWidth(), 3.0f);
-    }
-    // 紙のつや
-    g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.35f), 0.0f, label.getY(), Colours::transparentWhite,
-                                     0.0f, label.getCentreY(), false));
-    g.fillRect(label);
-  }
+  ignoreUnused(lift);
+  drawBezel(g, r, c, 9.0f);
+  const auto lcd = r.reduced(5.0f);
+  drawLcd(g, lcd, c, 5.0f);
+  drawGlare(g, lcd, 5.0f);
   if (hover) {
-    g.setColour(colourOf(c, primaryColourId).withAlpha(0.8f));
-    g.drawRoundedRectangle(label.expanded(1.5f), 3.5f, 1.0f);
+    g.setColour(colourOf(c, lightColourId).withAlpha(0.45f));
+    g.drawRoundedRectangle(lcd.reduced(0.5f), 5.0f, 1.0f);
   }
-
-  // 差し込み口の手前の縁（本体の下を隠す）
-  const auto lip = r.withTrimmedTop(r.getHeight() - SLOT_LIP);
-  g.setColour(colourOf(c, bezelColourId));
-  g.fillRect(lip);
-  g.setColour(Colours::white.withAlpha(0.18f));
-  g.fillRect(lip.getX() + 4.0f, lip.getY(), lip.getWidth() - 8.0f, 1.0f);
 }
 
 void drawCartridgeText(Graphics& g, Rectangle<float> r, const Component& c, float lift, const String& tag,
                        const String& name, const String& count) {
-  auto label = cartridgeLabel(r, lift).withTrimmedLeft(CARTRIDGE_STRIPE + 6.0f).withTrimmedRight(8.0f);
-  const auto ink = colourOf(c, inkColourId);
-  const Font small(FontOptions(Font::getDefaultMonospacedFontName(), jmin(11.0f, label.getHeight() * 0.6f), Font::bold));
-  g.setFont(small);
-  g.setColour(ink.withAlpha(0.6f));
-  const float tagWidth = tag.isEmpty() ? 0.0f : GlyphArrangement::getStringWidth(small, tag) + 4.0f;
-  const float countWidth = count.isEmpty() ? 0.0f : GlyphArrangement::getStringWidth(small, count) + 4.0f;
-  if (tagWidth > 0.0f) {
-    g.drawText(tag, label.removeFromLeft(tagWidth), Justification::centredLeft, false);
+  const auto lcd = r.reduced(5.0f).translated(0.0f, lift < 0.0f ? 1.0f : 0.0f).reduced(10.0f, 0.0f);
+  const auto light = colourOf(c, lightColourId);
+  const auto dim = colourOf(c, lightDimColourId);
+  constexpr float SEG = 11.0f, SLASH = 7.0f, GAP = 10.0f;
+  // 番号: P08 → 「08」、U03 → 「U」と「03」、USER → 字だけ
+  const String digits = tag.retainCharacters("0123456789");
+  const String letters = tag.startsWithChar('P') ? String() : tag.removeCharacters("0123456789");
+  const String total = count.retainCharacters("0123456789");
+  const auto letterFont = dotFont(FONT_DOT);
+  const float lettersWidth = letters.isEmpty() ? 0.0f : GlyphArrangement::getStringWidth(letterFont, letters) + 3.0f;
+  const float numberWidth = lettersWidth + (digits.isEmpty() ? 0.0f : sevenSegmentWidth(digits, SEG)) +
+                            (total.isEmpty() ? 0.0f : SLASH + sevenSegmentWidth(total, SEG));
+  const auto nameFont = dotFont(FONT_DOT).withExtraKerningFactor(0.04f);
+  const float nameWidth = GlyphArrangement::getStringWidth(nameFont, name);
+  const float width = jmin(lcd.getWidth(), numberWidth + (numberWidth > 0.0f ? GAP : 0.0f) + nameWidth);
+  float x = lcd.getCentreX() - width / 2.0f;
+  const float top = lcd.getCentreY() - SEG / 2.0f;
+  if (lettersWidth > 0.0f) {
+    g.setColour(dim);
+    g.setFont(letterFont);
+    g.drawText(letters, Rectangle<float>(x, lcd.getY(), lettersWidth, lcd.getHeight()), Justification::centredLeft, false);
+    x += lettersWidth;
   }
-  if (countWidth > 0.0f) {
-    g.drawText(count, label.removeFromRight(countWidth), Justification::centredRight, false);
+  if (digits.isNotEmpty()) {
+    x += drawSevenSegment(g, digits, {x, top}, SEG, dim);
   }
-  // 名前は真ん中（両端の札と同じ幅を空けて、真ん中に揃える）
-  const float side = jmax(tagWidth, countWidth);
-  auto middle = label.withTrimmedLeft(side - tagWidth).withTrimmedRight(side - countWidth);
-  g.setColour(ink);
-  g.setFont(Font(FontOptions(jmin(15.0f, label.getHeight() * 0.78f), Font::bold)));
-  g.drawFittedText(name, middle.toNearestInt(), Justification::centred, 1, 0.8f);
+  if (total.isNotEmpty()) {
+    g.setColour(dim);
+    g.drawLine(x + 1.5f, top + SEG, x + SLASH - 1.5f, top, 1.4f);
+    x += SLASH;
+    x += drawSevenSegment(g, total, {x, top}, SEG, dim);
+  }
+  if (numberWidth > 0.0f) {
+    x += GAP;
+  }
+  g.setColour(light);
+  g.setFont(nameFont);
+  g.drawFittedText(name, Rectangle<float>(x, lcd.getY(), lcd.getRight() - x, lcd.getHeight()).toNearestInt(),
+                   Justification::centredLeft, 1, 0.8f);
 }
 
 //==============================================================================
@@ -772,7 +864,7 @@ void drawSticker(Graphics& g, Rectangle<float> r, const String& text, Colour pap
   g.setColour(ink);
   // 丸いステッカーは文字を内側に収める
   const auto textArea = round ? r.reduced(r.getWidth() * 0.14f) : r.reduced(3.0f, 0.0f);
-  g.setFont(Font(FontOptions(jmin(10.0f, textArea.getHeight() * 0.62f), Font::bold)).withExtraKerningFactor(0.04f));
+  g.setFont(shellFont(jmin(10.0f, textArea.getHeight() * 0.62f)).withExtraKerningFactor(0.04f));
   g.drawFittedText(text, textArea.toNearestInt(), Justification::centred, 1, 0.6f);
 }
 

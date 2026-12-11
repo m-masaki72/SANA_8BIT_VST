@@ -162,8 +162,9 @@ juce_add_plugin(SANA_8bit_VST
 # Generate JuceHeader.h for legacy compatibility
 juce_generate_juce_header(SANA_8bit_VST)
 
-# 埋め込みのデータ（キャラクターのセリフ、見出し・数値のドット絵フォント DotGothic16 = SIL OFL 1.1）。BinaryData.h / namespace BinaryData
-juce_add_binary_data(SANA_8bit_BinaryData SOURCES Resources/character/lines.json Resources/fonts/DotGothic16-Regular.ttf)
+# 埋め込みのデータ（キャラクターのセリフ、見出し・数値のドット絵フォント DotGothic16、筐体と本文の字 M PLUS 1p。どちらも SIL OFL 1.1）。BinaryData.h / namespace BinaryData
+juce_add_binary_data(SANA_8bit_BinaryData SOURCES Resources/character/lines.json Resources/fonts/DotGothic16-Regular.ttf
+    Resources/fonts/MPLUS1p-Medium.ttf Resources/fonts/MPLUS1p-Bold.ttf)
 
 # Disable Unity Build to avoid include order issues
 set_target_properties(SANA_8bit_VST PROPERTIES UNITY_BUILD OFF)

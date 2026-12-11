@@ -2,13 +2,26 @@
 
 #include "../DSP/FactoryPresets.h"
 #include "../PluginProcessor.h"
+#include "Console.h"
 #include "FlowMap.h"
 
 namespace sana_gui {
 
 namespace {
-const int ARROW_WIDTH = 28;
-const int TOOL_WIDTH = 56;
+// E4 の寸法: [1 PRESET 十字キー 液晶] を真ん中に、右に保存・開く
+const int KEY_HEIGHT = 30;
+const int KEY_TOP = 11;
+const int KEY_GAP = 9;
+const int GROUP_GAP = 12;
+const int BADGE = 14;
+const int DPAD = 42;
+const int LCD_WIDTH = 300;
+const int LCD_HEIGHT = 40;
+const int LCD_TOP = 6;
+
+int keyWidth(const TextButton& b) {
+  return roundToInt(GlyphArrangement::getStringWidth(shellFont(12.0f), b.getButtonText())) + 24;
+}
 const int PROBLEM_LINES_MAX = 12;
 }  // namespace
 
@@ -22,6 +35,8 @@ PresetBar::PresetBar(PluginProcessor& processor, PresetLibrary library)
   _save.onClick = [this] { showSaveDialog(); };
   setButtonRole(_save, ButtonRole::Primary);
   setButtonRole(_name, ButtonRole::Cartridge);
+  setButtonRole(_prev, ButtonRole::Dpad);
+  setButtonRole(_next, ButtonRole::Dpad);
   _open.onClick = [this] { showOpenDialog(); };
   _prev.setTooltip("Previous preset");
   _next.setTooltip("Next preset");
@@ -162,11 +177,32 @@ PresetBar::CartridgeLabel PresetBar::cartridgeLabel(int program, const File& fil
 
 void PresetBar::resized() {
   auto area = getLocalBounds();
-  _open.setBounds(area.removeFromRight(TOOL_WIDTH).reduced(2));
-  _save.setBounds(area.removeFromRight(TOOL_WIDTH).reduced(2));
-  _prev.setBounds(area.removeFromLeft(ARROW_WIDTH).reduced(2));
-  _next.setBounds(area.removeFromRight(ARROW_WIDTH).reduced(2));
-  _name.setBounds(area.reduced(2));
+  _open.setBounds(area.removeFromRight(keyWidth(_open)).withY(KEY_TOP).withHeight(KEY_HEIGHT));
+  area.removeFromRight(KEY_GAP);
+  _save.setBounds(area.removeFromRight(keyWidth(_save)).withY(KEY_TOP).withHeight(KEY_HEIGHT));
+  area.removeFromRight(GROUP_GAP);
+  // 真ん中の組: 札・PRESET・十字キー・液晶（入りきらなければ液晶を縮める）
+  const int silkWidth = 42;
+  const int fixed = BADGE + GROUP_GAP + silkWidth + GROUP_GAP + DPAD + GROUP_GAP;
+  const int lcdWidth = jlimit(120, LCD_WIDTH, area.getWidth() - fixed);
+  int x = area.getX() + jmax(0, (area.getWidth() - fixed - lcdWidth) / 2);
+  const int centreY = LCD_TOP + LCD_HEIGHT / 2;
+  _badge = {x, centreY - BADGE / 2, BADGE, BADGE};
+  x += BADGE + GROUP_GAP;
+  _silk = {x, centreY - 8, silkWidth, 16};
+  x += silkWidth + GROUP_GAP;
+  _dpad = {x, centreY - DPAD / 2, DPAD, DPAD};
+  const int arm = DPAD / 3;
+  _prev.setBounds(_dpad.getX(), _dpad.getY() + arm, arm, arm);
+  _next.setBounds(_dpad.getRight() - arm, _dpad.getY() + arm, arm, arm);
+  x += DPAD + GROUP_GAP;
+  _name.setBounds(x, LCD_TOP, lcdWidth, LCD_HEIGHT);
+}
+
+void PresetBar::paint(Graphics& g) {
+  console::drawNumberTag(g, _badge.toFloat(), "1", *this);
+  console::drawSilk(g, "PRESET", _silk.toFloat(), Justification::centred, *this, 9.5f);
+  console::drawDpad(g, _dpad.toFloat(), *this);
 }
 
 void PresetBar::showMenu() {

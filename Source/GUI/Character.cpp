@@ -252,7 +252,6 @@ const char* const BODY[CharacterView::SPRITE_SIZE] = {
     "....o.o..o.o....",  //  足（左右対称）
     "................",  //
 };
-const float BUBBLE_FONT = 13.0f;
 const int FACE_X = 3;
 const int FACE_Y = 5;
 const int FACE_W = 10;
@@ -376,13 +375,13 @@ void CharacterView::paint(Graphics& g) {
   const int frame = (int)std::fmod(_now / frameMs(pose), 1.0e6);
   const auto rows = sprite(pose, frame);
 
-  auto area = getLocalBounds().reduced(SP_M, SP_S);
+  // E4: 左に絵、右に SANA と今の様子（話している間はその言葉）
+  auto area = getLocalBounds();
   const int pixel = jmax(1, area.getHeight() / SPRITE_SIZE);
   const auto spriteArea =
       area.removeFromLeft(pixel * SPRITE_SIZE).withSizeKeepingCentre(pixel * SPRITE_SIZE, pixel * SPRITE_SIZE);
 
   const auto background = colourOf(*this, backgroundColourId);
-  const auto outline = colourOf(*this, panelOutlineColourId);
   const auto accent = colourOf(*this, accentColourId);
   const auto text = colourOf(*this, panelTitleColourId);
   const auto colourFor = [&](juce_wchar c) -> std::optional<Colour> {
@@ -411,36 +410,38 @@ void CharacterView::paint(Graphics& g) {
   }
 
   auto speech = _brain.speech(_now);
-  if (speech.isEmpty()) {
-    return;
-  }
-  if (pose == Pose::Thinking) {
+  if (pose == Pose::Thinking && speech.isNotEmpty()) {
     speech += String::repeatedString(".", frame % 3 + 1);
   }
-  // 吹き出しは字の行数ぶんの高さにして、キャラクターの縦の真ん中にそろえる
-  auto room = area.withTrimmedLeft(SP_M + SP_S);
-  const auto font = smallFont(BUBBLE_FONT);
-  AttributedString attributed;
-  attributed.append(speech, font, text);
-  attributed.setWordWrap(AttributedString::byWord);
-  TextLayout layout;
-  layout.createLayout(attributed, (float)(room.getWidth() - SP_M * 2));
-  const int textHeight = (int)std::ceil(layout.getHeight());
-  const auto bubble =
-      room.withSizeKeepingCentre(room.getWidth(), std::min(room.getHeight(), textHeight + SP_S * 2 + SP_XS * 2))
-          .toFloat();
-  const auto fill = background.interpolatedWith(outline, 0.4f);  // 背景から浮くように
-  g.setColour(fill);
-  g.fillRect(bubble.reduced(SanaLookAndFeel::PIXEL));
-  // 吹き出しのしっぽ（キャラクターの方へ）
-  const float tailY = bubble.getCentreY();
-  Path tail;
-  tail.addTriangle(bubble.getX() - 7.0f, tailY, bubble.getX() + 1.0f, tailY - 6.0f, bubble.getX() + 1.0f, tailY + 6.0f);
-  g.fillPath(tail);
-  drawPixelFrame(g, bubble, outline);
-  g.setColour(text);
-  g.setFont(font);
-  g.drawFittedText(speech, bubble.reduced((float)SP_M, (float)SP_S).toNearestInt(), Justification::centredLeft, 5, 0.8f);
+  const auto light = colourOf(*this, lightColourId);
+  auto room = area.withTrimmedLeft(12);
+  if (room.getWidth() < 24) {
+    return;
+  }
+  if (speech.isEmpty()) {
+    // 名前と様子（E4 の SANA / STANDBY）
+    String state;
+    switch (pose) {
+      case Pose::Idle: state = "STANDBY"; break;
+      case Pose::Thinking: state = "THINKING" + String::repeatedString(".", frame % 3 + 1); break;
+      case Pose::Happy: state = "HAPPY"; break;
+      case Pose::Surprised: state = "!?"; break;
+      case Pose::Sleeping: state = "SLEEP"; break;
+    }
+    const int line = 16;
+    auto block = room.withSizeKeepingCentre(room.getWidth(), line * 2 + 2);
+    g.setFont(dotFont(11.0f));
+    g.setColour(light.withMultipliedAlpha(0.6f));
+    g.drawText("SANA", block.removeFromTop(line), Justification::centredLeft, false);
+    block.removeFromTop(2);
+    g.setColour(light);
+    g.drawText(state, block.removeFromTop(line), Justification::centredLeft, false);
+    return;
+  }
+  // 話している言葉（短いひとこと。長ければ縮める）
+  g.setColour(colourOf(*this, lightTextColourId));
+  g.setFont(dotFont(11.0f));
+  g.drawFittedText(speech, room, Justification::centredLeft, 3, 0.8f);
 }
 
 }  // namespace sana_gui

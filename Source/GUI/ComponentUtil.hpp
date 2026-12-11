@@ -1,6 +1,7 @@
 #pragma once
 #include "JuceHeader.h"
 #include "../DSP/SynthParameters.h"
+#include "Console.h"
 #include "Theme.h"
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,15 @@ constexpr float HEADER_HEIGHT = 22.0f;
 // 色は panel の LookAndFeel（テーマ）から引く
 inline void paintPanelHeader(Graphics& g, const Component& panel, const String& text) {
   const auto bounds = panel.getLocalBounds();
+  if (panel.getProperties().contains(TRAY_PROPERTY)) {
+    // 筐体のくぼみ（E4 の「回路のつまみ」）: 見出しは太い字で左上に
+    console::drawTray(g, bounds.toFloat(), panel, 12.0f);
+    g.setFont(shellFont(12.0f));
+    g.setColour(colourOf(panel, silkColourId));
+    g.drawText(text + panel.getProperties()[TRAY_PROPERTY].toString(), bounds.withHeight((int)HEADER_HEIGHT + SP_M).withTrimmedLeft(SP_L).withTrimmedTop(SP_S),
+               Justification::centredLeft, true);
+    return;
+  }
   {  // 枠の描画
     auto x = 0.0f, y = HEADER_HEIGHT / 2.0f;
     auto width = (float)bounds.getWidth(), height = (float)bounds.getHeight() - y;

@@ -64,8 +64,10 @@ class Stepper : public Component {
   std::function<void(int dir)> onStep;
   TextButton& minus() { return _minus; }
   TextButton& plus() { return _plus; }
+  static constexpr int ARROW_WIDTH = 18;  // ◂ ▸ の幅
   void paint(Graphics& g) override;
   void resized() override;
+  void lookAndFeelChanged() override;
   // 見出しがちょうど入る幅
   int captionWidth() const;
 
@@ -117,6 +119,8 @@ class WavePage : public Component, private ValueTree::Listener, private AsyncUpd
   TextButton& enableLayerButton() { return _enableLayer; }
 
   std::function<void(int layer)> onLayerChanged;
+  std::function<void()> onRowChanged;  // 行のタブを替えた（枠の見出しに行の名前）
+  String currentRowTitle() const;
   std::function<void(const String&)> onStatus;
 
   void resized() override;
@@ -207,6 +211,8 @@ class EffectsPage : public Component, private Timer {
  public:
   static constexpr Box BOXES[] = {Box::Circuit, Box::Chorus, Box::Echo, Box::Reverb, Box::Out};
   static constexpr int CARD_COUNT = 5;
+  // E4: 上の短い液晶（流れの列と回路モニター）。下は筐体の型キーとつまみのくぼみ
+  static constexpr int LCD_HEIGHT = 118;
 
   EffectsPage(PluginProcessor& p, Places& places);
   ~EffectsPage() override;
@@ -217,6 +223,10 @@ class EffectsPage : public Component, private Timer {
   TileStrip* typeStrip(Box box);
   Component& panel(Box box, int index = 0);
   std::function<void(Box)> onBoxChanged;
+  // 液晶の場所（このページの座標）と、筐体の部品が始まる高さ。置かなければ上の LCD_HEIGHT が液晶
+  void setScreenArea(Rectangle<int> lcd, int shellTop);
+  // 型キーとつまみのくぼみは筐体の見た目（ページ自体は液晶の LookAndFeel）
+  void setShellLookAndFeel(LookAndFeel* lookAndFeel);
 
   void resized() override;
   void paint(Graphics& g) override;
@@ -225,11 +235,15 @@ class EffectsPage : public Component, private Timer {
 
  private:
   static int indexOf(Box box);
-  void timerCallback() override { repaint(_cards); }
+  void timerCallback() override { repaint(_lcd); }
+  void paintMonitor(Graphics& g, Rectangle<float> area);
+  String monitorText() const;
 
   PluginProcessor& _processor;
   Box _box = Box::Circuit;
-  Rectangle<int> _cards;
+  Rectangle<int> _lcd, _cards, _monitor, _typeCaption;
+  bool _placed = false;
+  int _shellTop = 0;
   std::array<Rectangle<int>, CARD_COUNT> _cardBounds;
   std::array<std::unique_ptr<TileStrip>, CARD_COUNT> _types;
   std::array<std::vector<std::unique_ptr<ParameterListPanel>>, CARD_COUNT> _panels;

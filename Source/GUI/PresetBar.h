@@ -45,6 +45,7 @@ class PresetBar : public Component, private Timer {
   String displayedName() const { return _name.getButtonText(); }
 
   void resized() override;
+  void paint(Graphics& g) override;
 
  private:
   void timerCallback() override { refresh(); }
@@ -66,6 +67,7 @@ class PresetBar : public Component, private Timer {
   TextButton _save;
   TextButton _open;
   String _labelKey;
+  Rectangle<int> _badge, _silk, _dpad;
   std::unique_ptr<AlertWindow> _saveWindow;
   std::unique_ptr<FileChooser> _chooser;
 

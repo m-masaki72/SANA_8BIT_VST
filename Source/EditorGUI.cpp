@@ -6,18 +6,27 @@
 namespace {
 const float KEY_WIDTH = 32.0f;
 const float KEY_SCROLL_WIDTH = 32.0f;
-const int PANEL_MARGIN = sana_gui::SP_S;
-const int TOP_BAR_HEIGHT = 46;
-const int TOOL_BUTTON_WIDTH = 56;
-const int TAB_HEIGHT = 30;
-const int STATUS_HEIGHT = 24;
-const int FOOTER_BRAND_WIDTH = 150;   // 下の帯の左: POWER と型番
-const int FOOTER_SPEAKER_WIDTH = 96;  // 下の帯の右: スピーカー
-const int FLOW_WIDTH = 132;
+// E4 の寸法（960x540）: 上の帯 52、本体は左 156・真ん中 516・右 232（間 12）、下の帯 26
+const int TOP_BAR_HEIGHT = 52;
+const int TOOL_KEY_HEIGHT = 30;
+const int TOOL_KEY_TOP = 11;
+const int MENU_WIDTH = 34;
+const int TAB_HEIGHT = 34;
+const int TAB_GAP = 8;
+const int BADGE_COLUMN = 22;  // タブの左の「2」の札
+const int FOOTER_HEIGHT = 26;
+const int FLOW_WIDTH = 156;
 const int AI_PANEL_WIDTH = 232;
-const int BODY_PAD = 8;      // 筐体の縁から部品まで
-const int BODY_GAP = 8;      // くぼみ・画面・チャットの間
-const int SCREEN_BEZEL = 6;  // ベゼルの幅
+const int BODY_PAD = 16;      // 筐体の左右の縁から部品まで
+const int BODY_TOP = 12;      // 上の帯から本体まで
+const int BODY_BOTTOM = 8;    // 本体から下の帯まで
+const int BODY_GAP = 12;      // くぼみ・画面・チャットの間
+const int SCREEN_HEADER = 25; // 画面の枠の上の見出し（6 + 14 + 5）
+const int SCREEN_SIDE = 12;   // 画面の枠の左右
+const int SCREEN_BOTTOM = 14;
+const int NUB_TOP = 18;       // 突起の既定の高さ（枠の上から）
+const int STATUS_MIN_WIDTH = 120;
+const int STATUS_MAX_WIDTH = 300;
 const int CHARACTER_HEIGHT = 110;
 const int STATUS_HZ = 10;
 const int TAB_RADIO_GROUP = 0x5A4E;
@@ -103,10 +112,12 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   }
 
   _flowMap.onSelect = [this](Box box) { showBox(box); };
+  _flowMap.onFocusChanged = [this] { _content.repaint(); };
   _wavePage.onLayerChanged = [this](int layer) {
     _flowMap.setFocus(layer == 0 ? Box::Layer1 : Box::Layer2);
     updateAiTarget();
   };
+  _wavePage.onRowChanged = [this] { _content.repaint(_pageScreen); };
   _wavePage.onStatus = [this](const String& text) {
     setStatus(text, _wavePage.currentLayer() == 0 ? Box::Layer1 : Box::Layer2);
   };
@@ -114,9 +125,10 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
   _effectsPage.onBoxChanged = [this](Box box) { _flowMap.setFocus(box); };
   _settingsPage.onClose = [this] { showScreen(_lastTab); };
 
-  _statusLine.setFont(sana_gui::smallFont(13.0f));
+  _statusLine.setFont(sana_gui::dotFont(11.0f));
   _statusLine.setJustificationType(Justification::centredLeft);
-  _statusLine.setText(L("いま触っている: —", "Now touching: -"), dontSendNotification);
+  _statusLine.setBorderSize({});
+  _statusLine.setText(L("—", "-"), dontSendNotification);
 
   _aiBar.setInstallIdFile(_settingsFile.getSiblingFile("ai.settings"));
   _aiBar.onShowPlace = [this](const sana_gui::Help::Answer& answer) { showPlace(answer); };
@@ -169,6 +181,7 @@ EditorGUI::EditorGUI(PluginProcessor& p, File settingsFile)
     c->setLookAndFeel(&_screenLookAndFeel);
   }
   _aiBar.setScreenLookAndFeel(&_screenLookAndFeel);
+  _effectsPage.setShellLookAndFeel(&_lookAndFeel);
 
   for (auto* param : p.getParameters()) {
     param->addListener(this);
@@ -192,6 +205,7 @@ EditorGUI::~EditorGUI() {
     c->setLookAndFeel(nullptr);
   }
   _aiBar.setScreenLookAndFeel(nullptr);
+  _effectsPage.setShellLookAndFeel(nullptr);
   setLookAndFeel(nullptr);
 }
 
@@ -237,6 +251,7 @@ void EditorGUI::showScreen(Screen screen) {
   _wavePage.setVisible(screen == Screen::Wave);
   _layerPage.setVisible(screen == Screen::Layer);
   _effectsPage.setVisible(screen == Screen::Effects);
+  resized();  // エフェクトだけ液晶の高さが違う
   _settingsPage.setVisible(screen == Screen::Settings);
   _flowMap.setScreen(screen);
   if (screen == Screen::Wave) {
@@ -282,10 +297,24 @@ void EditorGUI::showPlace(const sana_gui::Help::Answer& answer) {
 void EditorGUI::updateAiTarget() {
   const int layer = _wavePage.currentLayer();
   _aiBar.setTarget(sana_gui::aiScopeOf(_screen, layer), sana_gui::aiTargetName(_screen, layer));
+  _content.repaint(_pageScreen);  // 枠の見出し
+}
+
+String EditorGUI::screenCaption() const {
+  String target;
+  switch (_screen) {
+    case Screen::Wave: target = "L" + String(_wavePage.currentLayer() + 1) + " " + _wavePage.currentRowTitle(); break;
+    case Screen::Effects: target = sana_gui::boxTitle(_flowMap.focus()); break;
+    case Screen::Layer:
+    case Screen::Settings:
+    case Screen::Count: target = sana_gui::screenTitle(_screen); break;
+  }
+  return String::fromUTF8("DOT MATRIX \xe3\x83\xbb ") + target;
 }
 
 void EditorGUI::setStatus(const String& text, Box focus) {
-  _statusLine.setText(L("いま触っている: ", "Now touching: ") + text, dontSendNotification);
+  _statusLine.setText(text, dontSendNotification);
+  layoutStatus();
   if (focus != Box::Count) {
     _flowMap.setFocus(focus);
   }
@@ -335,45 +364,100 @@ void EditorGUI::Content::paint(Graphics& g) {
 
 void EditorGUI::paintShell(Graphics& g) {
   namespace console = sana_gui::console;
+  using sana_gui::colourOf;
   const auto& c = _content;
   auto body = c.getLocalBounds().toFloat();
   console::drawShell(g, body, c, 0.0f);
   if (_settings.showKeyboard) {
     body = body.withTrimmedBottom((float)KEY_HEIGHT);
-    // 本体と鍵盤の境の溝と、鍵盤が沈む台（キーの奥の影）
-    console::drawGroove(g, body.getBottom() - 1.0f, body.getX() + BODY_PAD, body.getRight() - BODY_PAD, c);
+    // 鍵盤が沈む台（キーの奥の影）
     console::drawTray(g, _keyboard.getBounds().toFloat().expanded(3.0f), c, 5.0f);
   }
+  const auto green = colourOf(c, sana_gui::lightColourId);
+  const auto orange = colourOf(c, sana_gui::primaryColourId);
 
-  // 上の段の下の溝と、橙の細い帯（ここから下が本体）
-  const float grooveY = (float)_header.getBottom() - 2.0f;
-  console::drawGroove(g, grooveY, body.getX() + BODY_PAD, body.getRight() - BODY_PAD, c);
-  g.setColour(sana_gui::colourOf(c, sana_gui::primaryColourId));
-  g.fillRect(body.getX() + BODY_PAD, grooveY + 2.0f, 36.0f, 3.0f);
-
-  console::drawTray(g, _flowTray.toFloat(), c, 8.0f);
-  console::drawScreen(g, _pageScreen.toFloat(), c, (float)SCREEN_BEZEL);
-
-  // 下の帯: くぼみにねじ 2 本と、小さな液晶
-  console::drawTray(g, _footer.toFloat(), c, 6.0f);
-  const float screwY = (float)_footer.getCentreY();
-  console::drawScrew(g, {(float)_footer.getX() + 12.0f, screwY}, 4.0f, c);
-  console::drawScrew(g, {(float)_footer.getRight() - 12.0f, screwY}, 4.0f, c);
-  // 電源のランプと型番の印刷
+  // 上の帯の下: 濃い線 2px と橙の帯 3px（端から端まで）
   {
-    const auto brand = _brand.toFloat();
-    console::drawLed(g, {brand.getX() + 11.0f, brand.getCentreY() - 3.0f}, 3.0f,
-                     sana_gui::colourOf(c, sana_gui::flowLineColourId), true);
-    console::drawSilk(g, "POWER", {brand.getX() - 4.0f, brand.getCentreY() + 2.0f, 30.0f, 9.0f},
-                      Justification::centred, c, 6.0f);
-    auto text = brand.withTrimmedLeft(30.0f);
-    console::drawSilk(g, "SANA-8", text.removeFromLeft(56.0f), Justification::centredLeft, c, 13.0f);
-    console::drawSilk(g, "CHIPTUNE", text.withTrimmedBottom(text.getHeight() * 0.5f), Justification::bottomLeft, c, 7.0f);
-    console::drawSilk(g, "SYNTHESIZER", text.withTrimmedTop(text.getHeight() * 0.5f), Justification::topLeft, c, 7.0f);
+    const float y = (float)_header.getBottom();
+    g.setColour(colourOf(c, sana_gui::bezelColourId));
+    g.fillRect(body.getX(), y - 5.0f, body.getWidth(), 2.0f);
+    g.setColour(orange);
+    g.fillRect(body.getX(), y - 3.0f, body.getWidth(), 3.0f);
   }
-  console::drawSpeaker(g, _speaker.toFloat(), c);
-  console::drawBezel(g, _statusLcd.toFloat(), c, 5.0f);
-  console::drawLcd(g, _statusLcd.toFloat().reduced(2.0f), c, 3.0f);
+
+  // きらめき
+  console::drawSparkle(g, {4.0f, 62.0f}, Colours::white);
+  console::drawSparkle(g, {4.0f, 78.0f}, orange);
+  console::drawSparkle(g, {body.getRight() - 13.0f, 66.0f}, colourOf(c, sana_gui::keyTopColourId).interpolatedWith(colourOf(c, sana_gui::keyBottomColourId), 0.4f));
+  console::drawSparkle(g, {body.getRight() - 13.0f, 300.0f}, Colours::white);
+
+  // 左: 流れの図の台
+  console::drawTray(g, _flowTray.toFloat(), c, 12.0f);
+  // タブの左の「2」
+  console::drawNumberTag(g, _tabBadge.toFloat(), "2", c);
+
+  // 真ん中: 光る枠の画面。左の突起は流れの図で選んでいる箱の高さ
+  {
+    const auto frame = _pageScreen.toFloat();
+    float nubY = frame.getY() + (float)NUB_TOP;
+    const int connector = _flowMap.connectorY();
+    if (connector >= 0) {
+      const float y = (float)(_flowMap.getY() + connector);
+      nubY = jlimit(frame.getY() + 8.0f, frame.getBottom() - 40.0f, y - 7.0f);
+      // 流れの図から突起までの線と橙の粒
+      g.setColour(green);
+      g.fillRect((float)_flowMap.getRight(), y - 1.0f, frame.getX() - (float)_flowMap.getRight(), 2.0f);
+      if (std::abs(y - 7.0f - nubY) > 0.5f) {
+        g.fillRect(frame.getX() - 11.0f, jmin(y, nubY + 7.0f) - 1.0f, 2.0f, std::abs(y - nubY - 7.0f) + 2.0f);
+      }
+      g.setColour(orange);
+      g.fillRect((float)_flowMap.getRight() + 1.0f, y - 2.0f, 4.0f, 4.0f);
+    }
+    console::drawGlowBezel(g, frame, c, nubY);
+    // 見出し: 「4」、緑の線、DOT MATRIX ・ 対象、薄い線
+    auto header = Rectangle<float>(frame.getX() + (float)SCREEN_SIDE, frame.getY() + 6.0f,
+                                   frame.getWidth() - (float)SCREEN_SIDE * 2.0f, 14.0f);
+    console::drawNumberTag(g, header.removeFromLeft(14.0f), "4", c);
+    header.removeFromLeft(8.0f);
+    g.setColour(colourOf(c, sana_gui::edgeColourId).brighter(0.3f));
+    g.fillRect(header.getRight() - 40.0f, header.getCentreY() - 1.0f, 40.0f, 2.0f);
+    header.removeFromRight(48.0f);
+    const auto caption = screenCaption();
+    const auto font = sana_gui::shellFont(9.5f).withExtraKerningFactor(0.12f);
+    const float captionWidth = GlyphArrangement::getStringWidth(font, caption) + 4.0f;
+    g.setColour(colourOf(c, sana_gui::silkColourId));
+    g.setFont(font);
+    g.drawText(caption, header.removeFromRight(captionWidth), Justification::centredRight, false);
+    header.removeFromRight(8.0f);
+    g.setColour(green);
+    g.fillRect(header.getX(), header.getCentreY() - 1.0f, header.getWidth(), 2.0f);
+    console::drawLcd(g, _pageLcd.toFloat(), c, 5.0f);
+  }
+
+  // 下の帯: 濃い台、上の縁の光、ねじ、いま触っている、差し込み口、橙のステッカー
+  {
+    const auto footer = _footer.toFloat();
+    g.setColour(colourOf(c, sana_gui::trayColourId));
+    g.fillRect(footer);
+    g.setColour(colourOf(c, sana_gui::edgeColourId));
+    g.fillRect(footer.getX(), footer.getY(), footer.getWidth(), 1.0f);
+    console::drawScrew(g, {footer.getX() + 17.0f, footer.getCentreY()}, 5.0f, c);
+    console::drawScrew(g, {footer.getRight() - 17.0f, footer.getCentreY()}, 5.0f, c);
+    g.setColour(colourOf(c, sana_gui::silkColourId));
+    g.setFont(sana_gui::shellFont(11.0f));
+    g.drawText(L("いま触っている：", "NOW TOUCHING:"), _statusCaption.toFloat(), Justification::centredLeft, false);
+    console::drawBezel(g, _statusLcd.toFloat(), c, 5.0f);
+    console::drawLcd(g, _statusLcd.toFloat().reduced(2.0f), c, 3.0f);
+    const auto slot = _slot.toFloat();
+    console::drawSilk(g, String::fromUTF8("\xe2\x96\xb2 CARTRIDGE"), slot.withWidth(78.0f), Justification::centredRight, c, 8.0f);
+    const auto hole = Rectangle<float>(slot.getX() + 86.0f, slot.getCentreY() - 3.5f, 150.0f, 7.0f);
+    g.setColour(colourOf(c, sana_gui::bezelColourId).darker(0.3f));
+    g.fillRoundedRectangle(hole, 3.0f);
+    g.setColour(Colours::white.withAlpha(0.15f));
+    g.fillRect(hole.getX() + 3.0f, hole.getBottom(), hole.getWidth() - 6.0f, 1.0f);
+    console::drawSticker(g, _brand.toFloat(), String::fromUTF8("\xe2\x98\x85 SANA 8BIT \xe3\x83\xbb SV-98"), orange,
+                         colourOf(c, sana_gui::inkColourId), -2.0f, false);
+  }
 }
 
 void EditorGUI::resized() {
@@ -385,53 +469,80 @@ void EditorGUI::resized() {
 void EditorGUI::layoutContent() {
   auto bounds = _content.getLocalBounds();
   if (_settings.showKeyboard) {
-    _keyboard.setBounds(bounds.removeFromBottom(KEY_HEIGHT).reduced(BODY_PAD, 0).withTrimmedTop(6).withTrimmedBottom(8));
+    _keyboard.setBounds(bounds.removeFromBottom(KEY_HEIGHT).reduced(8, 0).withTrimmedTop(6).withTrimmedBottom(8));
   }
   {
+    // 上の帯: ≡・戻す・やり直す、真ん中にプリセット、右に保存・開く
     _header = bounds.removeFromTop(TOP_BAR_HEIGHT);
-    auto area = _header.reduced(BODY_PAD - sana_gui::SP_XS, 0).withTrimmedBottom(6);
-    // 上の段のボタンはどれも高さ 32（プリセットの中のボタンは自分で 2 ずつ縮める）
-    _menuButton.setBounds(area.removeFromLeft(TOP_BAR_HEIGHT - 6).reduced(sana_gui::SP_XS, sana_gui::SP_XS));
-    _undoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_XS));
-    _redoButton.setBounds(area.removeFromLeft(TOOL_BUTTON_WIDTH).reduced(sana_gui::SP_XS, sana_gui::SP_XS));
-    _presetBar.setBounds(area.reduced(sana_gui::SP_S, 0));
+    auto area = _header.withTrimmedBottom(5).reduced(BODY_PAD, 0);
+    auto key = [&](Button& b, int width) {
+      b.setBounds(area.removeFromLeft(width).withY(TOOL_KEY_TOP).withHeight(TOOL_KEY_HEIGHT));
+      area.removeFromLeft(8);
+    };
+    auto textWidth = [](const TextButton& b) {
+      return roundToInt(GlyphArrangement::getStringWidth(sana_gui::shellFont(12.0f), b.getButtonText())) + 24;
+    };
+    key(_menuButton, MENU_WIDTH);
+    key(_undoButton, textWidth(_undoButton));
+    key(_redoButton, textWidth(_redoButton));
+    _presetBar.setBounds(area.withTop(_header.getY()));
   }
-  bounds = bounds.reduced(BODY_PAD, 0).withTrimmedTop(BODY_PAD).withTrimmedBottom(BODY_PAD - 2);
-  // 下の帯: いま触っているもの（小さな液晶）
-  _footer = bounds.removeFromBottom(STATUS_HEIGHT + 4);
+  // 下の帯
+  _footer = bounds.removeFromBottom(FOOTER_HEIGHT);
   {
-    // [ねじ][POWER と型番][小さな液晶][スピーカー][ねじ]
-    auto inner = _footer.reduced(24, 2);
-    _brand = inner.removeFromLeft(FOOTER_BRAND_WIDTH);
-    _speaker = inner.removeFromRight(FOOTER_SPEAKER_WIDTH).reduced(0, 1);
-    inner.removeFromRight(sana_gui::SP_M);
-    _statusLcd = inner;
+    auto inner = _footer.reduced(34, 0);
+    _statusCaption = inner.removeFromLeft(roundToInt(GlyphArrangement::getStringWidth(
+                                              sana_gui::shellFont(11.0f), L("いま触っている：", "NOW TOUCHING:"))) + 6);
+    _brand = Rectangle<int>(inner.getRight() - 128, inner.getY() + 4, 128, 17);
+    _slot = Rectangle<int>(_footer.getCentreX() - 64, inner.getY(), 240, inner.getHeight());
+    layoutStatus();
   }
-  _statusLine.setBounds(_statusLcd.reduced(6, 2));
-  bounds.removeFromBottom(BODY_GAP);
-  // 右: チャット（液晶の中、下にキャラクター）
+  bounds = bounds.reduced(BODY_PAD, 0).withTrimmedTop(BODY_TOP).withTrimmedBottom(BODY_BOTTOM);
+  // 右: チャット
   _aiBar.setBounds(bounds.removeFromRight(AI_PANEL_WIDTH));
   bounds.removeFromRight(BODY_GAP);
   // 左: 音の流れ（くぼみの中）
   _flowTray = bounds.removeFromLeft(FLOW_WIDTH);
-  _flowMap.setBounds(_flowTray.reduced(PANEL_MARGIN));
+  _flowMap.setBounds(_flowTray.reduced(8));
   bounds.removeFromLeft(BODY_GAP);
   {
     auto tabs = bounds.removeFromTop(TAB_HEIGHT);
-    const int width = tabs.getWidth() / sana_gui::TAB_COUNT;
+    _tabBadge = tabs.removeFromLeft(BADGE_COLUMN).withSizeKeepingCentre(14, 14).withX(tabs.getX() - BADGE_COLUMN + 2);
+    const int width = (tabs.getWidth() - TAB_GAP * (sana_gui::TAB_COUNT - 1)) / sana_gui::TAB_COUNT;
     for (auto& tab : _tabs) {
-      tab.setBounds(tabs.removeFromLeft(width).reduced(2, 0));
+      tab.setBounds(tabs.removeFromLeft(width));
+      tabs.removeFromLeft(TAB_GAP);
     }
   }
-  bounds.removeFromTop(6);
-  // 真ん中: ページは大きな液晶の中
+  bounds.removeFromTop(10);
+  // 真ん中: ページは光る枠の液晶の中
   _pageScreen = bounds;
-  const auto lcd = _pageScreen.reduced(SCREEN_BEZEL);
-  _pageGlass.setBounds(lcd);
-  for (auto* page : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_effectsPage, &_settingsPage}) {
-    page->setBounds(lcd.reduced(3));
+  if (_screen == Screen::Effects) {
+    // E4: エフェクトは短い液晶。下の型キーとつまみは筐体の上
+    _pageScreen = bounds.withHeight(std::min(bounds.getHeight(), SCREEN_HEADER + sana_gui::EffectsPage::LCD_HEIGHT + SCREEN_BOTTOM));
+  }
+  _pageLcd = _pageScreen.withTrimmedTop(SCREEN_HEADER).reduced(SCREEN_SIDE, 0).withTrimmedBottom(SCREEN_BOTTOM);
+  _pageGlass.setBounds(_pageLcd);
+  for (auto* page : std::initializer_list<Component*>{&_wavePage, &_layerPage, &_settingsPage}) {
+    page->setBounds(_pageLcd.reduced(3));
+  }
+  {
+    const auto page = bounds.withTop(_pageLcd.getY() + 3);
+    _effectsPage.setBounds(page);
+    _effectsPage.setScreenArea(_pageLcd.reduced(3) - page.getPosition(), _pageScreen.getBottom() + 8 - page.getY());
   }
   _content.repaint();
+}
+
+void EditorGUI::layoutStatus() {
+  const int text = roundToInt(GlyphArrangement::getStringWidth(_statusLine.getFont(), _statusLine.getText()));
+  const int width = jlimit(STATUS_MIN_WIDTH, STATUS_MAX_WIDTH, text + 20);
+  const auto old = _statusLcd;
+  _statusLcd = Rectangle<int>(_statusCaption.getRight() + 4, _footer.getY() + 4, width, FOOTER_HEIGHT - 8);
+  _statusLine.setBounds(_statusLcd.reduced(8, 2));
+  if (old != _statusLcd) {
+    _content.repaint(old.getUnion(_statusLcd).expanded(2));
+  }
 }
 
 bool EditorGUI::makesClickSound(const Component& component) {

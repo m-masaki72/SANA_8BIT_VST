@@ -9,15 +9,27 @@
 namespace sana_gui {
 
 namespace {
+// E4 の寸法（基準座標の px）
 const int CAPTION_HEIGHT = 16;
+const int PILL_HEIGHT = 22;  // [この画面][音全体]
+const int PILL_GAP = 8;
+const int HEAD_GAP = 12;     // 見出しの塊とベゼルの間（ベゼルの縁 5px を含む）
 const int BUTTON_HEIGHT = CONTROL_H;
-const int INPUT_HEIGHT = 44;
-const int SEND_WIDTH = 52;
-const int SEND_SIZE = 40;  // 丸い送るキーの直径
-const int SESSION_CHARACTER_HEIGHT = 56;  // 案を聴いている間のキャラクター
-const int LOG_MIN_HEIGHT = 40;            // 案があってもやりとりの欄に残す高さ
+const int ACTION_HEIGHT = 26;  // 液晶の下の [これにする][やめる]
+const int INPUT_HEIGHT = 32;   // 入力の溝
+const int SEND_SIZE = 36;      // 丸い送るキーの直径
+const int PUSH_HEIGHT = 11;    // 送るキーの下の PUSH
+const int INPUT_GAP = 12;      // ベゼルと入力の間
+const int GRILLE_MIN = 40;     // スピーカーの穴（残りの高さ、最低これだけ）
+const int LCD_PAD = 10;        // ベゼルの内側（下は 16）
+const int LCD_PAD_BOTTOM = 16;
+const int CHARACTER_ROW = 56;  // 液晶の下の SANA の行（破線の下）
+const int SESSION_CHARACTER_ROW = 40;  // 案を聴いている間
+const int LOG_MIN_HEIGHT = 40;  // 案があってもやりとりの欄に残す高さ
 const int POLL_MS = 100;
-const float BUBBLE_FONT = 13.0f;
+const float CHAT_FONT = 14.0f;
+const float CHAT_LINE = 1.6f;  // 行の高さ（字の 1.6 倍）
+const float CHIP_PAD_X = 8.0f, CHIP_PAD_Y = 3.0f;
 
 const char* const SECTION_MARKS[AiSession::SECTION_COUNT] = {"Osc", "FX", "Mix"};
 
@@ -45,7 +57,8 @@ String hintFor(int scope) {
 TextLayout layoutOf(const String& text, float width, Colour colour) {
   AttributedString s;
   s.setWordWrap(AttributedString::byWord);
-  s.append(text, smallFont(BUBBLE_FONT), colour);
+  s.setLineSpacing(CHAT_FONT * (CHAT_LINE - 1.0f));
+  s.append(text, dotFont(CHAT_FONT), colour);
   TextLayout layout;
   layout.createLayout(s, width);
   return layout;
@@ -62,18 +75,29 @@ void ChatLog::add(Message message) {
   repaint();
 }
 
+namespace {
+// E4: SANA の言葉は液晶にそのまま、先生の言葉は右に寄せた暗い札
+const float MESSAGE_GAP = 8.0f;
+float chipWidth(float width) { return width * 0.86f; }
+float messageHeight(const ChatLog::Message& m, float width) {
+  if (m.user) {
+    return layoutOf(m.text, chipWidth(width) - CHIP_PAD_X * 2.0f, Colours::white).getHeight() + CHIP_PAD_Y * 2.0f;
+  }
+  return layoutOf(m.text, width, Colours::white).getHeight();
+}
+}  // namespace
+
 float ChatLog::contentHeight() const {
-  const auto bubbleWidth = (float)getWidth() * 0.86f;
   float height = 0.0f;
   for (const auto& m : _messages) {
-    height += layoutOf(m.text, bubbleWidth - 12.0f, Colours::white).getHeight() + 8.0f + 6.0f;
+    height += messageHeight(m, (float)getWidth()) + MESSAGE_GAP;
   }
   return height;
 }
 
 void ChatLog::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& wheel) {
   const float hidden = std::max(0.0f, contentHeight() - (float)getHeight());
-  const float step = BUBBLE_FONT * 3.0f;
+  const float step = CHAT_FONT * CHAT_LINE * 2.0f;
   const float next = jlimit(0.0f, hidden, _scroll + (wheel.deltaY > 0.0f ? step : wheel.deltaY < 0.0f ? -step : 0.0f));
   if (!exactlyEqual(next, _scroll)) {
     _scroll = next;
@@ -82,29 +106,33 @@ void ChatLog::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& wheel) 
 }
 
 void ChatLog::paint(Graphics& g) {
-  const auto text = findColour(Label::textColourId);
-  const auto ai = colourOf(*this, aiAccentColourId);
-  const auto bubbleWidth = (float)getWidth() * 0.86f;
+  const auto text = colourOf(*this, lightTextColourId);
+  const auto faint = colourOf(*this, lightFaintColourId);
+  const float fullWidth = (float)getWidth();
   const float hidden = std::max(0.0f, contentHeight() - (float)getHeight());
   _scroll = std::min(_scroll, hidden);
   float bottom = (float)getHeight() + _scroll;
   for (auto it = _messages.rbegin(); it != _messages.rend() && bottom > 0.0f; ++it) {
-    const auto layout = layoutOf(it->text, bubbleWidth - 12.0f, text);
-    const float width = std::min(bubbleWidth, layout.getWidth() + 12.0f);
-    const float height = layout.getHeight() + 8.0f;
-    const float x = it->user ? (float)getWidth() - width : 0.0f;
-    const Rectangle<float> bubble(x, bottom - height, width, height);
-    g.setColour(it->user ? colourOf(*this, pageButtonColourId) : ai.withAlpha(0.22f));
-    g.fillRoundedRectangle(bubble, 6.0f);
-    if (!it->user) {
-      g.setColour(ai.withAlpha(0.6f));
-      g.drawRoundedRectangle(bubble.reduced(0.5f), 6.0f, 1.0f);
+    if (it->user) {
+      const auto layout = layoutOf(it->text, chipWidth(fullWidth) - CHIP_PAD_X * 2.0f, colourOf(*this, lightColourId));
+      const float width = std::min(chipWidth(fullWidth), layout.getWidth() + CHIP_PAD_X * 2.0f + 1.0f);
+      const float height = layout.getHeight() + CHIP_PAD_Y * 2.0f;
+      const Rectangle<float> chip(fullWidth - width, bottom - height, width, height);
+      g.setColour(Colours::black.withAlpha(0.4f));
+      g.fillRoundedRectangle(chip, 4.0f);
+      g.setColour(faint);
+      g.drawRoundedRectangle(chip.reduced(0.5f), 4.0f, 1.0f);
+      layout.draw(g, chip.reduced(CHIP_PAD_X, CHIP_PAD_Y));
+      bottom -= height + MESSAGE_GAP;
+    } else {
+      const auto layout = layoutOf(it->text, fullWidth, text);
+      const float height = layout.getHeight();
+      layout.draw(g, {0.0f, bottom - height, fullWidth, height});
+      bottom -= height + MESSAGE_GAP;
     }
-    layout.draw(g, bubble.reduced(6.0f, 4.0f));
-    bottom -= height + 6.0f;
   }
-  // 上や下に隠れた吹き出しがあることを、端をぼかして示す
-  const auto background = colourOf(*this, backgroundColourId);
+  // 上や下に隠れた言葉があることを、端をぼかして示す
+  const auto background = colourOf(*this, lcdColourId);
   const float fade = 14.0f;
   if (_scroll < hidden) {
     g.setGradientFill(ColourGradient(background, 0.0f, 0.0f, background.withAlpha(0.0f), 0.0f, fade, false));
@@ -137,7 +165,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   for (auto* b : {&_screenButton, &_wholeButton}) {
     b->setClickingTogglesState(false);
     setButtonRole(*b, ButtonRole::Toggle);
-    b->setConnectedEdges(b == &_screenButton ? Button::ConnectedOnRight : Button::ConnectedOnLeft);
+    b->getProperties().set(PILL_PROPERTY, true);  // E4 の丸い札（選ばれた方は濃く沈んで LED）
   }
 
   _showPlace.setButtonText(L("画面を出す", "Show me"));
@@ -167,6 +195,13 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
   _instruction.setReturnKeyStartsNewLine(false);
   _instruction.setInputRestrictions(AiClient::INSTRUCTION_MAX);
   _instruction.onReturnKey = [this] { send(_instruction.getText()); };
+  // 入力は AiBar が描く暗い溝の上（枠も地も描かない）
+  _instruction.setColour(TextEditor::backgroundColourId, Colours::transparentBlack);
+  _instruction.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
+  _instruction.setColour(TextEditor::focusedOutlineColourId, Colours::transparentBlack);
+  _instruction.setColour(TextEditor::shadowColourId, Colours::transparentBlack);
+  _instruction.setFont(dotFont(13.0f));
+  _instruction.setIndents(10, 8);
   _send.setButtonText(L("送る", "Send"));
   _send.setTooltip(L("SANA に頼む・聞く。頼みごとは SANA AI サーバーへ送ります（音の数値と頼んだ文だけ。保存しません）",
                      "Ask SANA. Requests go to the SANA AI server with the current sound's values (not stored)."));
@@ -205,10 +240,14 @@ void AiBar::setAll(bool all) {
 }
 
 void AiBar::updateTarget() {
-  _screenButton.setButtonText(L("この画面（", "This screen (") + _targetName + L("）", ")"));
+  _screenButton.setButtonText(L("この画面", "This screen"));
+  _screenButton.setTooltip(L("今の画面（", "Change only what this screen shows (") + _targetName +
+                           L("）のところだけ変えてもらう", ")"));
+  _instruction.setColour(TextEditor::textColourId, colourOf(*this, lightTextColourId));
+  _instruction.applyColourToAllText(colourOf(*this, lightTextColourId));
   _screenButton.setToggleState(!_all, dontSendNotification);
   _wholeButton.setToggleState(_all, dontSendNotification);
-  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, lightDimColourId));
+  _instruction.setTextToShowWhenEmpty(hintFor(scope()), colourOf(*this, lightColourId).withMultipliedAlpha(0.7f));
   _instruction.repaint();
   repaint();
 }
@@ -420,8 +459,9 @@ void AiBar::refresh() {
 }
 
 void AiBar::setScreenLookAndFeel(LookAndFeel* screen) {
+  // [これにする][やめる] は液晶の下の筐体のキー
   for (auto* c : std::initializer_list<Component*>{&_log, &_showPlace, &_original, &_cards[0], &_cards[1], &_cards[2],
-                                                   &_lines, &_apply, &_discard}) {
+                                                   &_lines}) {
     c->setLookAndFeel(screen);
   }
 }
@@ -432,46 +472,96 @@ void AiBar::setCharacterHeight(int height) {
 }
 
 void AiBar::paint(Graphics& g) {
-  // 見出しは筐体に印刷した字。やりとりは液晶の中（キャラクターも同じ液晶）
-  console::drawSilk(g, L("SANA に頼む・聞く", "ASK SANA"), _caption.toFloat(), Justification::centredLeft, *this, 12.0f);
-  // 筐体に貼ったステッカー（G24）
+  // E4: 番号札 5 と筐体に印刷した見出し
   {
-    const auto caption = _caption.toFloat();
-    const Rectangle<float> sticker(caption.getRight() - 96.0f, caption.getY(), 84.0f, 16.0f);
-    console::drawSticker(g, sticker, String::fromUTF8("★ CHIP SOUND"), colourOf(*this, paperColourId), colourOf(*this, inkColourId), 4.0f);
+    auto caption = _caption.toFloat();
+    console::drawNumberTag(g, caption.removeFromLeft(14.0f).withSizeKeepingCentre(14.0f, 14.0f), "5", *this);
+    caption.removeFromLeft(5.0f);
+    g.setColour(colourOf(*this, silkColourId));
+    g.setFont(shellFont(10.5f).withExtraKerningFactor(0.04f));
+    g.drawText(L("SANA に頼む・聞く", "ASK SANA"), caption, Justification::centredLeft, true);
   }
-  console::drawScreen(g, _screen.toFloat(), *this, (float)SCREEN_PAD);
+  // 液晶（ベゼルの光る輪はなし）。下に破線と SANA の行
+  console::drawGlowBezel(g, _screen.toFloat(), *this, -1.0f, false);
+  console::drawLcd(g, _lcd.toFloat(), *this, 4.0f);
+  if (!_characterArea.isEmpty()) {
+    const float y = (float)_characterArea.getY() - (_session.active() ? 3.0f : 5.0f);
+    const auto line = colourOf(*this, lightFaintColourId);
+    g.setColour(line);
+    for (float x = (float)_lcd.getX() + 10.0f; x < (float)_lcd.getRight() - 10.0f; x += 5.0f) {
+      g.fillRect(x, y, 3.0f, 1.0f);
+    }
+  }
+  // 入力の溝
+  {
+    const auto tray = _inputTray.toFloat();
+    g.setColour(Colours::white.withAlpha(0.12f));
+    g.fillRoundedRectangle(tray.translated(0.0f, 1.0f), 8.0f);
+    g.setColour(colourOf(*this, lcdColourId).darker(0.25f));
+    g.fillRoundedRectangle(tray, 8.0f);
+    g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.45f), 0.0f, tray.getY(), Colours::transparentBlack, 0.0f,
+                                     tray.getY() + 6.0f, false));
+    g.fillRoundedRectangle(tray, 8.0f);
+  }
+  // 送るキーの下の PUSH
+  g.setColour(colourOf(*this, silkColourId));
+  g.setFont(shellFont(7.5f).withExtraKerningFactor(0.12f));
+  g.drawText("PUSH", _push, Justification::centred, false);
+  // スピーカーの穴と、貼ったステッカー
+  if (_grille.getHeight() > 8) {
+    console::drawGrille(g, _grille.toFloat(), *this);
+    const Rectangle<float> sticker((float)_grille.getRight() - 12.0f - 88.0f, (float)_grille.getBottom() - 26.0f, 88.0f, 18.0f);
+    console::drawSticker(g, sticker, String::fromUTF8("CHIP SOUND \xe2\x98\x85"), colourOf(*this, paperColourId),
+                         colourOf(*this, inkColourId), 5.0f);
+  }
 }
 
 void AiBar::resized() {
   // 縦に: 見出し / [この画面][音全体] / 液晶（やりとり・[画面を出す]・案・キャラクター） / 入力欄 (送る)
-  auto area = getLocalBounds();
+  // E4: 見出し 16 + 丸い札 22 / ベゼル（液晶: やりとり・破線・SANA の行）/ [これにする][やめる] / 入力の溝 + 送る / スピーカー
+  auto area = getLocalBounds().withTrimmedLeft(5).withTrimmedRight(4);  // ベゼルの縁が欄からはみ出さない
   _caption = area.removeFromTop(CAPTION_HEIGHT);
+  area.removeFromTop(SP_XS);
   {
-    auto row = area.removeFromTop(BUTTON_HEIGHT);
-    _wholeButton.setBounds(row.removeFromRight(row.getWidth() / 2).withTrimmedLeft(SP_XS));
-    _screenButton.setBounds(row.withTrimmedRight(SP_XS));
+    auto row = area.removeFromTop(PILL_HEIGHT);
+    const int width = (row.getWidth() - PILL_GAP) / 2;
+    _screenButton.setBounds(row.removeFromLeft(width));
+    _wholeButton.setBounds(row.removeFromRight(width));
   }
-  area.removeFromTop(SP_M);
+  area.removeFromTop(HEAD_GAP);
+  // 下から: スピーカー、入力の行
+  const int inputRow = SEND_SIZE + PUSH_HEIGHT;
+  const int bezelMin = 200;
+  // スピーカーは最大 62。入らないときと、案を聴いている間（案の行に場所を譲る）は出さない
+  const int grille = std::min(62, area.getHeight() - bezelMin - INPUT_GAP - inputRow - SP_M);
+  _grille = {};
+  if (grille >= GRILLE_MIN && !_session.active()) {
+    _grille = area.removeFromBottom(grille).withTrimmedLeft(-5).withTrimmedRight(-4);
+    area.removeFromBottom(SP_M);
+  }
   {
-    auto input = area.removeFromBottom(INPUT_HEIGHT);
-    // 送るは丸い橙のキー
-    auto send = input.removeFromRight(SEND_WIDTH);
-    _send.setBounds(send.withSizeKeepingCentre(SEND_SIZE, SEND_SIZE).withY(send.getY()));
-    _instruction.setBounds(input.withTrimmedRight(SP_S));
+    auto input = area.removeFromBottom(inputRow);
+    auto send = input.removeFromRight(SEND_SIZE + 6);
+    _send.setBounds(send.removeFromTop(SEND_SIZE).withSizeKeepingCentre(SEND_SIZE, SEND_SIZE));
+    _push = send;
+    input.removeFromRight(SP_M);
+    _inputTray = input.removeFromTop(SEND_SIZE).withSizeKeepingCentre(input.getWidth(), INPUT_HEIGHT);
+    _instruction.setBounds(_inputTray.reduced(2, 1));
   }
-  area.removeFromBottom(SP_M);
-  _screen = area;
-  area = area.reduced(SCREEN_PAD + SP_S);
-  // 案を聴いている間はキャラクターを小さくして、案の行に場所を譲る
-  const int characterHeight = _session.active() ? std::min(_characterHeight, SESSION_CHARACTER_HEIGHT) : _characterHeight;
-  _characterArea = area.removeFromBottom(std::min(characterHeight, area.getHeight() / 2));
-  area.removeFromBottom(SP_S);
+  area.removeFromBottom(INPUT_GAP);
   if (_session.active()) {
-    auto actions = area.removeFromBottom(BUTTON_HEIGHT);
-    _discard.setBounds(actions.removeFromRight(actions.getWidth() / 2).withTrimmedLeft(2));
-    _apply.setBounds(actions.withTrimmedRight(2));
-    area.removeFromBottom(SP_S);
+    auto actions = area.removeFromBottom(ACTION_HEIGHT);
+    _discard.setBounds(actions.removeFromRight(actions.getWidth() / 2).withTrimmedLeft(SP_XS));
+    _apply.setBounds(actions.withTrimmedRight(SP_XS));
+    area.removeFromBottom(SP_M);
+  }
+  _screen = area;
+  _lcd = area.withTrimmedLeft(LCD_PAD).withTrimmedRight(LCD_PAD).withTrimmedTop(LCD_PAD).withTrimmedBottom(LCD_PAD_BOTTOM);
+  area = _lcd.reduced(SP_M + 2, SP_M);
+  // SANA の行（破線の下）
+  _characterArea = _characterHeight > 0 ? area.removeFromBottom(std::min(_session.active() ? SESSION_CHARACTER_ROW : CHARACTER_ROW, area.getHeight() / 2)) : Rectangle<int>();
+  area.removeFromBottom(_characterArea.isEmpty() ? 0 : _session.active() ? 6 : 10);
+  if (_session.active()) {
     // やりとりの欄に LOG_MIN_HEIGHT は残す
     const int linesRoom = area.getHeight() - BUTTON_HEIGHT - SP_S - 2 - LOG_MIN_HEIGHT;
     _lines.setBounds(area.removeFromBottom(std::max(0, std::min(ProposalLines::ROW_HEIGHT * _session.size(), linesRoom))));

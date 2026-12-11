@@ -129,10 +129,19 @@ struct DotTypeface {
   Typeface::Ptr typeface;
 };
 
+// 筐体と本文の字（M PLUS 1p の Medium と Bold、SIL OFL 1.1。Resources/fonts）
+struct ShellTypeface {
+  ShellTypeface();
+  Typeface::Ptr medium;
+  Typeface::Ptr bold;
+};
+
 // 見出し・数値の字（本文は今のフォント）。ドット絵の字は FONT_DOT の大きさだけで使う（小さいとにじむ）
 Font dotFont(float height);
-// 小さい字（案内・要約・せりふ）。ドット絵ではない普通の字
+// 小さい字（案内・要約・せりふ）。ドット絵ではない普通の字（M PLUS 1p Medium）
 Font smallFont(float height);
+// 筐体の字（キーの字・シルク印刷・見出し）。bold = M PLUS 1p Bold
+Font shellFont(float height, bool bold = true);
 
 // 余白と大きさの決まり（960x540 の基準座標）。配置の数値はここから取る
 constexpr int SP_XS = 2;
@@ -155,6 +164,15 @@ inline const Identifier PIXEL_ICON_PROPERTY{"pixelIcon"};
 // カートリッジのラベルの左の番号（P01・U03）と右の数（/20）を入れる properties のキー
 inline const Identifier CARTRIDGE_TAG_PROPERTY{"cartridgeTag"};
 inline const Identifier CARTRIDGE_COUNT_PROPERTY{"cartridgeCount"};
+// 丸い札のキー（E4 の [この画面][音全体]）。選ばれていると字の左に LED
+inline const Identifier PILL_PROPERTY{"pill"};
+// 液晶の中の切り替えで、選ばれていないときは字だけ（E4 の行のタブ・くり返す）
+inline const Identifier FLAT_PROPERTY{"flat"};
+// 筐体の型キー（E4 のエフェクトの型）: 字の左に LED、下に小さな字（SUBLABEL）
+inline const Identifier TYPE_KEY_PROPERTY{"typeKey"};
+inline const Identifier SUBLABEL_PROPERTY{"sublabel"};
+// パネルを筐体のくぼみに描く（E4 の「回路のつまみ」）。値は見出しの後ろに付ける字
+inline const Identifier TRAY_PROPERTY{"tray"};
 
 // ボタンの役割（描き分け）。Action は立体、選ぶものは平らにして選ばれた形で見分ける
 enum class ButtonRole {
@@ -164,7 +182,8 @@ enum class ButtonRole {
   Tile,    // 型のタイル。枠だけ（選ばれた枠は TileStrip が描く）
   Primary, // いちばん押してほしいキー（送る・保存）。橙のキー
   Display,    // 押せる小さな液晶
-  Cartridge,  // 差し込み口に挿さったカートリッジ（音色の名前。G24）
+  Cartridge,  // 音色の名前の液晶（G24 はカートリッジ、G27 から E4 の液晶）
+  Dpad,       // 十字キーの腕（PresetBar が十字を描き、ボタンは押した影と三角だけ。字 "<" / ">" で向き）
 };
 void setButtonRole(Component& button, ButtonRole role);
 ButtonRole buttonRole(const Component& button);
@@ -196,6 +215,7 @@ class SanaLookAndFeel : public LookAndFeel_V4 {
   void drawRotarySlider(Graphics&, int x, int y, int width, int height, float sliderPosProportional,
                         float rotaryStartAngle, float rotaryEndAngle, Slider&) override;
   Label* createSliderTextBox(Slider&) override;
+  void drawLabel(Graphics&, Label&) override;
   void drawComboBox(Graphics&, int width, int height, bool isButtonDown, int buttonX, int buttonY, int buttonW,
                     int buttonH, ComboBox&) override;
   void fillTextEditorBackground(Graphics&, int width, int height, TextEditor&) override;
@@ -219,6 +239,7 @@ class SanaLookAndFeel : public LookAndFeel_V4 {
   Surface _surface = Surface::Shell;
   // エディタが開いている間フォントを持っておく（描くたびに読み直さない）
   SharedResourcePointer<DotTypeface> _dot;
+  SharedResourcePointer<ShellTypeface> _shell;
 };
 
 }  // namespace sana_gui

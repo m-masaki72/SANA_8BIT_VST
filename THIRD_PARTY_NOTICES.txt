@@ -6,6 +6,13 @@ https://github.com/fontworks-fonts/DotGothic16
 
 Copyright 2020 The DotGothic16 Project Authors (https://github.com/fontworks-fonts/DotGothic16)
 
+M PLUS 1p Medium and Bold (embedded in the plug-in for the keys, labels and body text)
+https://github.com/coz-m/MPLUS_FONTS
+
+Copyright 2016 The M+ Project Authors
+
+Both fonts are licensed under the SIL Open Font License, Version 1.1.
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL

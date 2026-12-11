@@ -16,10 +16,20 @@ constexpr int LAYER_KNOB_H = 84;     // Layer 画面のつまみ（2 枚のパ�
 constexpr int LAYER_SWITCH_W = 68;   // Layer 画面でつまみの左に置くスイッチの幅
 constexpr int SETTINGS_KNOB_H = 96;  // Settings 画面のつまみ
 constexpr int CARD_TITLE_HEIGHT = 26;
-constexpr int EFFECT_CARD_HEIGHT = 48;
-constexpr int TYPE_WIDTH = 112;
+// Effects 画面（E4）: 液晶の流れの列とモニター、筐体の型キーとつまみのくぼみ
+constexpr int EFFECT_LCD_PAD = 12;
+constexpr int EFFECT_CHAIN_HEIGHT = 30;
+constexpr int EFFECT_CHAIN_FONT = 14;
+constexpr int EFFECT_MONITOR_FONT = 14;
+constexpr int EFFECT_CHIP_PAD = 26;
+constexpr int EFFECT_ARROW_WIDTH = 22;
+constexpr int EFFECT_SHELL_GAP = 12;
+constexpr int EFFECT_CAPTION_HEIGHT = 22;
+constexpr int EFFECT_KEY_HEIGHT = 44;
+constexpr int EFFECT_TRAY_GAP = 10;
+constexpr int EFFECT_KNOB_H = 104;
+constexpr int EFFECT_SWITCH_W = 150;
 constexpr int LAYER_BUTTON_WIDTH = 40;
-constexpr int GROUP_GAP = 16;  // ステップと速さの組の間（くっつくと押し間違える）
 constexpr int ENABLE_LAYER_WIDTH = 180;
 constexpr int MIX_INDEX = 1;  // CHORUS / REVERB のパネルで「混ぜる」の位置
 
@@ -133,6 +143,11 @@ Stepper::Stepper(String caption) {
       onStep(1);
     }
   };
+  // E4: 見出し ◂ 値 ▸（枠なし。◂ ▸ は十字キーと同じ三角）
+  _caption.setColour(Label::textColourId, Colours::transparentBlack);
+  for (auto* b : {&_minus, &_plus}) {
+    setButtonRole(*b, ButtonRole::Dpad);
+  }
   addAndMakeVisible(_caption);
   addAndMakeVisible(_value);
   addAndMakeVisible(_minus);
@@ -141,9 +156,11 @@ Stepper::Stepper(String caption) {
 
 void Stepper::setText(const String& text) { _value.setText(text, dontSendNotification); }
 
-// 見出し・−・値・＋を 1 つの枠で囲み、隣の組と見分ける
-void Stepper::paint(Graphics& g) {
-  drawPixelFrame(g, getLocalBounds().toFloat(), colourOf(*this, panelOutlineColourId));
+void Stepper::paint(Graphics&) {}
+
+void Stepper::lookAndFeelChanged() {
+  // 見出しは液晶の少し暗い光（E4 の lbl）
+  _caption.setColour(Label::textColourId, colourOf(*this, lightColourId).withMultipliedAlpha(0.85f));
 }
 
 int Stepper::captionWidth() const {
@@ -152,8 +169,7 @@ int Stepper::captionWidth() const {
 
 void Stepper::resized() {
   auto area = getLocalBounds().reduced(SP_XS);
-  const int button = std::min(CONTROL_H, area.getHeight());
-  area.removeFromLeft(SP_S);
+  const int button = ARROW_WIDTH;
   _caption.setBounds(area.removeFromLeft(std::min(captionWidth(), area.getWidth() / 2)));
   _minus.setBounds(area.removeFromLeft(button));
   _plus.setBounds(area.removeFromRight(button));
@@ -195,6 +211,12 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
   _once.onClick = [this] { setLoops(false); };
   addAndMakeVisible(_loop);
   addAndMakeVisible(_once);
+  for (auto* b : {&_loop, &_once}) {
+    b->getProperties().set(FLAT_PROPERTY, true);
+  }
+  for (auto& b : _rowButtons) {
+    b.getProperties().set(FLAT_PROPERTY, true);
+  }
   _enableLayer.setTooltip(L("このレイヤーはオフなので、今は鳴りませんの", "This layer is off, so you won't hear it"));
   _enableLayer.onClick = [this] {
     auto* enable = _processor.layerParameters()[(size_t)_layer]->Enable;
@@ -252,7 +274,12 @@ void WavePage::refreshLayerEnabled() {
 void WavePage::selectRow(RowKind kind) {
   _row = kind;
   refreshFromPatch();
+  if (onRowChanged) {
+    onRowChanged();
+  }
 }
+
+String WavePage::currentRowTitle() const { return rowTitle(_row); }
 
 int WavePage::length() const {
   const int count = SimpleSteps::stepCount(_data);
@@ -297,6 +324,13 @@ void WavePage::refreshTiles(const Patch::Layer& layer) {
     }
     _tiles.setTitle(wave ? L("全部のマスをこの形に", "Set every step to") : L("型", "Pattern"));
     _tiles.setTiles(names, tips);
+    // 音量の型は形の線を字の左に（VOLUME_TILES の順）
+    if (_row == RowKind::Volume) {
+      static const char* const icons[] = {"env-pluck", "env-hold", "env-swell", "env-tremolo"};
+      for (int i = 0; i < std::min(_tiles.tileCount(), (int)std::size(icons)); ++i) {
+        _tiles.tile(i).getProperties().set(PIXEL_ICON_PROPERTY, icons[i]);
+      }
+    }
   }
   _tiles.setCurrent(wave ? SimpleSteps::matchWaveTile(layer) : SimpleSteps::matchTile(_row, layer.table.row(_row)));
 }
@@ -507,12 +541,12 @@ void WavePage::resized() {
     top.removeFromLeft(SP_L);
     // 組 = 枠 + 見出し + −/+（CONTROL_H 角）+ 値。値の幅は中身に合わせる
     const auto group = [&top](Stepper& s, int valueWidth, int maxWidth) {
-      const int width = std::min(SP_XS * 2 + SP_S + s.captionWidth() + CONTROL_H * 2 + valueWidth, maxWidth);
+      const int width = std::min(SP_XS * 2 + s.captionWidth() + Stepper::ARROW_WIDTH * 2 + valueWidth, maxWidth);
       s.setBounds(top.removeFromLeft(std::min(width, top.getWidth())));
     };
-    group(_steps, 44, top.getWidth() / 2);
-    top.removeFromLeft(GROUP_GAP);
-    group(_speed, 110, top.getWidth());
+    group(_steps, 30, top.getWidth() / 2);
+    top.removeFromLeft(SP_L);
+    group(_speed, 84, top.getWidth());
   }
   area.removeFromTop(SP_S);
   {
@@ -520,9 +554,12 @@ void WavePage::resized() {
     _once.setBounds(tabs.removeFromRight(72).reduced(SP_XS));
     _loop.setBounds(tabs.removeFromRight(72).reduced(SP_XS));
     tabs.removeFromRight(SP_L);
-    const int tabWidth = std::min(84, tabs.getWidth() / SimpleSteps::ROW_TAB_COUNT);
+    // タブは字の幅に合わせる（▸ と左右の余白のぶん足す。入らなければ等分）
+    constexpr int TAB_PAD = 9 + SP_L + SP_XS * 2;
+    const int share = tabs.getWidth() / SimpleSteps::ROW_TAB_COUNT;
     for (auto& button : _rowButtons) {
-      button.setBounds(tabs.removeFromLeft(tabWidth).reduced(SP_XS));
+      const int fit = (int)std::ceil(GlyphArrangement::getStringWidth(dotFont(FONT_DOT), button.getButtonText())) + TAB_PAD;
+      button.setBounds(tabs.removeFromLeft(std::min(fit, share)).reduced(SP_XS));
     }
   }
   _tiles.setBounds(area.removeFromBottom(TileStrip::STRIP_HEIGHT + SP_S).withTrimmedTop(SP_S));
@@ -538,8 +575,8 @@ void WavePage::resized() {
 }
 
 void WavePage::paint(Graphics& g) {
-  g.setColour(colourOf(*this, gridColourId).brighter(0.6f));
-  g.setFont(smallFont(FONT_SMALL));
+  g.setColour(colourOf(*this, lightColourId).withMultipliedAlpha(0.85f));
+  g.setFont(dotFont(12.0f));
   const auto hint = _row == RowKind::Wave
                         ? L("マスを押す = 形を選ぶ・ホイール = 形を順に・なぞる = 同じ形で塗る", "Click a step to pick its shape, scroll to cycle, drag to paint")
                         : L("棒を押す・なぞると値が変わりますわ", "Click or drag the bars to change the values");
@@ -680,6 +717,22 @@ void LayerPage::paint(Graphics& g) {
   }
 }
 
+// モニターの見出しの英字（CIRCUIT MONITOR）
+static const char* boxCode(Box box) {
+  switch (box) {
+    case Box::Chorus: return "CHORUS";
+    case Box::Echo: return "ECHO";
+    case Box::Reverb: return "REVERB";
+    case Box::Out: return "OUT";
+    case Box::Layer1: return "L1";
+    case Box::Layer2: return "L2";
+    case Box::Mixer: return "MIXER";
+    case Box::Circuit:
+    case Box::Count: break;
+  }
+  return "CIRCUIT";
+}
+
 //==============================================================================
 EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
   setName("EffectsPage");
@@ -742,7 +795,9 @@ EffectsPage::EffectsPage(PluginProcessor& p, Places& places) : _processor(p) {
       addChildComponent(*_types[(size_t)i]);
     }
     for (auto& panel : panels) {
-      panel->setKnobs(true);  // エフェクトの量はつまみで回す（G24）
+      // エフェクトの量は筐体のくぼみのつまみで回す（G24 / E4）
+      panel->getProperties().set(TRAY_PROPERTY, L("のつまみ", " knobs"));  // 見出しの後ろに付ける字
+      panel->setKnobs(true, box == Box::Circuit ? 6 : box == Box::Chorus ? 5 : 3, EFFECT_KNOB_H, EFFECT_SWITCH_W);
       addChildComponent(*panel);
     }
   }
@@ -793,60 +848,199 @@ Component& EffectsPage::panel(Box box, int index) {
   return *panels[(size_t)jlimit(0, (int)panels.size() - 1, index)];
 }
 
-void EffectsPage::resized() {
-  auto area = getLocalBounds().reduced(MARGIN);
-  _cards = area.removeFromTop(EFFECT_CARD_HEIGHT);
-  {
-    auto cards = _cards;
-    const int width = cards.getWidth() / CARD_COUNT;
-    for (int i = 0; i < CARD_COUNT; ++i) {
-      // 右の SP_M は次のカードへの矢印の場所
-      _cardBounds[(size_t)i] = cards.removeFromLeft(width).withTrimmedRight(SP_M).reduced(0, SP_XS);
+void EffectsPage::setScreenArea(Rectangle<int> lcd, int shellTop) {
+  _placed = true;
+  _lcd = lcd;
+  _shellTop = shellTop;
+  resized();
+  repaint();
+}
+
+void EffectsPage::setShellLookAndFeel(LookAndFeel* shell) {
+  for (int i = 0; i < CARD_COUNT; ++i) {
+    if (_types[(size_t)i] != nullptr) {
+      _types[(size_t)i]->setLookAndFeel(shell);
     }
-  }
-  area.removeFromTop(SP_M);
-  const int i = indexOf(_box);
-  if (auto* types = _types[(size_t)i].get()) {
-    // 型の枠は中身の高さだけ（下端まで伸ばさない）
-    auto column = area.removeFromLeft(TYPE_WIDTH);
-    types->setBounds(column.removeFromTop(std::min(types->preferredHeight(), column.getHeight())));
-    area.removeFromLeft(SP_M);
-  }
-  // パネルは残りの幅いっぱい、高さは中身に合わせる
-  for (auto& panel : _panels[(size_t)i]) {
-    panel->setBounds(area.removeFromTop(std::min(panel->preferredHeight(), area.getHeight())));
-    area.removeFromTop(SP_M);
+    for (auto& panel : _panels[(size_t)i]) {
+      panel->setLookAndFeel(shell);
+    }
   }
 }
 
+void EffectsPage::resized() {
+  if (!_placed) {
+    // 置き場所を渡されていない（テスト）: 上を液晶、下を筐体とみなす
+    _lcd = getLocalBounds().removeFromTop(std::min(LCD_HEIGHT, getHeight() / 2));
+    _shellTop = _lcd.getBottom() + EFFECT_SHELL_GAP;
+  }
+  auto screen = _lcd.reduced(EFFECT_LCD_PAD, EFFECT_LCD_PAD / 2);
+  _cards = screen.removeFromTop(EFFECT_CHAIN_HEIGHT);
+  {
+    // 流れの列: 名前の幅 + 矢印。選んでいる箱は光る札
+    auto cards = _cards;
+    const auto font = dotFont(EFFECT_CHAIN_FONT);
+    for (int i = 0; i < CARD_COUNT; ++i) {
+      const int width = (int)std::ceil(GlyphArrangement::getStringWidth(font, boxTitle(BOXES[i]))) + EFFECT_CHIP_PAD;
+      _cardBounds[(size_t)i] = cards.removeFromLeft(std::min(width, cards.getWidth())).reduced(0, SP_XS);
+      cards.removeFromLeft(EFFECT_ARROW_WIDTH);
+    }
+  }
+  screen.removeFromTop(SP_S);
+  _monitor = screen;
+
+  auto shell = getLocalBounds().withTop(_shellTop);
+  const int i = indexOf(_box);
+  if (auto* types = _types[(size_t)i].get()) {
+    _typeCaption = shell.removeFromTop(EFFECT_CAPTION_HEIGHT);
+    types->setBounds(shell.removeFromTop(EFFECT_KEY_HEIGHT));
+    shell.removeFromTop(EFFECT_TRAY_GAP);
+  } else {
+    _typeCaption = {};
+  }
+  for (auto& panel : _panels[(size_t)i]) {
+    panel->setBounds(shell);
+  }
+}
+
+String EffectsPage::monitorText() const {
+  if (_box == Box::Circuit) {
+    // E4: 「NES 16bit 48.0kHz」
+    auto& c = _processor.circuitParameters;
+    const float rate = (float)c.Rate->get();
+    return c.Model->getCurrentChoiceName() + " " + String(roundToInt((float)c.Bits->get())) + "bit " +
+           String(rate / 1000.0f, 1) + "kHz";
+  }
+  return boxStatus(_processor, _box).summary;
+}
+
+void EffectsPage::paintMonitor(Graphics& g, Rectangle<float> area) {
+  const auto light = colourOf(*this, lightColourId);
+  const bool active = boxStatus(_processor, _box).active;
+  auto wave = area.removeFromLeft(area.getWidth() * 0.55f).reduced(0.0f, area.getHeight() * 0.18f);
+  // 真ん中の点線（0 の線）
+  g.setColour(colourOf(*this, lightFaintColourId));
+  for (float x = wave.getX(); x < wave.getRight(); x += 6.0f) {
+    g.fillRect(x, wave.getCentreY(), 3.0f, 1.0f);
+  }
+  Path path;
+  const float top = wave.getY(), bottom = wave.getBottom(), mid = wave.getCentreY();
+  const float w = wave.getWidth();
+  switch (_box) {
+    case Box::Chorus:
+      // ずれた 2 本の波
+      for (int copy = 0; copy < 2; ++copy) {
+        Path line;
+        for (int k = 0; k <= 64; ++k) {
+          const float t = (float)k / 64.0f;
+          const float y = mid - std::sin(t * MathConstants<float>::twoPi * 3.0f + (float)copy * 0.9f) * (bottom - top) * 0.4f;
+          k == 0 ? line.startNewSubPath(wave.getX() + t * w, y) : line.lineTo(wave.getX() + t * w, y);
+        }
+        path.addPath(line);
+      }
+      break;
+    case Box::Echo:
+      // 小さくなっていく山
+      for (int k = 0; k < 5; ++k) {
+        const float x = wave.getX() + w * (0.04f + 0.19f * (float)k);
+        const float h = (bottom - top) * 0.5f * std::pow(0.62f, (float)k);
+        path.startNewSubPath(x, mid);
+        path.lineTo(x, mid - h);
+        path.lineTo(x + w * 0.06f, mid - h);
+        path.lineTo(x + w * 0.06f, mid);
+      }
+      break;
+    case Box::Reverb: {
+      // 鳴った後に響きが尾を引く
+      Random random(7);
+      path.startNewSubPath(wave.getX(), mid);
+      for (int k = 0; k <= 96; ++k) {
+        const float t = (float)k / 96.0f;
+        const float envelope = t < 0.08f ? t / 0.08f : std::exp(-(t - 0.08f) * 4.0f);
+        path.lineTo(wave.getX() + t * w, mid + (random.nextFloat() * 2.0f - 1.0f) * envelope * (bottom - top) * 0.5f);
+      }
+      break;
+    }
+    case Box::Circuit:
+    case Box::Out:
+    case Box::Layer1:
+    case Box::Layer2:
+    case Box::Mixer:
+    case Box::Count: {
+      // 矩形波（回路は E4 の CIRCUIT MONITOR）
+      const float period = w / 5.0f;
+      path.startNewSubPath(wave.getX(), mid);
+      for (int k = 0; k < 5; ++k) {
+        const float x = wave.getX() + period * (float)k + period * 0.04f;
+        path.lineTo(x, mid);
+        path.lineTo(x, top);
+        path.lineTo(x + period * 0.5f, top);
+        path.lineTo(x + period * 0.5f, bottom);
+        path.lineTo(x + period * 0.96f, bottom);
+        path.lineTo(x + period * 0.96f, mid);
+      }
+      path.lineTo(wave.getRight(), mid);
+      break;
+    }
+  }
+  const auto colour = light.withMultipliedAlpha(active ? 1.0f : DISABLED_ALPHA);
+  g.setColour(colour.withMultipliedAlpha(0.25f));
+  g.strokePath(path, PathStrokeType(5.0f, PathStrokeType::mitered, PathStrokeType::square));
+  g.setColour(colour);
+  g.strokePath(path, PathStrokeType(2.0f, PathStrokeType::mitered, PathStrokeType::square));
+
+  // 右: 「CIRCUIT MONITOR」と今の値
+  auto text = area.reduced((float)SP_L, 0.0f).withSizeKeepingCentre(area.getWidth() - (float)SP_L * 2.0f, 40.0f);
+  g.setFont(dotFont(EFFECT_MONITOR_FONT));
+  g.setColour(colourOf(*this, lightColourId).withMultipliedAlpha(0.75f));
+  g.drawFittedText(String(boxCode(_box)) + " MONITOR", text.removeFromTop(20.0f).toNearestInt(), Justification::centredLeft, 1);
+  g.setColour(colourOf(*this, lightTextColourId));
+  g.drawFittedText(monitorText(), text.toNearestInt(), Justification::centredLeft, 1, 0.7f);
+}
+
 void EffectsPage::paint(Graphics& g) {
+  const auto font = dotFont(EFFECT_CHAIN_FONT);
+  const auto light = colourOf(*this, lightColourId);
   for (int i = 0; i < CARD_COUNT; ++i) {
     const auto box = BOXES[i];
     const auto r = _cardBounds[(size_t)i].toFloat();
-    const auto status = boxStatus(_processor, box);
     const bool selected = box == _box;
-    g.setColour(colourOf(*this, pageButtonColourId).withAlpha(selected ? 0.9f : 0.35f));
-    g.fillRect(r.reduced(SanaLookAndFeel::PIXEL));
-    // 選んでいる箱は FlowMap と同じ太い枠
+    const float alpha = boxStatus(_processor, box).active ? 1.0f : 0.7f;
+    g.setFont(font);
     if (selected) {
-      drawSelection(g, r, colourOf(*this, focusColourId));
+      // 選んでいる箱: 光る札に ▸ と名前を抜く
+      g.setColour(light);
+      g.fillRoundedRectangle(r, 2.0f);
+      const auto ink = colourOf(*this, lcdColourId);
+      console::drawPlayMark(g, {r.getX() + 7.0f, r.getCentreY()}, 7.0f, ink);
+      g.setColour(ink);
+      g.drawText(boxTitle(box), r.withTrimmedLeft(16.0f), Justification::centredLeft, false);
     } else {
-      drawPixelFrame(g, r, colourOf(*this, panelOutlineColourId));
+      g.setColour(light.withMultipliedAlpha(alpha * 0.8f));
+      g.drawText(boxTitle(box), r, Justification::centred, false);
     }
-    const float alpha = status.active ? 1.0f : DISABLED_ALPHA;
-    const auto text = r.reduced((float)SP_M, (float)SP_S);
-    g.setColour(colourOf(*this, panelTitleColourId).withAlpha(alpha));
-    g.setFont(dotFont(FONT_DOT));
-    g.drawText(boxTitle(box), text.withHeight(text.getHeight() * 0.55f), Justification::centredLeft, true);
-    g.setColour(findColour(Label::textColourId).withAlpha(alpha * 0.85f));
-    g.setFont(smallFont(FONT_SMALL));
-    g.drawText(status.summary, text.withTrimmedTop(text.getHeight() * 0.55f), Justification::centredLeft, true);
     if (i + 1 < CARD_COUNT) {
-      g.setColour(colourOf(*this, flowLineColourId));
-      const float x = r.getRight() + 1.0f, y = r.getCentreY();
-      Path arrow;
-      arrow.addTriangle(x, y - 4.0f, x, y + 4.0f, x + 5.0f, y);
-      g.fillPath(arrow);
+      g.setColour(light.withMultipliedAlpha(0.8f));
+      g.drawText(String::fromUTF8("\xe2\x86\x92"), Rectangle<float>(r.getRight(), r.getY(), (float)EFFECT_ARROW_WIDTH, r.getHeight()),
+                 Justification::centred, false);
+    }
+  }
+  // 列の下の点線、その下にモニター
+  g.setColour(colourOf(*this, lightFaintColourId));
+  for (int x = _cards.getX(); x < _cards.getRight(); x += 6) {
+    g.fillRect((float)x, (float)_cards.getBottom() + 2.0f, 3.0f, 1.0f);
+  }
+  paintMonitor(g, _monitor.toFloat());
+
+  // 筐体に印刷した「回路のタイプ：NES」
+  if (!_typeCaption.isEmpty()) {
+    if (auto* types = _types[(size_t)indexOf(_box)].get()) {
+      const auto caption = types->caption();
+      const int colon = caption.indexOf(": ");
+      const auto value = colon >= 0 ? caption.substring(colon + 2) : caption;
+      g.setColour(colourOf(*this, silkColourId));
+      g.setFont(shellFont(13.0f));
+      g.drawText(boxTitle(_box) + L("のタイプ：", " type: ") + value, _typeCaption.withTrimmedLeft(SP_XS),
+                 Justification::centredLeft, true);
     }
   }
 }

@@ -11,15 +11,22 @@
 namespace sana_gui {
 
 namespace {
-constexpr int PAD = SP_S;
-constexpr int CAPTION_HEIGHT = 20;
-constexpr int ARROW_HEIGHT = 12;
+// E4 の寸法: 見出し 14、L1・L2 の段 38、MIX のつなぎ 16、箱 32 を 20 おき、下に出口の目盛りとロゴ
+constexpr int CAPTION_HEIGHT = 14;
+constexpr int CAPTION_GAP = 6;
+constexpr int LAYER_ROW_HEIGHT = 38;
+constexpr int MIX_HEIGHT = 16;
+constexpr int BOX_HEIGHT = 32;
+constexpr int BOX_STEP = 20;  // 箱と箱の間（6 + 矢印 8 + 6）
+constexpr int METER_HEIGHT = 14;
+constexpr int LOGO_HEIGHT = 18;
+constexpr int METER_CELLS = 11;
 
 std::atomic<int> forcedJapanese{-1};
 
 String percent(float value) { return String(roundToInt(value)) + "%"; }
 
-// 「L1 100% · L2 —」: 鳴っているレイヤーの音量（切ったレイヤーは —）
+// 「L1 100% L2 50%」: 鳴っているレイヤーの音量（切ったレイヤーは出さない）
 BoxStatus mixerStatus(PluginProcessor& p) {
   String text;
   bool any = false;
@@ -27,8 +34,9 @@ BoxStatus mixerStatus(PluginProcessor& p) {
     const auto& params = *p.layerParameters()[(size_t)i];
     const bool on = params.Enable->get();
     any = any || on;
-    text << (i > 0 ? String::fromUTF8(" · ") : String()) << "L" << (i + 1) << " "
-         << (on ? percent(params.Level->get()) : String::fromUTF8("—"));
+    if (on) {
+      text << (text.isEmpty() ? String() : String(" ")) << "L" << (i + 1) << " " << percent(params.Level->get());
+    }
   }
   return {text, any};
 }
@@ -179,6 +187,9 @@ void FlowMap::setFocus(Box box) {
   if (box != _focus) {  // Box::Count = どれも選んでいない
     _focus = box;
     repaint();
+    if (onFocusChanged) {
+      onFocusChanged();
+    }
   }
 }
 
@@ -205,110 +216,278 @@ void FlowMap::visibilityChanged() {
   }
 }
 
-void FlowMap::resized() {
-  auto area = getLocalBounds().reduced(PAD);
-  _caption = area.removeFromTop(CAPTION_HEIGHT);
-  // L1・L2 を 1 段に並べ、残りの 6 箱を縦に。段の間に矢印
-  constexpr int ROWS = 7;
-  const int rowHeight = (area.getHeight() - ARROW_HEIGHT * (ROWS - 1)) / ROWS;
-  auto first = area.removeFromTop(rowHeight);
-  _bounds[(size_t)Box::Layer1] = first.removeFromLeft(first.getWidth() / 2).withTrimmedRight(2);
-  _bounds[(size_t)Box::Layer2] = first.withTrimmedLeft(2);
-  for (int i = (int)Box::Mixer; i < BOX_COUNT; ++i) {
-    area.removeFromTop(ARROW_HEIGHT);
-    _bounds[(size_t)i] = area.removeFromTop(rowHeight);
+int FlowMap::connectorY() const {
+  if (_focus == Box::Count) {
+    return -1;
   }
+  const auto b = _bounds[(size_t)_focus];
+  // L1・L2 は段の下をくぐって右へ
+  return _focus == Box::Layer1 || _focus == Box::Layer2 ? b.getBottom() + 4 : b.getCentreY();
 }
 
+void FlowMap::resized() {
+  auto area = getLocalBounds();
+  _caption = area.removeFromTop(CAPTION_HEIGHT);
+  area.removeFromTop(CAPTION_GAP);
+  auto first = area.removeFromTop(LAYER_ROW_HEIGHT);
+  _bounds[(size_t)Box::Layer1] = first.removeFromLeft((first.getWidth() - 6) / 2);
+  _bounds[(size_t)Box::Layer2] = first.withTrimmedLeft(6);
+  _mixRow = area.removeFromTop(MIX_HEIGHT);
+  area.removeFromTop(6);
+  for (int i = (int)Box::Mixer; i < BOX_COUNT; ++i) {
+    if (i > (int)Box::Mixer) {
+      area.removeFromTop(BOX_STEP);
+    }
+    _bounds[(size_t)i] = area.removeFromTop(BOX_HEIGHT);
+  }
+  _logo = area.removeFromBottom(LOGO_HEIGHT);
+  _meter = area.removeFromBottom(METER_HEIGHT + 6).withTrimmedBottom(6);
+}
+
+namespace {
+// 箱の中に描く 9x9 のアイコン
+const char* boxIcon(Box box) {
+  switch (box) {
+    case Box::Mixer: return "mixer";
+    case Box::Circuit: return "circuit";
+    case Box::Chorus: return "chorus";
+    case Box::Echo: return "echo";
+    case Box::Reverb: return "reverb";
+    case Box::Out: return "out";
+    case Box::Layer1:
+    case Box::Layer2:
+    case Box::Count: break;
+  }
+  return "";
+}
+
+void dashedOutline(Graphics& g, Rectangle<float> r, float radius, Colour colour) {
+  Path outline;
+  outline.addRoundedRectangle(r, radius);
+  Path dashed;
+  const float dashes[] = {3.0f, 2.0f};
+  PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
+  g.setColour(colour);
+  g.fillPath(dashed);
+}
+}  // namespace
+
 void FlowMap::paint(Graphics& g) {
-  const auto line = colourOf(*this, flowLineColourId);
-  console::drawSilk(g, L("いまの音の流れ", "SIGNAL FLOW"), _caption.toFloat(), Justification::centredLeft, *this, 11.0f);
-  // 丸い橙のステッカー（G24）
+  const auto& c = *this;
+  const auto green = colourOf(c, flowLineColourId);
+  const auto orange = colourOf(c, primaryColourId);
+  const auto silk = colourOf(c, silkColourId);
+  const auto keyText = colourOf(c, keyTextColourId);
+  const auto keySide = colourOf(c, keySideColourId);
+  const auto keyOn = colourOf(c, keyOnColourId);
+  const auto keyOff = colourOf(c, keyOffColourId);
+  const auto offText = colourOf(c, keyOffTextColourId);
+  const auto dotted = offText.withAlpha(0.6f);
+  const auto mark = colourOf(c, markColourId);
+
+  // 見出し: 3 の札、「音の流れ」、右に IN ▼ OUT
   {
     const auto caption = _caption.toFloat();
-    const auto sticker = Rectangle<float>(26.0f, 26.0f).withCentre({caption.getRight() - 16.0f, caption.getCentreY() + 1.0f});
-    console::drawSticker(g, sticker, "8BIT", colourOf(*this, primaryColourId), colourOf(*this, inkColourId), -12.0f, true);
+    console::drawNumberTag(g, caption.withWidth(14.0f), "3", c);
+    g.setColour(silk);
+    g.setFont(shellFont(11.0f));
+    g.drawText(L("音の流れ", "SIGNAL FLOW"), caption.withTrimmedLeft(20.0f), Justification::centredLeft, false);
+    console::drawSilk(g, String::fromUTF8("IN \xe2\x96\xbc OUT"), caption, Justification::centredRight, c, 8.0f);
   }
 
-  // 矢印（L1・L2 は両方から「重ねる」へ）。上から下へ流れる
-  g.setColour(line);
-  for (int i = (int)Box::Mixer; i < BOX_COUNT; ++i) {
-    const auto b = _bounds[(size_t)i];
-    const float x = (float)b.getCentreX();
-    const float top = (float)(b.getY() - ARROW_HEIGHT + 1);
-    g.drawArrow({x, top, x, (float)b.getY() - 1.0f}, 2.0f, 8.0f, 6.0f);
+  // L1・L2 → MIX のつなぎ（切ったレイヤーは点線）
+  {
+    const auto row = _mixRow.toFloat();
+    const float midY = row.getY() + 4.0f;
+    for (int i = 0; i < 2; ++i) {
+      const auto b = _bounds[(size_t)i].toFloat();
+      const bool on = _status[(size_t)i].active;
+      g.setColour(on ? green : dotted);
+      if (on) {
+        g.fillRect(b.getCentreX() - 1.0f, row.getY(), 2.0f, 5.0f);
+      } else {
+        for (float y = row.getY(); y < midY; y += 2.0f) {
+          g.fillRect(b.getCentreX() - 1.0f, y, 2.0f, 1.0f);
+        }
+      }
+      const float from = jmin(b.getCentreX(), row.getCentreX()), to = jmax(b.getCentreX(), row.getCentreX());
+      if (on) {
+        g.fillRect(from - 1.0f, midY, to - from + 2.0f, 2.0f);
+      } else {
+        for (float x = from; x < to; x += 3.0f) {
+          g.fillRect(x, midY, 2.0f, 2.0f);
+        }
+      }
+    }
+    const bool any = _status[(size_t)Box::Mixer].active;
+    console::fillSvg(g, "M69 0h2v3h-2zM66 3h8v1h-8zM67 4h6v1h-6zM68 5h4v1h-4zM69 6h2v1h-2z",
+                     {row.getCentreX() - 70.0f, midY + 2.0f, 140.0f, 8.0f}, 140.0f, 8.0f, any ? green : dotted);
+    console::drawSilk(g, "MIX", row.withX(row.getCentreX() + 7.0f).withWidth(30.0f).withTrimmedTop(6.0f),
+                      Justification::centredLeft, c, 7.0f);
+    // 音が流れている印（橙の粒）
+    g.setColour(orange);
+    g.fillRect(row.getCentreX() + 30.0f, midY - 1.0f, 4.0f, 4.0f);
   }
 
-  const auto keyTop = colourOf(*this, keyTopColourId);
-  const auto keyBottom = colourOf(*this, keyBottomColourId);
-  const auto keySide = colourOf(*this, keySideColourId);
-  const auto keyOn = colourOf(*this, keyOnColourId);
-  const auto keyOff = colourOf(*this, keyOffColourId);
-  const auto mark = colourOf(*this, markColourId);
-  constexpr float RADIUS = 5.0f;
+  // 箱と箱の間の矢印（次の箱が効いていれば緑、効いていなければ点線、出口の前は橙）
+  for (int i = (int)Box::Circuit; i < BOX_COUNT; ++i) {
+    const auto b = _bounds[(size_t)i].toFloat();
+    const auto r = Rectangle<float>(b.getCentreX() - 70.0f, b.getY() - 14.0f, 140.0f, 8.0f);
+    const bool active = _status[(size_t)i].active;
+    const bool last = i == BOX_COUNT - 1;
+    if (active) {
+      console::fillSvg(g, "M69 0h2v3h-2zM66 3h8v1h-8zM67 4h6v1h-6zM68 5h4v1h-4zM69 6h2v1h-2z", r, 140.0f, 8.0f,
+                       last ? orange : green);
+    } else {
+      console::fillSvg(g, "M69 0h2v1h-2zM69 2h2v1h-2zM67 4h6v1h-6zM69 6h2v1h-2z", r, 140.0f, 8.0f, dotted);
+    }
+  }
+
+  // いま触っている箱から画面の枠へ伸びる緑の線（続きは EditorGUI が描く）
+  if (_focus != Box::Count) {
+    const auto b = _bounds[(size_t)_focus].toFloat();
+    const float y = (float)connectorY();
+    g.setColour(green);
+    if (_focus == Box::Layer1 || _focus == Box::Layer2) {
+      g.fillRect(b.getCentreX() - 1.0f, b.getBottom(), 2.0f, y - b.getBottom() + 1.0f);
+      g.fillRect(b.getCentreX() - 1.0f, y - 1.0f, (float)getWidth() - b.getCentreX() + 1.0f, 2.0f);
+    } else {
+      g.fillRect(b.getRight(), y - 1.0f, (float)getWidth() - b.getRight(), 2.0f);
+    }
+  }
+
+  constexpr float RADIUS = 7.0f;
   constexpr float SIDE = 3.0f;
   for (int i = 0; i < BOX_COUNT; ++i) {
     const auto box = (Box)i;
     const auto b = _bounds[(size_t)i].toFloat();
-    const bool lit = boxOnScreen(box, _screen);
     const auto& status = _status[(size_t)i];
+    const bool focused = box == _focus;
     const bool layer = box == Box::Layer1 || box == Box::Layer2;
-    const auto ledColour = layer ? colourOf(*this, layerColourId(i)) : line;
+    const bool lit = _focus == Box::Count && boxOnScreen(box, _screen);
 
-    // キー: 今の画面の箱は濃く沈み、ほかは出ている。切った箱は平らで点線
-    Colour top = keyTop, bottom = keyBottom, text = colourOf(*this, keyTextColourId);
-    float sink = 0.0f;
-    if (!status.active) {
-      top = bottom = keyOff;
-      text = colourOf(*this, keyOffTextColourId);
-      sink = SIDE;
-    } else if (lit) {
-      bottom = keyOn;
-      top = keyOn.brighter(0.18f);
-      text = colourOf(*this, keyOnTextColourId);
-      sink = SIDE - 1.0f;
-    }
-    if (status.active) {
-      g.setGradientFill(ColourGradient(keySide, 0.0f, b.getY(), keySide.darker(0.7f), 0.0f, b.getBottom(), false));
+    Colour text = keyText, sub = keyText.withAlpha(0.8f), icon = keyText;
+    Rectangle<float> face = b;
+    if (focused) {
+      // 選んでいる箱: 濃い紫で沈み、白い角のかっこ（E4 の .on）
+      face = b.withTrimmedTop(2.0f).withTrimmedBottom(SIDE - 2.0f);
+      g.setColour(keySide);
       g.fillRoundedRectangle(b, RADIUS);
-    }
-    const auto face = b.withTrimmedTop(sink).withTrimmedBottom(SIDE - sink);
-    ColourGradient grad(top, 0.0f, face.getY(), bottom, 0.0f, face.getBottom(), false);
-    g.setGradientFill(grad);
-    g.fillRoundedRectangle(face, RADIUS);
-    if (!status.active) {
-      Path outline;
-      outline.addRoundedRectangle(face.reduced(1.0f), RADIUS - 1.0f);
-      Path dashed;
-      const float dashes[] = {3.0f, 3.0f};
-      PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
-      g.setColour(text.withAlpha(0.7f));
-      g.fillPath(dashed);
-    } else if (sink > 0.0f) {
-      g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.3f), 0.0f, face.getY(), Colours::transparentBlack, 0.0f,
+      g.setGradientFill(ColourGradient(keyOn, 0.0f, face.getY(), keyOn.brighter(0.15f), 0.0f, face.getBottom(), false));
+      g.fillRoundedRectangle(face, RADIUS);
+      g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.35f), 0.0f, face.getY(), Colours::transparentBlack, 0.0f,
                                        face.getY() + 5.0f, false));
       g.fillRoundedRectangle(face, RADIUS);
+      console::drawCornerBrackets(g, face.reduced(2.0f), Colours::white, 6.0f, 2.0f);
+      text = icon = Colours::white;
+      sub = colourOf(c, keyOnTextColourId).withAlpha(0.85f);
+    } else if (status.active) {
+      // 鳴っている箱: 出ているラベンダーのキー
+      face = b.withTrimmedBottom(SIDE);
+      g.setColour(Colours::black.withAlpha(0.2f));
+      g.fillRoundedRectangle(b.translated(0.0f, 1.5f), RADIUS);
+      g.setColour(keySide);
+      g.fillRoundedRectangle(b, RADIUS);
+      const auto top = colourOf(c, keyTopColourId), bottom = colourOf(c, keyBottomColourId);
+      ColourGradient grad(top, 0.0f, face.getY(), bottom, 0.0f, face.getBottom(), false);
+      grad.addColour(0.4, top.interpolatedWith(bottom, 0.4f));
+      grad.addColour(0.55, top.interpolatedWith(bottom, 0.72f));
+      g.setGradientFill(grad);
+      g.fillRoundedRectangle(face, RADIUS);
+      g.setColour(Colours::white.withAlpha(0.75f));
+      g.fillRect(face.getX() + RADIUS, face.getY(), face.getWidth() - RADIUS * 2.0f, 1.0f);
     } else {
-      g.setColour(Colours::white.withAlpha(0.55f));
-      g.fillRect(face.getX() + RADIUS, face.getY() + 1.0f, face.getWidth() - RADIUS * 2.0f, 1.0f);
+      // 効いていない箱: 平らで点線の縁（E4 の .off）
+      face = b.withTrimmedBottom(SIDE);
+      g.setColour(keyOff);
+      g.fillRoundedRectangle(face, RADIUS);
+      dashedOutline(g, face.reduced(1.5f), RADIUS - 1.5f, colourOf(c, keyBottomColourId));
+      text = offText;
+      sub = offText.withAlpha(0.85f);
+      icon = colourOf(c, keyBottomColourId);
     }
-    if (box == _focus) {
-      // 選んでいる箱は白い輪と角のかっこ（色だけに頼らない）
+    if (lit) {
       g.setColour(mark);
-      g.drawRoundedRectangle(face.reduced(1.0f), RADIUS - 1.0f, 2.0f);
-      console::drawCornerBrackets(g, face.reduced(4.0f), lit ? mark : keySide, 6.0f, 2.0f);
+      g.drawRoundedRectangle(face.reduced(0.5f), RADIUS, 1.5f);
     }
-    // 鳴っている箱はランプが点く
-    console::drawLed(g, {face.getRight() - 9.0f, face.getY() + 9.0f}, 3.0f, ledColour, status.active);
 
-    auto inner = face.toNearestInt().reduced(SP_S + SP_XS, SP_XS);
+    // ランプ、アイコン、名前、右に今の設定
+    auto inner = face.reduced(8.0f, 0.0f);
+    const float lineY = layer ? face.getY() + 12.0f : face.getCentreY();
+    console::drawLed(g, {inner.getX() + 3.5f, lineY}, 3.5f, green, status.active);
+    float x = inner.getX() + 12.0f;
+    const String iconName = boxIcon(box);
+    if (iconName.isNotEmpty()) {
+      console::drawPixelIcon(g, iconName, {x, std::round(lineY - 4.5f)}, 9.0f, icon);
+      x += 14.0f;
+    }
+    String title = boxTitle(box);
+    if (focused) {
+      title = String::fromUTF8("\xe2\x96\xb8") + title;
+    }
     g.setColour(text);
-    g.setFont(Font(FontOptions(13.0f, Font::bold)));
-    g.drawText(boxTitle(box), inner.removeFromTop(inner.getHeight() / 2).withTrimmedRight(10), Justification::bottomLeft,
-               true);
-    g.setColour(text.withAlpha(0.8f));
-    g.setFont(smallFont(FONT_SMALL));
-    g.drawFittedText(status.summary, inner, Justification::topLeft, 1, 0.8f);
+    g.setFont(shellFont(12.0f));
+    const float titleWidth = GlyphArrangement::getStringWidth(g.getCurrentFont(), title);
+    g.drawText(title, Rectangle<float>(x, lineY - 8.0f, titleWidth + 2.0f, 16.0f), Justification::centredLeft, false);
+    g.setColour(sub);
+    g.setFont(dotFont(10.0f));
+    if (layer) {
+      g.drawFittedText(status.summary, Rectangle<float>(inner.getX(), face.getY() + 20.0f, inner.getWidth(), 14.0f).toNearestInt(),
+                       Justification::centredLeft, 1, 0.7f);
+    } else {
+      const float left = x + titleWidth + 6.0f;
+      g.drawFittedText(status.summary, Rectangle<float>(left, lineY - 7.0f, inner.getRight() - left, 14.0f).toNearestInt(),
+                       Justification::centredRight, 1, 0.7f);
+    }
+  }
+
+  // 出口の目盛り（主音量から。音の大きさで揺らすとキャラクターの読みとぶつかるので静か）
+  {
+    const auto meter = _meter.toFloat();
+    console::drawSilk(g, "OUT", meter.withWidth(26.0f), Justification::centredLeft, c, 8.0f);
+    const float volume = _processor.chipOscParameters.VolumeLevel->get();
+    const int lit = jlimit(0, METER_CELLS, roundToInt((volume + 60.0f) / 60.0f * (float)METER_CELLS));
+    float x = meter.getX() + 26.0f;
+    for (int i = 0; i < METER_CELLS; ++i) {
+      Colour cell = colourOf(c, keyOffColourId).brighter(0.15f);
+      if (i < lit) {
+        cell = i < 7 ? colourOf(c, lightDimColourId) : orange;
+      }
+      g.setColour(cell);
+      g.fillRect(x, meter.getCentreY() - 4.0f, 6.0f, 8.0f);
+      x += 8.0f;
+    }
+    g.setColour(silk);
+    g.setFont(dotFont(10.0f));
+    g.drawText(String(roundToInt(volume)), meter.withTrimmedLeft(x - meter.getX() + 2.0f), Justification::centredLeft, false);
+  }
+
+  // ロゴ・電池・電源のランプ
+  {
+    auto logo = _logo.toFloat();
+    const auto shadow = colourOf(c, bezelColourId);
+    auto drawShadowed = [&](const String& t, Rectangle<float> r, const Font& font, Colour colour) {
+      g.setFont(font);
+      g.setColour(shadow);
+      g.drawText(t, r.translated(0.0f, 2.0f), Justification::centredLeft, false);
+      g.setColour(colour);
+      g.drawText(t, r, Justification::centredLeft, false);
+      return GlyphArrangement::getStringWidth(font, t);
+    };
+    float x = logo.getX();
+    x += drawShadowed("SANA", logo.withX(x).withWidth(60.0f), shellFont(15.0f).italicised(), orange) + 1.0f;
+    x += drawShadowed("8BIT", logo.withX(x).withWidth(40.0f).withTrimmedTop(3.0f), shellFont(9.5f).italicised(), orange);
+    // 電池
+    const auto battery = Rectangle<float>(x + 8.0f, logo.getCentreY() - 4.0f, 16.0f, 8.0f);
+    g.setColour(silk);
+    g.drawRect(battery, 1.0f);
+    g.fillRect(battery.getRight(), battery.getCentreY() - 2.0f, 2.0f, 4.0f);
+    for (int i = 0; i < 3; ++i) {
+      g.fillRect(battery.getX() + 2.0f + 4.0f * (float)i, battery.getY() + 2.0f, 3.0f, 4.0f);
+    }
+    console::drawSilk(g, "POWER", logo, Justification::centredRight, c, 8.0f);
+    const float powerWidth = GlyphArrangement::getStringWidth(shellFont(8.0f), "POWER") * 1.1f + 2.0f;
+    console::drawLed(g, {logo.getRight() - powerWidth - 6.0f, logo.getCentreY()}, 3.5f, orange, true);
   }
 }
 

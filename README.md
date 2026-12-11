@@ -23,7 +23,7 @@ Plugin formats: VST3 (Windows / macOS), AU (macOS), Standalone application.
 - **SANA, the AI assistant** (always on the right, with a little pixel character below): describe a sound ("a wobbly bass", "make it more retro"), get up to 3 proposals, audition them against the original and apply one. Apply is a single Undo step. SANA works on the screen you have open; **Everything** lets it change the whole sound. Each proposal shows the rows it changes as small lines over the original. Ask a question ("where is portamento?") and SANA answers and can show you the place.
   - **Copy prompt** in the ≡ menu copies a prompt (your current sound + the answer format) to paste into any AI chat; **Paste JSON** reads its answer. This works offline and sends nothing anywhere.
   - **Send** passes the request to the SANA AI server (see Privacy). If the server cannot be reached or the daily limit is used up, Copy prompt / Paste JSON still work.
-- **Look**: a little handheld game console. The pages sit on green LCD screens (DotGothic16 font, 7-segment numbers), the buttons are keys, the preset is a cartridge in the slot (P14 / 20) and the effects have LCD knobs. The ≡ menu picks the console colour (Handheld purple, Charcoal, Ivory, Skeleton, Forest with an amber screen) and the size (the whole window scales), shows the on-screen keyboard and, in the Standalone app, turns SANA's voice and the key clicks on or off. The interface follows the system language (Japanese or English).
+- **Look**: a little handheld game console. The pages sit on green LCD screens (DotGothic16 font, 7-segment numbers), the buttons are keys (M PLUS 1p font), the preset sits on a small LCD with a d-pad (14 / 20) and the effects have type keys with LEDs and knobs in a tray. The ≡ menu picks the console colour (Handheld purple, Charcoal, Ivory, Skeleton, Forest with an amber screen) and the size (the whole window scales), shows the on-screen keyboard and, in the Standalone app, turns SANA's voice and the key clicks on or off. The interface follows the system language (Japanese or English).
 
 ![Japanese screen](./ScreenShot/SANA_V3_ja.png)
 
@@ -111,7 +111,7 @@ The legacy Projucer project (`SANA_8BIT_VST.jucer`) is kept for reference.
 ## Licence
 [GPL3.0](./LICENSE)
 
-The headings and the character's lines use the embedded font [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) (Copyright 2020 The DotGothic16 Project Authors), licensed under the [SIL Open Font License 1.1](./Resources/fonts/OFL.txt); see `THIRD_PARTY_NOTICES.txt`, which is installed with the plug-in.
+The headings and the character's lines use the embedded font [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) (Copyright 2020 The DotGothic16 Project Authors) and the keys and labels use [M PLUS 1p](https://github.com/coz-m/MPLUS_FONTS) (Copyright 2016 The M+ Project Authors), both licensed under the [SIL Open Font License 1.1](./Resources/fonts/OFL.txt); see `THIRD_PARTY_NOTICES.txt`, which is installed with the plug-in.
 
 This plugin is built with [JUCE](https://juce.com) 8, whose open-source edition is licensed under AGPLv3. Combining GPLv3 code with AGPLv3 code is permitted by section 13 of both licences; the JUCE portions remain under AGPLv3.
 

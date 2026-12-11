@@ -131,8 +131,7 @@ class AiBar : public Component, private Timer {
   void setCharacterHeight(int height);
   // 画面（ベゼル込み）・液晶・キャラクターの場所（この部品の座標）
   Rectangle<int> screenBounds() const { return _screen; }
-  static constexpr int SCREEN_PAD = 6;  // ベゼルの幅
-  Rectangle<int> screenLcd() const { return _screen.reduced(SCREEN_PAD); }
+  Rectangle<int> screenLcd() const { return _lcd; }
   Rectangle<int> characterBounds() const { return _characterArea; }
   // 並べ直したとき（ガラスとキャラクターを合わせる）
   std::function<void()> onLayout;
@@ -159,7 +158,8 @@ class AiBar : public Component, private Timer {
   std::optional<Help::Answer> _answer;
   std::unique_ptr<AiClient> _client = std::make_unique<AiClient>();
   File _installIdFile = AiClient::defaultInstallIdFile();
-  Rectangle<int> _caption, _screen, _characterArea;
+  // E4 の右の欄: 見出し / 液晶（ベゼル込み _screen）/ 入力の溝 / 送るキーの PUSH / スピーカー
+  Rectangle<int> _caption, _screen, _lcd, _characterArea, _inputTray, _push, _grille;
   int _characterHeight = 110;
 
   TextButton _screenButton, _wholeButton;

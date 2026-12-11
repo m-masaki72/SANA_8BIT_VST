@@ -22,11 +22,13 @@ class MenuButton : public TextButton {
 
   void paintButton(Graphics& g, bool highlighted, bool down) override {
     TextButton::paintButton(g, highlighted, down);
-    constexpr float px = sana_gui::SanaLookAndFeel::PIXEL;
-    const auto area = getLocalBounds().toFloat().withSizeKeepingCentre(px * 7.0f, px * 5.0f);
+    // 15x12 の丸い端の 3 本線（キーが沈んだぶん下げる）
+    const auto area = getLocalBounds().toFloat().withTrimmedBottom(3.0f).translated(0.0f, down ? 2.0f : 0.0f)
+                          .withSizeKeepingCentre(15.0f, 12.0f);
     g.setColour(findColour(TextButton::textColourOffId));
     for (int i = 0; i < 3; ++i) {
-      g.fillRect(area.getX(), area.getY() + px * 2.0f * (float)i, area.getWidth(), px);
+      const float y = area.getY() + 1.0f + 5.0f * (float)i;
+      g.drawLine(area.getX() + 1.0f, y, area.getRight() - 1.0f, y, 2.0f);
     }
   }
 };
@@ -63,7 +65,7 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   void showPlace(const sana_gui::Help::Answer& answer);
   // 下の「いま触っている」を書き直す（タイマーから。テストでは直接呼ぶ）
   void updateStatus();
-  String statusLine() const { return _statusLine.getText(); }
+  String statusLine() const { return sana_gui::L("いま触っている: ", "Now touching: ") + _statusLine.getText(); }
 
   sana_gui::Places& places() { return _places; }
   sana_gui::FlowMap& flowMap() { return _flowMap; }
@@ -92,6 +94,10 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   // 筐体の面・溝・くぼみ・液晶を描く（Content の座標）
   void paintShell(Graphics& g);
   void layoutContent();
+  // 下の帯の小さな液晶（字の長さに合わせて伸びる）
+  void layoutStatus();
+  // 画面の枠の上に出す名前（DOT MATRIX ・ L1 など）
+  String screenCaption() const;
   void showMenu();
   void updateAiTarget();
   void setStatus(const String& text, Box focus);
@@ -132,7 +138,7 @@ class EditorGUI : public AudioProcessorEditor, private AudioProcessorParameter::
   sana_gui::AiBar _aiBar;
   sana_gui::CharacterView _character;
   sana_gui::console::ScreenGlass _pageGlass, _aiGlass;  // いちばん上に重ねる
-  Rectangle<int> _header, _flowTray, _pageScreen, _footer, _statusLcd, _brand, _speaker;
+  Rectangle<int> _header, _flowTray, _tabBadge, _pageScreen, _pageLcd, _footer, _statusLcd, _statusCaption, _slot, _brand;
   bool _voiceAvailable = false;  // Standalone のときだけ声を出せる
   bool _clickPressed = false;    // 押す音を鳴らした（離すときはボタンが無効・隠れになっていても鳴らす）
 
