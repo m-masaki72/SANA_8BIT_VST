@@ -215,7 +215,7 @@ AiBar::AiBar(PluginProcessor& processor) : _processor(processor), _session(proce
                                                    &_apply, &_discard}) {
     addChildComponent(c);
   }
-  say(L("ごきげんよう、先生。「もっと明るく」のように頼むか、「ポルタメントはどこ？」のように聞いてくださいまし。",
+  say(L("やっほー、SANA だよ！「もっと明るく」みたいに頼むか、「ポルタメントはどこ？」って聞いてね！",
         "Hello! Ask me for a change (\"brighter\") or ask where something is (\"where is portamento?\")."));
   updateTarget();
   refresh();
@@ -255,7 +255,7 @@ void AiBar::updateTarget() {
 bool AiBar::send(const String& text) {
   const auto trimmed = text.trim();
   if (trimmed.isEmpty()) {
-    say(L("どんな音にしたいか書いてくださいまし。", "Write the sound you want first."));
+    say(L("どんな音にしたいか、先に書いてね！", "Write the sound you want first."));
     return false;
   }
   if (auto help = Help::answer(trimmed)) {
@@ -287,22 +287,22 @@ String AiBar::loadAnswer(const String& text, int scope) {
   auto problem = _session.loadText(text, scope);
   _explained = 0;
   const auto scopeHint = scope != PresetFormat::SCOPE_ALL
-                             ? L("「音全体」にすると、この画面の外も変えられますの。",
+                             ? L("「音全体」にすれば、この画面の外もいじれるよ！",
                                  " Choose Everything to let SANA change the rest of the sound too.")
                              : String();
   if (problem.isEmpty() && _session.size() > 0) {
     const bool one = _session.size() == 1;
     say(L("案を ", one ? "Here is " : "Here are ") + String(_session.size()) +
-        L(" つ作りましたわ。番号を押して聴き比べてくださいまし。",
+        L(" つ作ったよ！番号を押して聴き比べてみて♪",
           one ? " proposal. Press 1 to listen." : " proposals. Press a number to listen."));
     if (_session.droppedUnchanged() > 0) {
       say(String(_session.droppedUnchanged()) +
-          L(" つの案は今の音と変わらないので外しましたわ。", " proposal(s) did not change the sound and were left out.") +
+          L(" つの案は今の音と変わらなかったから、外しといたよ。", " proposal(s) did not change the sound and were left out.") +
           scopeHint);
     }
     select(0);
   } else if (problem.isNotEmpty() && _session.droppedUnchanged() > 0) {
-    problem = L("どの案も今の音と変わりませんでしたの。", "None of the proposals changes the sound.") + scopeHint;
+    problem = L("うーん、どの案も今の音と変わらなかったよ…。", "None of the proposals changes the sound.") + scopeHint;
   }
   refresh();
   return problem;
@@ -318,7 +318,7 @@ void AiBar::select(int index) {
       text << " - " << proposal.result.explanation;
     }
     if (!proposal.result.rejected.isEmpty()) {
-      text << " (" << proposal.result.rejected.size() << L(" 個は使えませんでしたの", " ignored") << ")";
+      text << " (" << proposal.result.rejected.size() << L(" 個は使えなかった", " ignored") << ")";
     }
     _status = text;
     if ((_explained & (1u << index)) == 0 && proposal.result.explanation.isNotEmpty()) {
@@ -334,7 +334,7 @@ void AiBar::select(int index) {
 
 void AiBar::applySelected() {
   if (_session.apply(_session.auditioning())) {
-    say(L("この音にしましたわ。上の「戻す」で元に戻せますの。", "Applied. Undo takes it back."));
+    say(L("この音に決定！上の「戻す」で元に戻せるよ。", "Applied. Undo takes it back."));
   }
   refresh();
 }
@@ -342,7 +342,7 @@ void AiBar::applySelected() {
 void AiBar::discardAll() {
   if (_session.active()) {
     _session.discard();
-    say(L("案は捨てて、元の音に戻しましたわ。", "Discarded."));
+    say(L("案は捨てて、元の音に戻したよ。", "Discarded."));
   }
   refresh();
 }
@@ -350,7 +350,7 @@ void AiBar::discardAll() {
 void AiBar::dropIfOvertaken() {
   if (_session.overtaken()) {
     _session.forget();
-    say(L("音を触ったので、聴き比べは今の音のまま終えましたわ。", "You edited the sound, so the comparison ended with the sound as it is now."));
+    say(L("音をいじったから、聴き比べは今の音のままでおしまい！", "You edited the sound, so the comparison ended with the sound as it is now."));
     refresh();
   }
 }
@@ -359,7 +359,7 @@ String AiBar::promptText() {
   // 聴いている案ではなく、元の音色を伝える
   if (_session.active()) {
     _session.discard();
-    say(L("聴き比べていた案は捨てて、元の音に戻しましたわ。", "The proposals were discarded and the original sound is back."));
+    say(L("聴き比べてた案は捨てて、元の音に戻したよ。", "The proposals were discarded and the original sound is back."));
   }
   refresh();
   return AiPrompt::build(_processor, scope());
@@ -367,11 +367,11 @@ String AiBar::promptText() {
 
 bool AiBar::generate(const String& instruction) {
   if (instruction.trim().isEmpty()) {
-    say(L("どんな音にしたいか書いてくださいまし。", "Write the sound you want first."));
+    say(L("どんな音にしたいか、先に書いてね！", "Write the sound you want first."));
     return false;
   }
   if (!_client->configured()) {
-    say(L("AI サーバーがまだ用意されていませんの。≡ の「AI に渡す文をコピー」と「AI の答え（JSON）を貼る」を使ってくださいまし。",
+    say(L("AI サーバーはまだ準備中なんだ。≡ の「AI に渡す文をコピー」と「AI の答え（JSON）を貼る」を使ってね！",
           "The AI server isn't set up yet. Use Copy prompt and Paste JSON in the ≡ menu."));
     return false;
   }
@@ -381,7 +381,7 @@ bool AiBar::generate(const String& instruction) {
   // 聴いている案ではなく、元の音色から作ってもらう
   if (_session.active()) {
     _session.discard();
-    say(L("聴き比べていた案は捨てて、元の音から作りますわ。", "The proposals were discarded; starting again from the original sound."));
+    say(L("聴き比べてた案は捨てて、元の音からリトライするね！", "The proposals were discarded; starting again from the original sound."));
   }
   refresh();
   const int requestScope = scope();
@@ -394,7 +394,7 @@ bool AiBar::generate(const String& instruction) {
   _dropPendingResult = false;
   _log.add({true, instruction.trim()});
   _send.setEnabled(false);
-  _status = L("考えていますわ…", "Generating...");
+  _status = L("うーん、考え中…", "Generating...");
   _log.add({false, _status});
   startTimer(POLL_MS);
   if (onAiEvent) {

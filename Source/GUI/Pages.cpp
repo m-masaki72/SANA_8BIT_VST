@@ -551,7 +551,7 @@ void WavePage::editStep(int step, int value, bool first) {
   const bool wasEmpty = row.isEmpty();
   if (_row == RowKind::Wave) {
     if (!SimpleSteps::paintWave(layer, step, SimpleSteps::waveTileShape(_brush), n)) {
-      status(L("1 つのレイヤーで使える形は 4 種類までですわ", "Up to 4 shapes per layer"));
+      status(L("1 つのレイヤーで使える形は 4 種類まで", "Up to 4 shapes per layer"));
       return;
     }
     if (wasEmpty) {
@@ -623,7 +623,7 @@ bool WavePage::setStepShape(int step, int shape) {
   const auto& tile = SimpleSteps::waveTiles()[(size_t)shape];
   const auto name = L(tile.ja, tile.en);
   if (!SimpleSteps::paintWave(layer, step, SimpleSteps::waveTileShape(shape), n)) {
-    status(L("1 つのレイヤーで使える形は 4 種類までですわ", "Up to 4 shapes per layer"));
+    status(L("1 つのレイヤーで使える形は 4 種類まで", "Up to 4 shapes per layer"));
     return false;
   }
   _brush = shape;
@@ -719,7 +719,7 @@ void WavePage::paint(Graphics& g) {
                         ? L("マスを押す = 形を選ぶ・ホイール = 形を順に・なぞる = 同じ形で塗る", "Click a step to pick its shape, scroll to cycle, drag to paint")
                     : _row == RowKind::Volume
                         ? L("棒をなぞる = 値・番号を押す = 離した後に進む位置", "Drag the bars; click a step number to set the release point")
-                        : L("棒を押す・なぞると値が変わりますわ", "Click or drag the bars to change the values");
+                        : L("棒を押す・なぞると値が変わる", "Click or drag the bars to change the values");
   g.drawText(hint, _hint, Justification::centredLeft, true);
 }
 
