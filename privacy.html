@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プライバシーポリシー | SANA 8BIT VST</title>
+<meta name="description" content="Privacy policy of SANA 8BIT VST and its distribution page. SANA 8BIT VST とこの配布ページのプライバシーポリシー。">
+<meta name="theme-color" content="#16112b">
+<link rel="icon" type="image/png" href="media/icon.png">
+<link rel="apple-touch-icon" href="media/icon.png">
+<link rel="canonical" href="https://m-masaki72.github.io/SANA_8BIT_VST/privacy.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SANA 8BIT VST">
+<meta property="og:url" content="https://m-masaki72.github.io/SANA_8BIT_VST/privacy.html">
+<meta property="og:title" content="SANA 8BIT VST - Privacy policy">
+<meta property="og:description" content="What SANA 8BIT VST sends, when, and what is kept.">
+<meta property="og:image" content="https://m-masaki72.github.io/SANA_8BIT_VST/media/poster_ja.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://m-masaki72.github.io/SANA_8BIT_VST/media/poster_ja.jpg">
+<style>
+  @font-face { font-family: "Sana MPlus"; src: url("fonts/MPLUS1p-Medium.woff") format("woff"); font-weight: 400 600; font-display: swap; }
+  @font-face { font-family: "Sana MPlus"; src: url("fonts/MPLUS1p-Bold.woff") format("woff"); font-weight: 700 900; font-display: swap; }
+  @font-face { font-family: "Sana Dot"; src: url("fonts/DotGothic16-Regular.woff") format("woff"); font-display: swap; }
+
+  :root {
+    --bg: #16112b; --bg-2: #1d1638; --surface: #221a42; --surface-2: #2a2150;
+    --line: rgba(214, 200, 255, .12); --line-strong: rgba(214, 200, 255, .22);
+    --bezel: #110c20; --lcd: #0e2116; --lcd-2: #133020; --lcd-ink: #86ea93;
+    --orange: #ffab5a; --orange-lo: #c9762e; --orange-ink: #2a1806;
+    --text: #f1edff; --muted: #b8aedc; --faint: #8a80b3; --radius: 18px;
+    --sans: "Sana MPlus", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    --dot: "Sana Dot", ui-monospace, "Consolas", monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-weight: 500; font-size: 16px; line-height: 1.85;
+    line-break: strict; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; max-width: 100%; }
+  a { color: var(--lcd-ink); }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; line-height: 1.3; font-weight: 800; word-break: auto-phrase; }
+  :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 6px; }
+  .skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--orange); color: var(--orange-ink); padding: 8px 14px; border-radius: 8px; font-weight: 800; text-decoration: none; }
+  .skip:focus { top: 12px; }
+  .wrap { width: min(1060px, 100% - 40px); margin-inline: auto; }
+  html[lang="ja"] [data-l="en"], html[lang="en"] [data-l="ja"] { display: none !important; }
+
+  .top { position: sticky; top: 0; z-index: 50; background: rgba(22, 17, 43, .78); -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .back { color: var(--muted); text-decoration: none; font-size: .9rem; font-weight: 700; padding: 6px 12px; border-radius: 8px; white-space: nowrap; }
+  .back:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+  .lang { display: flex; padding: 3px; border-radius: 10px; background: var(--bezel); border: 1px solid var(--line); }
+  .lang button { appearance: none; border: 0; background: transparent; color: var(--faint); cursor: pointer; font: 700 .8rem/1 var(--sans); padding: 7px 11px; border-radius: 7px; }
+  .lang button:hover { color: var(--text); }
+  .lang button[aria-pressed="true"] { background: var(--lcd-2); color: var(--lcd-ink); box-shadow: inset 0 0 0 1px #2b5a39; }
+
+  .head { position: relative; padding: 64px 0 40px; isolation: isolate; }
+  .head::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(50% 80% at 50% 0%, rgba(122, 98, 220, .3), transparent 70%); }
+  .head::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5; background-image: radial-gradient(rgba(214, 200, 255, .16) 1px, transparent 1.2px); background-size: 22px 22px; -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%); mask-image: linear-gradient(180deg, #000, transparent 85%); }
+  .kicker { font-family: var(--dot); color: var(--lcd-ink); font-size: .85rem; letter-spacing: .14em; display: flex; align-items: center; gap: 10px; }
+  .kicker::before { content: ""; width: 18px; height: 2px; background: currentColor; }
+  .head h1 { font-size: clamp(1.9rem, 4.4vw, 3rem); margin-top: 14px; }
+  .head .date { margin-top: 16px; display: inline-block; font-family: var(--dot); font-size: .85rem; color: var(--lcd-ink); background: var(--lcd); border: 1px solid #24452f; border-radius: 8px; padding: 4px 12px; }
+  .head .intro { color: var(--muted); margin-top: 18px; max-width: 720px; }
+
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 48px; align-items: start; }
+  .toc { position: sticky; top: 88px; padding: 18px; border-radius: var(--radius); background: var(--bg-2); border: 1px solid var(--line); font-size: .88rem; }
+  .toc ol { list-style: none; margin: 0; padding: 0; counter-reset: t; }
+  .toc li { counter-increment: t; }
+  .toc a { display: flex; gap: 10px; padding: 6px 8px; border-radius: 8px; color: var(--muted); text-decoration: none; line-height: 1.5; }
+  .toc a::before { flex: none; white-space: nowrap; content: counter(t, decimal-leading-zero); font-family: var(--dot); color: var(--lcd-ink); }
+  .toc a:hover { background: rgba(255, 255, 255, .05); color: var(--text); }
+
+  .doc { counter-reset: s; }
+  .doc section { counter-increment: s; padding: 28px 30px; border-radius: var(--radius); background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); }
+  .doc section + section { margin-top: 14px; }
+  .doc h2 { font-size: 1.2rem; display: flex; align-items: baseline; gap: 12px; }
+  .doc h2::before { content: counter(s, decimal-leading-zero); font-family: var(--dot); font-weight: 400; font-size: .95rem; color: var(--lcd-ink); }
+  .doc p, .doc ul { color: var(--muted); margin: 12px 0 0; }
+  .doc ul { padding-left: 1.2em; }
+  .doc li + li { margin-top: 6px; }
+  .doc li::marker { color: var(--lcd-ink); }
+  .doc strong { color: var(--text); }
+  .doc code { font-family: var(--dot); font-size: .9em; color: var(--lcd-ink); background: var(--lcd); border: 1px solid #24452f; padding: 0 6px; border-radius: 5px; }
+  .callout { margin-top: 16px; padding: 14px 18px; border-radius: 12px; background: var(--lcd); border: 1px solid #24452f; color: #bfe9c5; }
+  .callout b { color: var(--lcd-ink); }
+
+  footer { margin-top: 96px; border-top: 1px solid var(--line); background: #120e24; padding: 40px 0 48px; color: var(--faint); font-size: .86rem; }
+  .foot { display: flex; justify-content: space-between; gap: 28px; flex-wrap: wrap; }
+  .foot p { margin-top: 12px; max-width: 460px; }
+  .foot nav { display: flex; gap: 8px 22px; flex-wrap: wrap; align-items: flex-start; }
+  .foot nav a { color: var(--muted); text-decoration: none; font-weight: 700; }
+  .foot nav a:hover { color: var(--text); text-decoration: underline; }
+  .foot nav a[aria-current] { color: var(--text); }
+  .credit { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; gap: 6px 24px; flex-wrap: wrap; }
+  .credit a { color: var(--muted); }
+  .tm { margin-top: 12px; font-size: .76rem; color: var(--faint); }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; gap: 20px; }
+    .toc { position: static; }
+  }
+  @media (max-width: 760px) {
+    .wrap { width: min(1060px, 100% - 32px); }
+    .back { display: none; }
+    .head { padding-top: 44px; }
+    .doc section { padding: 22px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main"><span data-l="ja">本文へ移動</span><span data-l="en">Skip to content</span></a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="media/icon.png" alt="" width="34" height="34"><span>SANA 8BIT VST</span></a>
+    <div class="top-right">
+      <a class="back" href="index.html"><span data-l="ja">← トップへ戻る</span><span data-l="en">← Back to home</span></a>
+      <div class="lang" role="group" aria-label="Language / 言語">
+        <button type="button" data-set="ja" aria-pressed="true" lang="ja">日本語</button>
+        <button type="button" data-set="en" aria-pressed="false" lang="en">English</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="head">
+    <div class="wrap">
+      <p class="kicker">PRIVACY POLICY</p>
+      <h1><span data-l="ja">プライバシーポリシー</span><span data-l="en">Privacy policy</span></h1>
+      <p class="date"><span data-l="ja">施行日 2026-12-13</span><span data-l="en">Effective 2026-12-13</span></p>
+      <p class="intro" data-l="ja">SANA 8BIT VST が、いつ・何を送り、何を残すのかをまとめています。</p>
+      <p class="intro" data-l="en">What SANA 8BIT VST sends, when, and what is kept.</p>
+    </div>
+  </div>
+
+  <div class="wrap layout">
+    <nav class="toc" aria-label="Contents">
+      <ol>
+        <li><a href="#operator"><span data-l="ja">運営者と対象</span><span data-l="en">Operator and scope</span></a></li>
+        <li><a href="#when"><span data-l="ja">通信するとき</span><span data-l="en">When the plug-in connects</span></a></li>
+        <li><a href="#what"><span data-l="ja">送る内容</span><span data-l="en">What is sent</span></a></li>
+        <li><a href="#purpose"><span data-l="ja">利用目的と送り先</span><span data-l="en">Purpose and recipients</span></a></li>
+        <li><a href="#keep"><span data-l="ja">保存するもの</span><span data-l="en">What is kept</span></a></li>
+        <li><a href="#infra"><span data-l="ja">サーバーと配布ページの事業者</span><span data-l="en">Hosting providers</span></a></li>
+        <li><a href="#page"><span data-l="ja">このページ</span><span data-l="en">This page</span></a></li>
+        <li><a href="#sharing"><span data-l="ja">第三者提供と個人情報</span><span data-l="en">Sharing and personal data</span></a></li>
+        <li><a href="#changes"><span data-l="ja">変更</span><span data-l="en">Changes</span></a></li>
+      </ol>
+    </nav>
+
+    <article class="doc">
+      <section id="operator" aria-labelledby="h-operator">
+        <h2 id="h-operator"><span data-l="ja">運営者と対象</span><span data-l="en">Operator and scope</span></h2>
+        <ul data-l="ja">
+          <li>運営者：m-masaki72（GitHub：<a href="https://github.com/m-masaki72">https://github.com/m-masaki72</a>）</li>
+          <li>お問い合わせ：<a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a></li>
+          <li>対象：SANA 8BIT VST（プラグイン／アプリ）と、この配布ページ</li>
+        </ul>
+        <ul data-l="en">
+          <li>Operator: m-masaki72 (GitHub: <a href="https://github.com/m-masaki72">https://github.com/m-masaki72</a>)</li>
+          <li>Contact: <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a></li>
+          <li>Scope: the SANA 8BIT VST plug-in / app and this distribution page</li>
+        </ul>
+      </section>
+
+      <section id="when" aria-labelledby="h-when">
+        <h2 id="h-when"><span data-l="ja">通信するとき</span><span data-l="en">When the plug-in connects</span></h2>
+        <p class="callout" data-l="ja">プラグインがサーバーと通信するのは、<b>「送る」を押して SANA に音を頼んだときだけ</b>です。</p>
+        <p class="callout" data-l="en">The plug-in contacts a server <b>only when you press Send</b> to ask SANA for a sound.</p>
+        <p data-l="ja">チャットに書いた質問への答えはプラグインの中で作られます。プロンプトのコピー／JSON の貼り付けを含め、それ以外の機能はすべてネットワークなしで動きます。</p>
+        <p data-l="en">Questions typed in the chat are answered locally inside the plug-in. Copy prompt / Paste JSON and everything else work without a network connection.</p>
+      </section>
+
+      <section id="what" aria-labelledby="h-what">
+        <h2 id="h-what"><span data-l="ja">送る内容</span><span data-l="en">What is sent</span></h2>
+        <p data-l="ja">「送る」を押したときに送るのは、次のものだけです。</p>
+        <p data-l="en">A Send request contains only the following.</p>
+        <ul data-l="ja">
+          <li>頼んだ文（200 文字まで）と、選んでいる範囲</li>
+          <li>今の音の設定（プリセットの JSON）。録音・プロジェクト・ファイル名は送りません。</li>
+          <li>匿名のランダムなインストール ID。お使いのコンピューターで作られ、エディターの設定の隣にある <code>ai.settings</code> に保存されます。</li>
+        </ul>
+        <ul data-l="en">
+          <li>Your request text (up to 200 characters) and the selected scope</li>
+          <li>The current sound as preset JSON. No audio, no project and no file names.</li>
+          <li>An anonymous random install ID, generated on your computer and stored in <code>ai.settings</code> next to the editor settings.</li>
+        </ul>
+      </section>
+
+      <section id="purpose" aria-labelledby="h-purpose">
+        <h2 id="h-purpose"><span data-l="ja">利用目的と送り先</span><span data-l="en">Purpose and recipients</span></h2>
+        <p data-l="ja">送った内容は、音の案を作るためだけに使います。サーバー（開発者が運営する Cloudflare Workers）は、頼んだ文と音の設定を Anthropic の Claude API に渡し、返ってきた案をプラグインに返します。Anthropic でのデータの扱いは、同社のポリシー（<a href="https://www.anthropic.com/legal/privacy">https://www.anthropic.com/legal/privacy</a>）に従います。</p>
+        <p data-l="en">What you send is used only to generate sound proposals. The server (Cloudflare Workers, operated by the developer) forwards the request text and the sound to Anthropic's Claude API and returns the proposals to the plug-in. Anthropic handles the data under its own policy (<a href="https://www.anthropic.com/legal/privacy">https://www.anthropic.com/legal/privacy</a>).</p>
+      </section>
+
+      <section id="keep" aria-labelledby="h-keep">
+        <h2 id="h-keep"><span data-l="ja">保存するもの</span><span data-l="en">What is kept</span></h2>
+        <ul data-l="ja">
+          <li>サーバーは、<strong>頼んだ文や音の設定を保存しません。</strong>ログに残るのは結果（成功・回数制限・エラーなど）とトークン数だけです。</li>
+          <li>インストール ID は 1 日の回数制限（1 台あたり 1 日 30 回、全体で 1 日 300 回）にだけ使います。回数は日ごとに数え、日付が変わると消します。</li>
+        </ul>
+        <ul data-l="en">
+          <li>The server <strong>does not store your request text or the sound.</strong> Its logs contain only the outcome (e.g. success, limit reached, error) and token counts.</li>
+          <li>The install ID is used only for the daily limits (30 requests per install per day, 300 in total per day). The counters are kept per day and deleted when the day changes.</li>
+        </ul>
+      </section>
+
+      <section id="infra" aria-labelledby="h-infra">
+        <h2 id="h-infra"><span data-l="ja">サーバーと配布ページの事業者</span><span data-l="en">Hosting providers</span></h2>
+        <p data-l="ja">一般的な Web サービスと同じく、Cloudflare（サーバー）と GitHub Pages（このページ）は、技術的に訪問者の IP アドレスやリクエストの情報を受け取ります。その扱いは各社のポリシーに従います。</p>
+        <p data-l="en">As with any web service, Cloudflare (the server) and GitHub Pages (this page) technically receive your IP address and request metadata, handled under their own policies.</p>
+        <ul>
+          <li>Cloudflare: <a href="https://www.cloudflare.com/privacypolicy/">https://www.cloudflare.com/privacypolicy/</a></li>
+          <li>GitHub: <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement</a></li>
+        </ul>
+      </section>
+
+      <section id="page" aria-labelledby="h-page">
+        <h2 id="h-page"><span data-l="ja">このページ</span><span data-l="en">This page</span></h2>
+        <p data-l="ja">この配布ページは Cookie・アクセス解析・広告を使いません。ブラウザーに保存するのは、選んだ表示言語（localStorage）だけです。</p>
+        <p data-l="en">This page uses no cookies, analytics or ads. The only thing it stores in your browser is the language you chose (localStorage).</p>
+      </section>
+
+      <section id="sharing" aria-labelledby="h-sharing">
+        <h2 id="h-sharing"><span data-l="ja">第三者提供と個人情報</span><span data-l="en">Sharing and personal data</span></h2>
+        <p data-l="ja">データを販売したり、広告のために共有したりすることはありません。個人情報を集めることは想定していないため、頼む文に個人情報を書かないでください。</p>
+        <p data-l="en">We do not sell data or share it for advertising. The service is not intended to collect personal information, so please do not type personal information into your requests.</p>
+      </section>
+
+      <section id="changes" aria-labelledby="h-changes">
+        <h2 id="h-changes"><span data-l="ja">変更</span><span data-l="en">Changes</span></h2>
+        <p data-l="ja">このポリシーを変更するときは、日付とともにこのページで公開します。</p>
+        <p data-l="en">Changes to this policy will be published on this page with the date.</p>
+        <p data-l="ja">施行日：2026 年 12 月 13 日</p>
+        <p data-l="en">Effective date: December 13, 2026</p>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="index.html"><img src="media/icon.png" alt="" width="34" height="34"><span>SANA 8BIT VST</span></a>
+        <p data-l="ja">無料・オープンソース（AGPLv3）のチップチューン音源です。</p>
+        <p data-l="en">A free and open source (AGPLv3) chiptune synth.</p>
+      </div>
+      <nav aria-label="Footer">
+        <a href="index.html"><span data-l="ja">トップ</span><span data-l="en">Home</span></a>
+        <a href="https://github.com/m-masaki72/SANA_8BIT_VST">GitHub</a>
+        <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/tag/v3.0.0-beta1"><span data-l="ja">リリース</span><span data-l="en">Releases</span></a>
+        <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">Issues</a>
+        <a href="privacy.html" aria-current="page"><span data-l="ja">プライバシーポリシー</span><span data-l="en">Privacy policy</span></a>
+      </nav>
+    </div>
+    <div class="credit">
+      <span><span data-l="ja">紹介動画の解説の声：</span><span data-l="en">Narration voice in the Japanese video: </span><a href="https://voicevox.hiroshiba.jp/">VOICEVOX:四国めたん</a></span>
+      <span><span data-l="ja">フォント：</span><span data-l="en">Fonts: </span>M PLUS 1p, DotGothic16 (<a href="fonts/OFL.txt">SIL OFL 1.1</a>)</span>
+    </div>
+    <p class="tm" data-l="ja">VST は Steinberg Media Technologies GmbH の登録商標です。Audio Units・macOS は Apple Inc.、Windows は Microsoft Corporation の商標です。</p>
+    <p class="tm" data-l="en">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units and macOS are trademarks of Apple Inc. Windows is a trademark of Microsoft Corporation.</p>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var TITLE = { ja: "プライバシーポリシー | SANA 8BIT VST", en: "Privacy policy | SANA 8BIT VST" };
+    function setLang(lang) {
+      if (lang !== "ja" && lang !== "en") lang = "en";
+      root.lang = lang;
+      document.querySelectorAll(".lang button").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.dataset.set === lang));
+      });
+      document.title = TITLE[lang];
+      try { localStorage.setItem("sana-lang", lang); } catch (e) {}
+    }
+    document.querySelectorAll(".lang button").forEach(function (b) {
+      b.addEventListener("click", function () { setLang(b.dataset.set); });
+    });
+    var param = null;
+    try { param = new URLSearchParams(location.search).get("lang"); } catch (e) {}
+    var saved = null;
+    try { saved = localStorage.getItem("sana-lang"); } catch (e) {}
+    var lang = (param === "ja" || param === "en") ? param
+      : (saved === "ja" || saved === "en") ? saved
+      : (/^ja\b/i.test(navigator.language || "") ? "ja" : "en");
+    setLang(lang);
+  })();
+</script>
+</body>
+</html>
