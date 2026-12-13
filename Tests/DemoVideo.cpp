@@ -302,13 +302,14 @@ class DemoVideo : public UnitTest {
       rec.wait(1.0);
       rec.fill();
 
-      // 5. 順に聴き比べる（選んだ行を囲む）
+      // 5. 順に聴き比べる（選んだ行を囲む）。名前を言い終えてから、声と重ねずに 2 回じっくり聴かせる。
+      //    画面全体を映して、案で波形のバーが変わるところも見せる
       for (int i = 0; i < bar->session().size(); ++i) {
         bar->select(i);
-        rec.scene("p" + String(i + 1), chat, rec.rectIn(lines, lines.proposalBounds(i)));
-        rec.wait(0.4);
-        rec.play(0.4);
+        rec.scene("p" + String(i + 1), rec.full(), rec.rectIn(lines, lines.proposalBounds(i)));
         rec.fill();
+        rec.play(0.2);
+        rec.play(0.8);
       }
 
       // 6. 決める

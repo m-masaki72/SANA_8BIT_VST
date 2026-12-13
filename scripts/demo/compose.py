@@ -221,7 +221,8 @@ def main():
     subtitles = [None] * total
     for i, (frame, key) in enumerate(scenes):
         end = scene_frames[i + 1] if i + 1 < len(scenes) else total
-        end = min(end, frame + int((narration.get(key, 0) + PAD + VOICE_DELAY) * fps))
+        if key not in ("p1", "p2", "p3"):  # 案の名前は聴いている間ずっと出す
+            end = min(end, frame + int((narration.get(key, 0) + PAD + VOICE_DELAY) * fps))
         for f in range(frame, end):
             subtitles[f] = (lines.get(key, {}).get("sub", ""), f - frame, end - f)
 

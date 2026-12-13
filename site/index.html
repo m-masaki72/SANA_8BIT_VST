@@ -4,209 +4,573 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SANA 8BIT VST v3 体験版</title>
-<meta name="description" content="SANA 8BIT VST v3: a free chiptune synth (VST3 / AU / Standalone) with an AI helper that makes sounds from your words.">
-<link rel="icon" href="media/icon.png">
+<meta name="description" content="SANA 8BIT VST v3: a free chiptune synth (VST3 / AU / Standalone) with an AI helper that makes sounds from your words. 無料のチップチューン音源。ことばで頼むと SANA が音を作ります。">
+<meta name="theme-color" content="#16112b">
+<link rel="icon" type="image/png" href="media/icon.png">
+<link rel="apple-touch-icon" href="media/icon.png">
+<link rel="canonical" href="https://m-masaki72.github.io/SANA_8BIT_VST/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SANA 8BIT VST">
+<meta property="og:url" content="https://m-masaki72.github.io/SANA_8BIT_VST/">
 <meta property="og:title" content="SANA 8BIT VST v3 (beta)">
-<meta property="og:description" content="A free chiptune synth with an AI helper. VST3 / AU / Standalone.">
+<meta property="og:description" content="A free chiptune synth with an AI helper. VST3 / AU / Standalone. 無料のチップチューン音源。ことばで頼むと SANA が音を作ります。">
 <meta property="og:image" content="https://m-masaki72.github.io/SANA_8BIT_VST/media/poster_ja.jpg">
+<meta property="og:image:width" content="1440">
+<meta property="og:image:height" content="930">
+<meta property="og:image:alt" content="SANA 8BIT VST v3">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SANA 8BIT VST v3 (beta)">
+<meta name="twitter:description" content="A free chiptune synth with an AI helper. VST3 / AU / Standalone.">
+<meta name="twitter:image" content="https://m-masaki72.github.io/SANA_8BIT_VST/media/poster_ja.jpg">
 <style>
+  @font-face { font-family: "Sana MPlus"; src: url("fonts/MPLUS1p-Medium.woff") format("woff"); font-weight: 400 600; font-display: swap; }
+  @font-face { font-family: "Sana MPlus"; src: url("fonts/MPLUS1p-Bold.woff") format("woff"); font-weight: 700 900; font-display: swap; }
+  @font-face { font-family: "Sana Dot"; src: url("fonts/DotGothic16-Regular.woff") format("woff"); font-display: swap; }
+
   :root {
-    --shell: #4b3a86; --shell-dark: #2f2459; --shell-light: #6a57b0;
-    --lcd: #10251a; --lcd-ink: #7be08a; --lcd-dim: #3f7a4a;
-    --paper: #f3ecd8; --ink: #2b2140; --orange: #ffab5a;
-    --text: #f2eefc; --muted: #c9bfee;
+    --bg: #16112b;
+    --bg-2: #1d1638;
+    --surface: #221a42;
+    --surface-2: #2a2150;
+    --line: rgba(214, 200, 255, .12);
+    --line-strong: rgba(214, 200, 255, .22);
+    --shell-hi: #7e69d4;
+    --shell: #5b48ab;
+    --shell-lo: #3f3180;
+    --bezel: #110c20;
+    --lcd: #0e2116;
+    --lcd-2: #133020;
+    --lcd-ink: #86ea93;
+    --lcd-dim: #4f9a5b;
+    --orange: #ffab5a;
+    --orange-lo: #c9762e;
+    --orange-ink: #2a1806;
+    --text: #f1edff;
+    --muted: #b8aedc;
+    --faint: #8a80b3;
+    --radius: 18px;
+    --sans: "Sana MPlus", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    --dot: "Sana Dot", ui-monospace, "Consolas", monospace;
   }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0; color: var(--text); line-height: 1.7;
-    font-family: "M PLUS 1p", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
-    background: var(--shell-dark) radial-gradient(circle at 20% 0%, var(--shell-light) 0, var(--shell) 35%, var(--shell-dark) 100%) fixed;
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-weight: 500; font-size: 16px; line-height: 1.8;
+    line-break: strict; overflow-wrap: anywhere;
+    -webkit-font-smoothing: antialiased;
   }
-  a { color: var(--orange); }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
-  header { display: flex; align-items: center; gap: 14px; padding: 18px 0; }
-  header img { width: 44px; height: 44px; border-radius: 10px; }
-  header .name { font-weight: 800; letter-spacing: .04em; font-size: 1.15rem; }
-  header .tag { font-size: .75rem; background: var(--orange); color: var(--ink); padding: 2px 8px; border-radius: 99px; font-weight: 700; }
-  .lang { margin-left: auto; display: flex; background: var(--shell-dark); border-radius: 99px; padding: 3px; }
+  img, video, svg { display: block; max-width: 100%; }
+  a { color: inherit; }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; line-height: 1.3; font-weight: 800; word-break: auto-phrase; }
+  :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 6px; }
+  .skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--orange); color: var(--orange-ink); padding: 8px 14px; border-radius: 8px; font-weight: 800; text-decoration: none; }
+  .skip:focus { top: 12px; }
+  .wrap { width: min(1160px, 100% - 40px); margin-inline: auto; }
+
+  /* language */
+  html[lang="ja"] [data-l="en"], html[lang="en"] [data-l="ja"] { display: none !important; }
+
+  /* ---------- top bar ---------- */
+  .top {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(22, 17, 43, .78);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .top .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  .brand small { font-family: var(--dot); font-weight: 400; font-size: .72rem; color: var(--lcd-ink); background: var(--lcd); border: 1px solid #24452f; padding: 1px 7px; border-radius: 5px; letter-spacing: .04em; }
+  .nav { display: flex; gap: 4px; margin-left: 14px; }
+  .nav a { text-decoration: none; color: var(--muted); font-size: .9rem; font-weight: 700; padding: 6px 12px; border-radius: 8px; white-space: nowrap; }
+  .nav a:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .lang { display: flex; padding: 3px; border-radius: 10px; background: var(--bezel); border: 1px solid var(--line); }
   .lang button {
-    border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
-    padding: 4px 14px; border-radius: 99px; cursor: pointer;
+    appearance: none; border: 0; background: transparent; color: var(--faint); cursor: pointer;
+    font: 700 .8rem/1 var(--sans); padding: 7px 11px; border-radius: 7px;
   }
-  .lang button[aria-pressed="true"] { background: var(--lcd); color: var(--lcd-ink); }
-  .hero { text-align: center; padding: 24px 0 8px; }
-  .hero h1 { font-size: clamp(1.7rem, 4.5vw, 2.8rem); line-height: 1.3; margin: 0 0 10px; }
-  .hero p { color: var(--muted); max-width: 680px; margin: 0 auto 22px; }
-  .bezel {
-    background: #1d1733; border-radius: 18px; padding: 14px; margin: 0 auto;
-    box-shadow: inset 0 2px 0 rgba(255,255,255,.08), 0 18px 40px rgba(0,0,0,.35);
-  }
-  .bezel video, .bezel img { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--lcd); }
-  .caption { font-size: .85rem; color: var(--muted); margin-top: 10px; text-align: center; }
+  .lang button:hover { color: var(--text); }
+  .lang button[aria-pressed="true"] { background: var(--lcd-2); color: var(--lcd-ink); box-shadow: inset 0 0 0 1px #2b5a39; }
+
+  /* ---------- buttons (keycaps) ---------- */
   .btn {
-    display: inline-block; text-decoration: none; font-weight: 800; color: var(--ink);
-    background: var(--orange); padding: 12px 26px; border-radius: 99px;
-    box-shadow: 0 4px 0 #b9702c; margin: 6px;
+    --face: var(--orange); --skirt: var(--orange-lo); --ink: var(--orange-ink);
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    font: 800 1rem/1.2 var(--sans); color: var(--ink); text-decoration: none; white-space: nowrap;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 55%), var(--face);
+    padding: 14px 24px; border-radius: 12px;
+    box-shadow: 0 4px 0 var(--skirt), 0 10px 22px rgba(0, 0, 0, .3);
+    transition: transform .08s ease, box-shadow .08s ease, filter .15s ease;
   }
-  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b9702c; }
-  .btn.sub { background: var(--paper); box-shadow: 0 4px 0 #b3a98d; }
-  section { padding: 40px 0 8px; }
-  h2 {
-    display: inline-block; background: var(--paper); color: var(--ink); font-size: 1.15rem;
-    padding: 4px 16px; border-radius: 4px; transform: rotate(-1deg); box-shadow: 0 3px 0 rgba(0,0,0,.25);
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--skirt), 0 4px 10px rgba(0, 0, 0, .3); }
+  .btn.ghost { --face: #3a2e70; --skirt: #241b4c; --ink: var(--text); }
+  .btn.small { padding: 9px 16px; font-size: .88rem; border-radius: 10px; box-shadow: 0 3px 0 var(--skirt); }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+
+  /* ---------- hero ---------- */
+  .hero { position: relative; padding: 72px 0 40px; overflow: hidden; isolation: isolate; }
+  .hero::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background:
+      radial-gradient(60% 50% at 50% 62%, rgba(122, 98, 220, .38), transparent 70%),
+      radial-gradient(40% 30% at 85% 10%, rgba(134, 234, 147, .08), transparent 70%);
   }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
-  .card { background: var(--lcd); color: var(--lcd-ink); border-radius: 12px; padding: 16px 18px; border: 2px solid #24452f; }
-  .card h3 { margin: 0 0 6px; font-size: 1rem; }
-  .card p { margin: 0; color: #b9e9c1; font-size: .92rem; }
-  table { width: 100%; border-collapse: collapse; background: rgba(0,0,0,.18); border-radius: 12px; overflow: hidden; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top; }
-  th { color: var(--muted); font-weight: 700; width: 22%; }
-  td a { font-weight: 700; }
-  .note { font-size: .9rem; color: var(--muted); }
-  ol, ul { padding-left: 1.3em; }
-  code { background: rgba(0,0,0,.3); padding: 1px 6px; border-radius: 4px; font-size: .88em; }
-  footer { padding: 40px 0; color: var(--muted); font-size: .85rem; text-align: center; }
-  [data-l="en"] { display: none; }
-  html[lang="en"] [data-l="ja"] { display: none; }
-  html[lang="en"] [data-l="en"] { display: revert; }
-  html[lang="en"] span[data-l="en"], html[lang="en"] a[data-l="en"] { display: inline; }
+  .hero::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5;
+    background-image: radial-gradient(rgba(214, 200, 255, .16) 1px, transparent 1.2px);
+    background-size: 22px 22px;
+    -webkit-mask-image: linear-gradient(180deg, #000, transparent 75%); mask-image: linear-gradient(180deg, #000, transparent 75%);
+  }
+  .hero-copy { text-align: center; max-width: 820px; margin: 0 auto; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+    font-family: var(--dot); font-size: .82rem; letter-spacing: .08em; color: var(--lcd-ink);
+    background: var(--lcd); border: 1px solid #24452f; border-radius: 999px; padding: 5px 14px 5px 8px;
+  }
+  .eyebrow .led { width: 8px; height: 8px; border-radius: 50%; background: var(--lcd-ink); box-shadow: 0 0 8px var(--lcd-ink); margin-left: 4px; }
+  .hero h1 { margin: 22px 0 18px; font-size: clamp(2.1rem, 5.4vw, 4rem); letter-spacing: -.01em; line-height: 1.22; }
+  .hero h1 em { font-style: normal; color: var(--lcd-ink); text-shadow: 0 0 28px rgba(134, 234, 147, .35); }
+  .lead { word-break: auto-phrase; text-wrap: pretty; color: var(--muted); font-size: clamp(1rem, 1.6vw, 1.12rem); max-width: 680px; margin: 0 auto; }
+  .cta { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 30px; }
+  .cta-meta { margin-top: 18px; font-size: .84rem; color: var(--faint); }
+
+  /* ---------- device frame ---------- */
+  .device {
+    position: relative; margin: 56px auto 0; max-width: 1040px;
+    padding: 14px 18px 18px; border-radius: 30px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 18%),
+      linear-gradient(160deg, var(--shell-hi), var(--shell) 40%, var(--shell-lo));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 rgba(0, 0, 0, .25),
+      0 40px 80px -20px rgba(0, 0, 0, .65), 0 0 0 1px rgba(0, 0, 0, .35);
+  }
+  .device-bar { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 8px 10px; color: rgba(25, 16, 58, .75); font: 800 .7rem/1 var(--sans); letter-spacing: .18em; }
+  .device-bar .pwr { width: 8px; height: 8px; border-radius: 50%; background: #ff7a59; box-shadow: 0 0 6px #ff7a59, inset 0 -1px 1px rgba(0, 0, 0, .3); }
+  .device-bar .grill { margin-left: auto; width: 74px; height: 12px; background-image: radial-gradient(rgba(25, 16, 58, .55) 1.6px, transparent 2px); background-size: 8px 6px; }
+  .screen { position: relative; border-radius: 14px; padding: 10px; background: var(--bezel); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .7); }
+  .screen video, .screen img { width: 100%; height: auto; aspect-ratio: 1440 / 930; border-radius: 6px; background: var(--lcd); object-fit: cover; }
+  .screen::after { content: ""; position: absolute; inset: 10px; border-radius: 6px; pointer-events: none; background: linear-gradient(135deg, rgba(255, 255, 255, .06), transparent 40%); }
+  .screw { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #9b89e6, #3a2d78); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .3); }
+  .screw::after { content: ""; position: absolute; left: 2px; right: 2px; top: 4px; height: 1px; background: rgba(0, 0, 0, .45); transform: rotate(-30deg); }
+  .screw.tl { left: 12px; top: 12px; } .screw.tr { right: 12px; top: 12px; }
+  .screw.bl { left: 12px; bottom: 12px; } .screw.br { right: 12px; bottom: 12px; }
+  .device-caption { text-align: center; color: var(--faint); font-size: .85rem; margin-top: 16px; }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); overflow: hidden; }
+  .stat { padding: 22px 20px; text-align: center; }
+  .stat + .stat { border-left: 1px solid var(--line); }
+  .stat b { display: block; font-family: var(--dot); font-weight: 400; font-size: 2.2rem; line-height: 1.1; color: var(--lcd-ink); }
+  .stat span { display: block; font-size: .86rem; color: var(--muted); margin-top: 4px; }
+
+  /* ---------- sections ---------- */
+  section { padding: 96px 0 0; }
+  .kicker { font-family: var(--dot); color: var(--lcd-ink); font-size: .85rem; letter-spacing: .14em; display: flex; align-items: center; gap: 10px; }
+  .kicker::before { content: ""; width: 18px; height: 2px; background: currentColor; }
+  .sec-head { max-width: 720px; margin-bottom: 40px; }
+  .sec-head h2 { font-size: clamp(1.6rem, 3.2vw, 2.4rem); margin-top: 12px; }
+  .sec-head p { color: var(--muted); margin-top: 14px; }
+
+  /* features */
+  .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .card {
+    position: relative; padding: 26px 22px 24px; border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--surface-2), var(--surface));
+    border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+  }
+  .card h3 { font-size: 1.08rem; margin: 18px 0 8px; }
+  .card p { color: var(--muted); font-size: .93rem; line-height: 1.75; }
+  .pix {
+    width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--lcd); color: var(--lcd-ink); border: 1px solid #24452f;
+    box-shadow: inset 0 0 0 3px rgba(0, 0, 0, .25), 0 0 18px rgba(134, 234, 147, .08);
+  }
+  .pix svg { width: 28px; height: auto; shape-rendering: crispEdges; }
+
+  /* screenshot */
+  .shot-wrap { margin-top: 0; max-width: 1040px; }
+
+  /* download */
+  .dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .os {
+    display: flex; flex-direction: column; padding: 28px; border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line);
+  }
+  .os-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .os h3 { font-size: 1.5rem; }
+  .os .ver { font-family: var(--dot); font-size: .8rem; color: var(--lcd-ink); }
+  .os .formats { color: var(--muted); margin-top: 6px; font-size: .95rem; }
+  .os .actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 22px 0 20px; }
+  .warn {
+    margin-top: auto; display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px;
+    background: rgba(255, 171, 90, .07); border: 1px solid rgba(255, 171, 90, .25); color: #e9dcc9; font-size: .88rem; line-height: 1.7;
+  }
+  .warn svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--orange); shape-rendering: crispEdges; }
+  .dl-foot {
+    margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 18px 24px; border-radius: var(--radius); border: 1px dashed var(--line-strong); color: var(--muted); font-size: .92rem;
+  }
+  .dl-foot a { color: var(--text); font-weight: 700; }
+  .link-arrow { color: var(--lcd-ink) !important; text-decoration: none; font-weight: 800; white-space: nowrap; }
+  .link-arrow:hover { text-decoration: underline; }
+
+  /* steps */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: step; list-style: none; padding: 0; margin: 0; }
+  .steps li { padding: 26px 24px; border-radius: var(--radius); background: var(--bg-2); border: 1px solid var(--line); color: var(--muted); }
+  .steps li::before {
+    counter-increment: step; content: "0" counter(step);
+    display: table; font-family: var(--dot); font-size: 1.5rem; line-height: 1; color: var(--lcd-ink);
+    background: var(--lcd); border: 1px solid #24452f; border-radius: 8px; padding: 8px 10px 6px; margin-bottom: 16px;
+  }
+  .steps strong { color: var(--text); }
+
+  /* privacy */
+  .privacy { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: start; }
+  .privacy .sec-head { margin-bottom: 0; }
+  .privacy .sec-head .link-arrow { display: inline-block; margin-top: 20px; }
+  .lcd-panel {
+    border-radius: var(--radius); padding: 10px; background: var(--bezel); border: 1px solid var(--line);
+  }
+  .lcd-panel ul {
+    list-style: none; margin: 0; padding: 8px 24px; border-radius: 10px; background: var(--lcd);
+    background-image: linear-gradient(rgba(0, 0, 0, .18) 1px, transparent 1px); background-size: 100% 4px;
+  }
+  .lcd-panel li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; padding: 18px 0; color: #bfe9c5; font-size: .95rem; line-height: 1.8; }
+  .lcd-panel li + li { border-top: 1px dashed rgba(134, 234, 147, .2); }
+  .lcd-panel li svg { width: 14px; height: auto; margin-top: 7px; color: var(--lcd-ink); shape-rendering: crispEdges; }
+  .lcd-panel b { color: var(--lcd-ink); }
+
+  /* CTA band */
+  .band {
+    margin-top: 96px; padding: 48px; border-radius: 26px; display: flex; align-items: center; justify-content: space-between; gap: 28px; flex-wrap: wrap;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 30%),
+      linear-gradient(150deg, var(--shell-hi), var(--shell) 45%, var(--shell-lo));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 30px 60px -20px rgba(0, 0, 0, .6);
+  }
+  .band h2 { font-size: clamp(1.4rem, 2.8vw, 2rem); }
+  .band p { color: #e6defc; margin-top: 8px; }
+
+  /* footer */
+  footer { margin-top: 96px; border-top: 1px solid var(--line); background: #120e24; padding: 40px 0 48px; color: var(--faint); font-size: .86rem; }
+  .foot { display: flex; justify-content: space-between; gap: 28px; flex-wrap: wrap; }
+  .foot .brand { color: var(--text); }
+  .foot p { margin-top: 12px; max-width: 460px; }
+  .foot nav { display: flex; gap: 8px 22px; flex-wrap: wrap; align-items: flex-start; }
+  .foot nav a { color: var(--muted); text-decoration: none; font-weight: 700; }
+  .foot nav a:hover { color: var(--text); text-decoration: underline; }
+  .credit { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; gap: 6px 24px; flex-wrap: wrap; }
+  .credit a { color: var(--muted); }
+  .nw { white-space: nowrap; }
+  .tm { margin-top: 12px; font-size: .76rem; color: var(--faint); }
+  .disclaimer { margin-top: 14px; font-size: .84rem; color: var(--faint); }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1000px) {
+    .nav { display: none; }
+    .features { grid-template-columns: 1fr 1fr; }
+    .privacy { grid-template-columns: 1fr; gap: 28px; }
+  }
+  @media (max-width: 760px) {
+    .wrap { width: min(1160px, 100% - 32px); }
+    .top .btn { display: none; }
+    .hero { padding-top: 48px; }
+    .device { margin-top: 40px; padding: 8px 8px 10px; border-radius: 20px; }
+    .device-bar { height: 22px; padding-bottom: 6px; font-size: .6rem; }
+    .screen { padding: 5px; border-radius: 10px; }
+    .screen::after { inset: 5px; }
+    .screw { display: none; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat:nth-child(3) { border-left: 0; }
+    .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+    section { padding-top: 72px; }
+    .dl, .steps { grid-template-columns: 1fr; }
+    .os { padding: 22px; }
+    .band { padding: 32px 24px; margin-top: 72px; }
+  }
+  @media (max-width: 520px) {
+    .features { grid-template-columns: 1fr; }
+    .brand small { display: none; }
+    .eyebrow { display: inline-block; font-size: .74rem; letter-spacing: .03em; padding: 5px 14px; border-radius: 14px; }
+    .eyebrow .led { display: none; }
+    .cta .btn { flex: 1 1 100%; }
+    .os .actions .btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <img src="media/icon.png" alt="">
-    <span class="name">SANA 8BIT VST</span>
-    <span class="tag">v3.0.0-beta1</span>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" data-set="ja" aria-pressed="true">日本語</button>
-      <button type="button" data-set="en" aria-pressed="false">English</button>
-    </div>
-  </header>
+<a class="skip" href="#main"><span data-l="ja">本文へ移動</span><span data-l="en">Skip to content</span></a>
 
-  <div class="hero">
-    <h1 data-l="ja">ことばで頼むと、<br>ピコピコ音ができる。</h1>
-    <h1 data-l="en">Describe a sound.<br>Get a chiptune patch.</h1>
-    <p data-l="ja">SANA 8BIT VST は無料のチップチューン音源（VST3 / AU / スタンドアローン）です。v3 では画面の右にいる SANA に「ボス戦の熱いリードにして！」と頼むと、案を 3 つ作ってくれます。聴き比べて、気に入ったら決定するだけ。</p>
-    <p data-l="en">SANA 8BIT VST is a free chiptune synth (VST3 / AU / Standalone). In v3, ask SANA on the right — "a hot lead for a boss battle" — and get three proposals. Audition them and keep the one you like.</p>
-    <div class="bezel" style="max-width: 960px">
-      <video id="demo" controls playsinline preload="metadata" poster="media/poster_ja.jpg" src="media/demo_ja.mp4"></video>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="SANA 8BIT VST">
+      <img src="media/icon.png" alt="" width="34" height="34">
+      <span>SANA 8BIT VST</span>
+      <small>v3 BETA</small>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#features"><span data-l="ja">できること</span><span data-l="en">Features</span></a>
+      <a href="#download"><span data-l="ja">ダウンロード</span><span data-l="en">Download</span></a>
+      <a href="#start"><span data-l="ja">使いかた</span><span data-l="en">Getting started</span></a>
+      <a href="#privacy"><span data-l="ja">AI とプライバシー</span><span data-l="en">AI &amp; privacy</span></a>
+    </nav>
+    <div class="top-right">
+      <div class="lang" role="group" aria-label="Language / 言語">
+        <button type="button" data-set="ja" aria-pressed="true" lang="ja">日本語</button>
+        <button type="button" data-set="en" aria-pressed="false" lang="en">English</button>
+      </div>
+      <a class="btn small" href="#download"><span data-l="ja">ダウンロード</span><span data-l="en">Download</span></a>
     </div>
-    <div class="caption" data-l="ja">実際の AI サーバーの答えを、そのまま録画しています（音つき）。</div>
-    <div class="caption" data-l="en">Recorded from the app with a real answer from the AI server (with sound).</div>
-    <p style="margin-top: 22px">
-      <a class="btn" href="#download"><span data-l="ja">体験版をダウンロード</span><span data-l="en">Download the beta</span></a>
-      <a class="btn sub" href="https://github.com/m-masaki72/SANA_8BIT_VST"><span data-l="ja">GitHub で見る</span><span data-l="en">View on GitHub</span></a>
-    </p>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="wrap">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="led" aria-hidden="true"></span><span data-l="ja">無料のチップチューン音源 · VST3 / AU / STANDALONE</span><span data-l="en">FREE CHIPTUNE SYNTH · VST3 / AU / STANDALONE</span></p>
+        <h1 data-l="ja">ことばで頼むと、<br><em>ピコピコ音</em>ができる。</h1>
+        <h1 data-l="en">Describe a sound.<br><em>Get a chiptune patch.</em></h1>
+        <p class="lead" data-l="ja">SANA 8BIT VST は無料のチップチューン音源です。v3 では、画面の右にいる SANA に「ボス戦の熱いリードにして！」と頼むと、案を 3 つ作ってくれます。聴き比べて、気に入ったら決定するだけです。</p>
+        <p class="lead" data-l="en">SANA 8BIT VST is a free chiptune synth. In v3, ask SANA on the right of the screen for "a hot lead for a boss battle" and get three proposals. Audition them and keep the one you like.</p>
+        <div class="cta">
+          <a class="btn" href="#download">
+            <svg viewBox="0 0 9 9" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges"><path d="M3 0h3v4h2v1L4.5 8.5 1 5V4h2z"/><path d="M0 8h9v1H0z"/></svg>
+            <span data-l="ja">体験版をダウンロード</span><span data-l="en">Download the beta</span>
+          </a>
+          <a class="btn ghost" href="https://github.com/m-masaki72/SANA_8BIT_VST"><span data-l="ja">GitHub で見る</span><span data-l="en">View on GitHub</span></a>
+        </div>
+        <p class="cta-meta" data-l="ja">Windows / macOS · v3.0.0-beta1 · 無料・オープンソース（AGPLv3）</p>
+        <p class="cta-meta" data-l="en">Windows / macOS · v3.0.0-beta1 · Free and open source (AGPLv3)</p>
+      </div>
+
+      <figure class="device" style="margin-bottom: 0">
+        <div class="device-bar" aria-hidden="true"><span class="pwr"></span>SANA-8<span class="grill"></span></div>
+        <div class="screen">
+          <video id="demo" controls playsinline preload="metadata" width="1440" height="930" poster="media/poster_ja.jpg" src="media/demo_ja.mp4" aria-label="SANA 8BIT VST v3 紹介動画"></video>
+        </div>
+        <span class="screw bl" aria-hidden="true"></span><span class="screw br" aria-hidden="true"></span>
+      </figure>
+      <p class="device-caption" data-l="ja">実際の AI サーバーの答えを、そのまま録画しています（音つき）。</p>
+      <p class="device-caption" data-l="en">Recorded from the app with a real answer from the AI server (with sound).</p>
+
+      <div class="stats">
+        <div class="stat"><b>80</b><span data-l="ja">プリセット</span><span data-l="en">presets</span></div>
+        <div class="stat"><b>7</b><span data-l="ja">カテゴリ</span><span data-l="en">categories</span></div>
+        <div class="stat"><b>2</b><span data-l="ja">レイヤーを重ねられる</span><span data-l="en">stackable layers</span></div>
+        <div class="stat"><b>3</b><span data-l="ja">頼むたびに届く案</span><span data-l="en">proposals per request</span></div>
+      </div>
+    </div>
   </div>
 
-  <section>
-    <h2><span data-l="ja">できること</span><span data-l="en">What it does</span></h2>
-    <div class="grid">
-      <div class="card">
-        <h3 data-l="ja">SANA に頼む</h3><h3 data-l="en">Ask SANA</h3>
-        <p data-l="ja">「もっと明るく」「エコーを少し」など、ことばで頼むと案を 3 つ。番号を押して聴き比べ、「戻す」でいつでも元の音へ。</p>
-        <p data-l="en">Ask in plain words ("brighter", "a little echo") and get three proposals. Click a number to audition; Undo always gets you back.</p>
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">FEATURES</p>
+        <h2 id="features-h"><span data-l="ja">ことばでも、手でも、音を作れます</span><span data-l="en">Make sounds with words or by hand</span></h2>
       </div>
-      <div class="card">
-        <h3 data-l="ja">形のタイルで波形づくり</h3><h3 data-l="en">Shape tiles</h3>
-        <p data-l="ja">音量・音程・波形・アルペジオを、行ごとのステップで描きます。タイルを押せば定番の形がすぐ入ります。</p>
-        <p data-l="en">Draw volume, pitch, wave and arpeggio as per-row steps. Click a tile for a classic shape.</p>
-      </div>
-      <div class="card">
-        <h3 data-l="ja">ゲーム機らしい回路</h3><h3 data-l="en">Chip circuits</h3>
-        <p data-l="ja">NES / GameBoy / PSG / C64 風の回路、コーラス、エコー、リバーブ。2 レイヤーを重ねて厚い音にも。</p>
-        <p data-l="en">NES / Game Boy / PSG / C64-style circuits, chorus, echo and reverb. Stack two layers for a thicker sound.</p>
-      </div>
-      <div class="card">
-        <h3 data-l="ja">80 のプリセット</h3><h3 data-l="en">80 presets</h3>
-        <p data-l="ja">リード・ベース・ドラム・効果音など 7 つのカテゴリ。自分の音もプリセットとして保存できます。</p>
-        <p data-l="en">Lead, bass, drums, SFX and more in 7 categories. Save your own sounds as presets too.</p>
+      <div class="features">
+        <article class="card">
+          <div class="pix" aria-hidden="true"><svg viewBox="0 0 11 8" fill="currentColor"><path d="M2 0h7v1H2zM1 1h9v1H1zM0 2h11v1H0zM0 3h3v1H0zM4 3h1v1H4zM6 3h1v1H6zM8 3h3v1H8zM0 4h11v1H0zM1 5h9v1H1zM1 6h3v1H1zM1 7h1v1H1z"/></svg></div>
+          <h3 data-l="ja">SANA に頼む</h3><h3 data-l="en">Ask SANA</h3>
+          <p data-l="ja">「もっと明るく」「エコーを少し」など、ことばで頼むと案を 3 つ。番号を押して聴き比べ、「戻す」でいつでも元の音に戻せます。</p>
+          <p data-l="en">Ask in plain words ("brighter", "a little echo") and get three proposals. Click a number to audition; Undo always gets you back.</p>
+        </article>
+        <article class="card">
+          <div class="pix" aria-hidden="true"><svg viewBox="0 0 11 8" fill="currentColor"><path d="M0 1h4v1H0zM3 2h1v4H3zM3 6h5v1H3zM7 2h1v4H7zM7 1h4v1H7z"/></svg></div>
+          <h3 data-l="ja">形のタイルで波形づくり</h3><h3 data-l="en">Shape tiles</h3>
+          <p data-l="ja">音量・音程・波形・アルペジオを、行ごとのステップで描きます。タイルを押せば定番の形がすぐ入ります。</p>
+          <p data-l="en">Draw volume, pitch, wave and arpeggio as per-row steps. Click a tile for a classic shape.</p>
+        </article>
+        <article class="card">
+          <div class="pix" aria-hidden="true"><svg viewBox="0 0 11 11" fill="currentColor" fill-rule="evenodd"><path d="M2 2h7v7H2zM4 4v3h3V4z"/><path d="M3 0h1v2H3zM5 0h1v2H5zM7 0h1v2H7zM3 9h1v2H3zM5 9h1v2H5zM7 9h1v2H7zM0 3h2v1H0zM0 5h2v1H0zM0 7h2v1H0zM9 3h2v1H9zM9 5h2v1H9zM9 7h2v1H9z"/></svg></div>
+          <h3 data-l="ja">ゲーム機らしい回路</h3><h3 data-l="en">Chip circuits</h3>
+          <p data-l="ja">NES / GameBoy / PSG / C64 風の回路に、コーラス・エコー・リバーブ。2 レイヤーを重ねて厚い音にもできます。</p>
+          <p data-l="en">NES / Game Boy / PSG / C64-style circuits, chorus, echo and reverb. Stack two layers for a thicker sound.</p>
+        </article>
+        <article class="card">
+          <div class="pix" aria-hidden="true"><svg viewBox="0 0 11 11" fill="currentColor" fill-rule="evenodd"><path d="M1 0h9v9H1zM3 2v4h5V2z"/><path d="M2 9h7v2H2zM3 10v1h1v-1zM5 10v1h1v-1zM7 10v1h1v-1z"/></svg></div>
+          <h3 data-l="ja">80 のプリセット</h3><h3 data-l="en">80 presets</h3>
+          <p data-l="ja">リード・ベース・ドラム・効果音など 7 つのカテゴリ。自分の音もプリセットとして保存できます。</p>
+          <p data-l="en">Lead, bass, drums, SFX and more in 7 categories. Save your own sounds as presets too.</p>
+        </article>
       </div>
     </div>
-    <div class="bezel" style="margin-top: 24px">
-      <img id="shot" src="media/screen_ja.png" alt="SANA 8BIT VST v3" width="960" height="620" loading="lazy">
+  </section>
+
+  <section aria-labelledby="shot-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">SCREEN</p>
+        <h2 id="shot-h"><span data-l="ja">ひとつの携帯ゲーム機のような画面</span><span data-l="en">One screen, like a handheld console</span></h2>
+        <p data-l="ja">左に音の流れ、中央に編集画面、右に SANA。下の鍵盤でそのまま試し弾きできます。</p>
+        <p data-l="en">Signal flow on the left, the editor in the middle, SANA on the right, and a keyboard below to try sounds.</p>
+      </div>
+      <figure class="device shot-wrap">
+        <div class="device-bar" aria-hidden="true"><span class="pwr"></span>SANA-8<span class="grill"></span></div>
+        <div class="screen">
+          <img id="shot" src="media/screen_ja.png" alt="SANA 8BIT VST v3 の画面" width="960" height="620" loading="lazy" style="aspect-ratio: 960 / 620">
+        </div>
+        <span class="screw bl" aria-hidden="true"></span><span class="screw br" aria-hidden="true"></span>
+      </figure>
     </div>
   </section>
 
-  <section id="download">
-    <h2><span data-l="ja">ダウンロード（体験版）</span><span data-l="en">Download (beta)</span></h2>
-    <p class="note" data-l="ja">体験版です。不具合やご意見は <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a> へどうぞ。無料・オープンソース（AGPLv3）です。</p>
-    <p class="note" data-l="en">This is a beta. Please report bugs and ideas on <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a>. Free and open source (AGPLv3).</p>
-    <table>
-      <tr>
-        <th>Windows</th>
-        <td>
-          <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-3.0.0-Windows-x64-Setup.exe"><span data-l="ja">インストーラー（.exe）</span><span data-l="en">Installer (.exe)</span></a>
-          · <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-Windows-x64.zip">zip</a>
-          <div class="note" data-l="ja">VST3 とスタンドアローン（64bit）。署名していないので SmartScreen が出たら「詳細情報」→「実行」。</div>
-          <div class="note" data-l="en">VST3 and Standalone (64-bit). Not code-signed: if SmartScreen warns, click "More info" → "Run anyway".</div>
-        </td>
-      </tr>
-      <tr>
-        <th>macOS</th>
-        <td>
-          <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-3.0.0-macOS-Universal.pkg"><span data-l="ja">インストーラー（.pkg）</span><span data-l="en">Installer (.pkg)</span></a>
-          · <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-macOS-Universal.zip">zip</a>
-          <div class="note" data-l="ja">VST3 / AU / スタンドアローン（Apple Silicon・Intel）。署名・公証していないので、右クリック →「開く」、または「システム設定 → プライバシーとセキュリティ → このまま開く」。</div>
-          <div class="note" data-l="en">VST3 / AU / Standalone (Apple Silicon and Intel). Not signed or notarized: right-click → "Open", or System Settings → Privacy &amp; Security → "Open Anyway".</div>
-        </td>
-      </tr>
-      <tr>
-        <th data-l="ja">すべてのファイル</th><th data-l="en">All files</th>
-        <td><a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/tag/v3.0.0-beta1"><span data-l="ja">リリースページ（変更点）</span><span data-l="en">Release page (what's new)</span></a></td>
-      </tr>
-    </table>
+  <section id="download" aria-labelledby="download-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">DOWNLOAD · v3.0.0-beta1</p>
+        <h2 id="download-h"><span data-l="ja">ダウンロード（体験版）</span><span data-l="en">Download (beta)</span></h2>
+        <p data-l="ja">無料・オープンソース（AGPLv3）です。体験版なので、不具合やご意見は <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a> へお寄せください。</p>
+        <p data-l="en">Free and open source (AGPLv3). This is a beta: please report bugs and ideas on <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a>.</p>
+      </div>
+      <div class="dl">
+        <article class="os">
+          <div class="os-head"><h3>Windows</h3><span class="ver">x64 · 64-bit</span></div>
+          <p class="formats" data-l="ja">VST3 とスタンドアローン（64bit）</p>
+          <p class="formats" data-l="en">VST3 and Standalone (64-bit)</p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-3.0.0-Windows-x64-Setup.exe"><span data-l="ja">インストーラー（.exe）</span><span data-l="en">Installer (.exe)</span></a>
+            <a class="btn ghost" href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-Windows-x64.zip">zip</a>
+          </div>
+          <div class="warn">
+            <svg viewBox="0 0 9 9" fill="currentColor" aria-hidden="true"><path d="M4 0h1v1h1v2h1v2h1v2h1v2H0V7h1V5h1V3h1V1h1zM4 3v3h1V3zM4 7v1h1V7z" fill-rule="evenodd"/></svg>
+            <p data-l="ja">コード署名をしていないため、SmartScreen の警告が出ることがあります。その場合は「詳細情報」→「実行」を押してください。</p>
+            <p data-l="en">Not code-signed: if SmartScreen warns, click "More info" → "Run anyway".</p>
+          </div>
+        </article>
+        <article class="os">
+          <div class="os-head"><h3>macOS</h3><span class="ver">Universal · Apple Silicon / Intel</span></div>
+          <p class="formats" data-l="ja">VST3 / AU / スタンドアローン（Apple Silicon・Intel）</p>
+          <p class="formats" data-l="en">VST3 / AU / Standalone (Apple Silicon and Intel)</p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-3.0.0-macOS-Universal.pkg"><span data-l="ja">インストーラー（.pkg）</span><span data-l="en">Installer (.pkg)</span></a>
+            <a class="btn ghost" href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-macOS-Universal.zip">zip</a>
+          </div>
+          <div class="warn">
+            <svg viewBox="0 0 9 9" fill="currentColor" aria-hidden="true"><path d="M4 0h1v1h1v2h1v2h1v2h1v2H0V7h1V5h1V3h1V1h1zM4 3v3h1V3zM4 7v1h1V7z" fill-rule="evenodd"/></svg>
+            <p data-l="ja">署名・公証をしていないため、Gatekeeper に止められることがあります。右クリック →「開く」、または「システム設定」→「プライバシーとセキュリティ」→「このまま開く」で開けます。</p>
+            <p data-l="en">Not signed or notarized: if Gatekeeper blocks it, right-click → "Open", or go to System Settings → Privacy &amp; Security → "Open Anyway".</p>
+          </div>
+        </article>
+      </div>
+      <div class="dl-foot">
+        <span data-l="ja">すべてのファイルと変更点は、リリースページにあります。</span>
+        <span data-l="en">All files and what's new are on the release page.</span>
+        <a class="link-arrow" href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/tag/v3.0.0-beta1"><span data-l="ja">リリースページ（変更点） →</span><span data-l="en">Release page (what's new) →</span></a>
+      </div>
+      <p class="disclaimer" data-l="ja">体験版です。無保証（AGPLv3）で提供します。正式版までに設定や保存データの互換が変わることがあります。</p>
+      <p class="disclaimer" data-l="en">This is a beta, provided without warranty (AGPLv3). Settings and saved data may change before the final release.</p>
+    </div>
   </section>
 
-  <section>
-    <h2><span data-l="ja">使いかた</span><span data-l="en">Getting started</span></h2>
-    <ol data-l="ja">
-      <li>DAW で SANA_8bit_VST を読み込むか、スタンドアローンを起動します。</li>
-      <li>上の PRESET で好きな音を選ぶか、右の SANA に「〜な音にして」と書いて「送る」。</li>
-      <li>案の番号を押して聴き比べ、「これにする」で決定。「ポルタメントはどこ？」のように聞くと場所も教えてくれます。</li>
-    </ol>
-    <ol data-l="en">
-      <li>Load SANA_8bit_VST in your DAW, or start the Standalone app.</li>
-      <li>Pick a sound with PRESET at the top, or write what you want to SANA on the right and press Send.</li>
-      <li>Click the proposal numbers to audition, then Keep. Ask "where is portamento?" and SANA shows you.</li>
-    </ol>
+  <section id="start" aria-labelledby="start-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">GETTING STARTED</p>
+        <h2 id="start-h"><span data-l="ja">使いかた</span><span data-l="en">Getting started</span></h2>
+      </div>
+      <ol class="steps" data-l="ja">
+        <li>DAW で <strong>SANA_8bit_VST</strong> を読み込むか、スタンドアローンを起動します。</li>
+        <li>上の <strong>PRESET</strong> で好きな音を選ぶか、右の SANA に「〜な音にして」と書いて<strong>「送る」</strong>を押します。</li>
+        <li>案の番号を押して聴き比べ、<strong>「これにする」</strong>で決定。「ポルタメントはどこ？」のように聞くと、場所も教えてくれます。</li>
+      </ol>
+      <ol class="steps" data-l="en">
+        <li>Load <strong>SANA_8bit_VST</strong> in your DAW, or start the Standalone app.</li>
+        <li>Pick a sound with <strong>PRESET</strong> at the top, or write what you want to SANA on the right and press <strong>Send</strong>.</li>
+        <li>Click the proposal numbers to audition, then <strong>Keep</strong>. Ask "where is portamento?" and SANA shows you.</li>
+      </ol>
+    </div>
   </section>
 
-  <section>
-    <h2><span data-l="ja">AI とプライバシー</span><span data-l="en">AI and privacy</span></h2>
-    <ul data-l="ja">
-      <li>サーバーに送るのは「送る」を押したときだけ：頼んだ文（200 文字まで）、範囲、今の音の設定（JSON）、匿名のランダム ID（1 日の回数制限だけに使います）。録音・プロジェクト・ファイル名は送りません。</li>
-      <li>サーバーは Anthropic の Claude API で案を作って返します。頼んだ文や音は保存しません。</li>
-      <li>1 台あたり 1 日 30 回まで。質問への答え、プロンプトのコピー／JSON の貼り付け、その他すべての機能はオフラインで使えます。</li>
-    </ul>
-    <ul data-l="en">
-      <li>Only <b>Send</b> contacts a server. It sends your request (up to 200 characters), the scope, the current sound as preset JSON and an anonymous random ID used only for the daily limit. No audio, projects or file names.</li>
-      <li>The server asks Anthropic's Claude API for the proposals and returns them. It does not store your request or the sound.</li>
-      <li>30 requests per install and day. Answers to questions, Copy prompt / Paste JSON and everything else work offline.</li>
-    </ul>
+  <section id="privacy" aria-labelledby="privacy-h">
+    <div class="wrap privacy">
+      <div class="sec-head">
+        <p class="kicker">AI &amp; PRIVACY</p>
+        <h2 id="privacy-h"><span data-l="ja">AI とプライバシー</span><span data-l="en">AI and privacy</span></h2>
+        <p data-l="ja">サーバーとやりとりするのは「送る」を押したときだけです。それ以外の機能は、すべてオフラインで使えます。</p>
+        <p data-l="en">The app talks to a server only when you press Send. Everything else works offline.</p>
+        <a class="link-arrow" href="privacy.html"><span data-l="ja">プライバシーポリシー →</span><span data-l="en">Privacy policy →</span></a>
+      </div>
+      <div class="lcd-panel">
+        <ul data-l="ja">
+          <li><svg viewBox="0 0 7 7" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0z"/></svg><span>サーバーに送るのは<b>「送る」を押したときだけ</b>です：頼んだ文（200 文字まで）、範囲、今の音の設定（JSON）、匿名のランダム ID（1 日の回数制限だけに使います）。録音・プロジェクト・ファイル名は送りません。</span></li>
+          <li><svg viewBox="0 0 7 7" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0z"/></svg><span>サーバーは Anthropic の Claude API で案を作って返します。<b>頼んだ文や音は保存しません。</b></span></li>
+          <li><svg viewBox="0 0 7 7" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0z"/></svg><span><b>1 台あたり 1 日 30 回まで。</b>質問への答え、プロンプトのコピー／JSON の貼り付け、その他すべての機能はオフラインで使えます。</span></li>
+        </ul>
+        <ul data-l="en">
+          <li><svg viewBox="0 0 7 7" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0z"/></svg><span><b>Only Send contacts a server.</b> It sends your request (up to 200 characters), the scope, the current sound as preset JSON and an anonymous random ID used only for the daily limit. No audio, projects or file names.</span></li>
+          <li><svg viewBox="0 0 7 7" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0z"/></svg><span>The server asks Anthropic's Claude API for the proposals and returns them. <b>It does not store your request or the sound.</b></span></li>
+          <li><svg viewBox="0 0 7 7" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0z"/></svg><span><b>30 requests per install and day.</b> Answers to questions, Copy prompt / Paste JSON and everything else work offline.</span></li>
+        </ul>
+      </div>
+    </div>
   </section>
 
-  <footer>
-    <span data-l="ja">SANA 8BIT VST · 無料・オープンソース（AGPLv3）· </span>
-    <span data-l="en">SANA 8BIT VST · free and open source (AGPLv3) · </span>
-    <a href="https://github.com/m-masaki72/SANA_8BIT_VST">GitHub</a>
-    <br><span data-l="ja">紹介動画の解説の声: </span><span data-l="en">Narration voice in the Japanese video: </span><a href="https://voicevox.hiroshiba.jp/">VOICEVOX:四国めたん</a>
-  </footer>
-</div>
+  <div class="wrap">
+    <div class="band">
+      <div>
+        <h2 data-l="ja">さっそく鳴らしてみましょう。</h2>
+        <h2 data-l="en">Ready to make some bleeps?</h2>
+        <p data-l="ja">Windows / macOS 対応の体験版 <span class="nw">v3.0.0-beta1</span> · 無料</p>
+        <p data-l="en">Beta <span class="nw">v3.0.0-beta1</span> for Windows / macOS · Free</p>
+      </div>
+      <a class="btn" href="#download"><span data-l="ja">体験版をダウンロード</span><span data-l="en">Download the beta</span></a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="#top"><img src="media/icon.png" alt="" width="34" height="34"><span>SANA 8BIT VST</span></a>
+        <p data-l="ja">無料・オープンソース（AGPLv3）のチップチューン音源です。</p>
+        <p data-l="en">A free and open source (AGPLv3) chiptune synth.</p>
+      </div>
+      <nav aria-label="Footer">
+        <a href="https://github.com/m-masaki72/SANA_8BIT_VST">GitHub</a>
+        <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/tag/v3.0.0-beta1"><span data-l="ja">リリース</span><span data-l="en">Releases</span></a>
+        <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">Issues</a>
+        <a href="privacy.html"><span data-l="ja">プライバシーポリシー</span><span data-l="en">Privacy policy</span></a>
+      </nav>
+    </div>
+    <div class="credit">
+      <span><span data-l="ja">紹介動画の解説の声：</span><span data-l="en">Narration voice in the Japanese video: </span><a href="https://voicevox.hiroshiba.jp/">VOICEVOX:四国めたん</a></span>
+      <span><span data-l="ja">フォント：</span><span data-l="en">Fonts: </span>M PLUS 1p, DotGothic16 (<a href="fonts/OFL.txt">SIL OFL 1.1</a>)</span>
+    </div>
+    <p class="tm" data-l="ja">VST は Steinberg Media Technologies GmbH の登録商標です。Audio Units・macOS は Apple Inc.、Windows は Microsoft Corporation の商標です。</p>
+    <p class="tm" data-l="en">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units and macOS are trademarks of Apple Inc. Windows is a trademark of Microsoft Corporation.</p>
+  </div>
+</footer>
+
 <script>
   (function () {
     var root = document.documentElement;
     var video = document.getElementById("demo");
     var shot = document.getElementById("shot");
+    var TEXT = {
+      ja: { title: "SANA 8BIT VST v3 体験版", video: "SANA 8BIT VST v3 紹介動画", shot: "SANA 8BIT VST v3 の画面" },
+      en: { title: "SANA 8BIT VST v3 (beta)", video: "SANA 8BIT VST v3 intro video", shot: "SANA 8BIT VST v3 screen" }
+    };
     function setLang(lang) {
+      if (lang !== "ja" && lang !== "en") lang = "en";
       root.lang = lang;
       document.querySelectorAll(".lang button").forEach(function (b) {
         b.setAttribute("aria-pressed", String(b.dataset.set === lang));
       });
-      document.title = lang === "ja" ? "SANA 8BIT VST v3 体験版" : "SANA 8BIT VST v3 (beta)";
+      document.title = TEXT[lang].title;
       var src = "media/demo_" + lang + ".mp4";
       if (video.getAttribute("src") !== src) {
         video.pause();
@@ -214,15 +578,21 @@
         video.setAttribute("src", src);
         video.load();
       }
+      video.setAttribute("aria-label", TEXT[lang].video);
       shot.src = "media/screen_" + lang + ".png";
+      shot.alt = TEXT[lang].shot;
       try { localStorage.setItem("sana-lang", lang); } catch (e) {}
     }
     document.querySelectorAll(".lang button").forEach(function (b) {
       b.addEventListener("click", function () { setLang(b.dataset.set); });
     });
+    var param = null;
+    try { param = new URLSearchParams(location.search).get("lang"); } catch (e) {}
     var saved = null;
     try { saved = localStorage.getItem("sana-lang"); } catch (e) {}
-    var lang = saved || (/^ja\b/i.test(navigator.language || "") ? "ja" : "en");
+    var lang = (param === "ja" || param === "en") ? param
+      : (saved === "ja" || saved === "en") ? saved
+      : (/^ja\b/i.test(navigator.language || "") ? "ja" : "en");
     setLang(lang);
   })();
 </script>

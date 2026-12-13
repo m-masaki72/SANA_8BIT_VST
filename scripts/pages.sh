@@ -9,6 +9,8 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 WT="$ROOT/build/gh-pages"
 
 [ -f site/index.html ] || { echo "site/index.html がありません"; exit 1; }
+# ページの文字だけに絞ったフォントを作り直す（文章を変えて増えた字も入るように）
+python3 scripts/site_fonts.py . > /dev/null || { echo "フォントの作り直しに失敗しました（fontTools が要ります）"; exit 1; }
 for lang in ja en; do
   [ -f "site/media/demo_$lang.mp4" ] || echo "注意: site/media/demo_$lang.mp4 がありません（bash scripts/demo_video.sh $lang）"
 done
