@@ -259,6 +259,7 @@ if(SANA_BUILD_TESTS)
         Tests/SimpleTests.cpp
         Tests/ProcessorTests.cpp
         Tests/GoldenRenderTests.cpp
+        Tests/DemoVideo.cpp
     )
 
     target_include_directories(SANA_8bit_Tests PRIVATE
@@ -279,6 +280,7 @@ if(SANA_BUILD_TESTS)
         JucePlugin_IsMidiEffect=0
         JucePlugin_VersionString="${PROJECT_VERSION}"
         SANA_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests"
+        JUCE_MODAL_LOOPS_PERMITTED=1  # 紹介動画（Tests/DemoVideo.cpp）で画面のタイマーを回す
     )
 
     sana_target_warnings(SANA_8bit_Tests)

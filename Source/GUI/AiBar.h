@@ -113,6 +113,7 @@ class AiBar : public Component, private Timer {
   AiClient& client() { return *_client; }
   TextEditor& instructionEditor() { return _instruction; }
   TextButton& showPlaceButton() { return _showPlace; }
+  TextButton& applyButton() { return _apply; }
   TextButton& screenButton() { return _screenButton; }
   TextButton& wholeButton() { return _wholeButton; }
   const std::optional<Help::Answer>& lastAnswer() const { return _answer; }

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SANA 8BIT VST v3 体験版</title>
+<meta name="description" content="SANA 8BIT VST v3: a free chiptune synth (VST3 / AU / Standalone) with an AI helper that makes sounds from your words.">
+<link rel="icon" href="media/icon.png">
+<meta property="og:title" content="SANA 8BIT VST v3 (beta)">
+<meta property="og:description" content="A free chiptune synth with an AI helper. VST3 / AU / Standalone.">
+<meta property="og:image" content="https://m-masaki72.github.io/SANA_8BIT_VST/media/poster_ja.jpg">
+<style>
+  :root {
+    --shell: #4b3a86; --shell-dark: #2f2459; --shell-light: #6a57b0;
+    --lcd: #10251a; --lcd-ink: #7be08a; --lcd-dim: #3f7a4a;
+    --paper: #f3ecd8; --ink: #2b2140; --orange: #ffab5a;
+    --text: #f2eefc; --muted: #c9bfee;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text); line-height: 1.7;
+    font-family: "M PLUS 1p", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    background: var(--shell-dark) radial-gradient(circle at 20% 0%, var(--shell-light) 0, var(--shell) 35%, var(--shell-dark) 100%) fixed;
+  }
+  a { color: var(--orange); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  header { display: flex; align-items: center; gap: 14px; padding: 18px 0; }
+  header img { width: 44px; height: 44px; border-radius: 10px; }
+  header .name { font-weight: 800; letter-spacing: .04em; font-size: 1.15rem; }
+  header .tag { font-size: .75rem; background: var(--orange); color: var(--ink); padding: 2px 8px; border-radius: 99px; font-weight: 700; }
+  .lang { margin-left: auto; display: flex; background: var(--shell-dark); border-radius: 99px; padding: 3px; }
+  .lang button {
+    border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
+    padding: 4px 14px; border-radius: 99px; cursor: pointer;
+  }
+  .lang button[aria-pressed="true"] { background: var(--lcd); color: var(--lcd-ink); }
+  .hero { text-align: center; padding: 24px 0 8px; }
+  .hero h1 { font-size: clamp(1.7rem, 4.5vw, 2.8rem); line-height: 1.3; margin: 0 0 10px; }
+  .hero p { color: var(--muted); max-width: 680px; margin: 0 auto 22px; }
+  .bezel {
+    background: #1d1733; border-radius: 18px; padding: 14px; margin: 0 auto;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.08), 0 18px 40px rgba(0,0,0,.35);
+  }
+  .bezel video, .bezel img { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--lcd); }
+  .caption { font-size: .85rem; color: var(--muted); margin-top: 10px; text-align: center; }
+  .btn {
+    display: inline-block; text-decoration: none; font-weight: 800; color: var(--ink);
+    background: var(--orange); padding: 12px 26px; border-radius: 99px;
+    box-shadow: 0 4px 0 #b9702c; margin: 6px;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b9702c; }
+  .btn.sub { background: var(--paper); box-shadow: 0 4px 0 #b3a98d; }
+  section { padding: 40px 0 8px; }
+  h2 {
+    display: inline-block; background: var(--paper); color: var(--ink); font-size: 1.15rem;
+    padding: 4px 16px; border-radius: 4px; transform: rotate(-1deg); box-shadow: 0 3px 0 rgba(0,0,0,.25);
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--lcd); color: var(--lcd-ink); border-radius: 12px; padding: 16px 18px; border: 2px solid #24452f; }
+  .card h3 { margin: 0 0 6px; font-size: 1rem; }
+  .card p { margin: 0; color: #b9e9c1; font-size: .92rem; }
+  table { width: 100%; border-collapse: collapse; background: rgba(0,0,0,.18); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top; }
+  th { color: var(--muted); font-weight: 700; width: 22%; }
+  td a { font-weight: 700; }
+  .note { font-size: .9rem; color: var(--muted); }
+  ol, ul { padding-left: 1.3em; }
+  code { background: rgba(0,0,0,.3); padding: 1px 6px; border-radius: 4px; font-size: .88em; }
+  footer { padding: 40px 0; color: var(--muted); font-size: .85rem; text-align: center; }
+  [data-l="en"] { display: none; }
+  html[lang="en"] [data-l="ja"] { display: none; }
+  html[lang="en"] [data-l="en"] { display: revert; }
+  html[lang="en"] span[data-l="en"], html[lang="en"] a[data-l="en"] { display: inline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="media/icon.png" alt="">
+    <span class="name">SANA 8BIT VST</span>
+    <span class="tag">v3.0.0-beta1</span>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set="ja" aria-pressed="true">日本語</button>
+      <button type="button" data-set="en" aria-pressed="false">English</button>
+    </div>
+  </header>
+
+  <div class="hero">
+    <h1 data-l="ja">ことばで頼むと、<br>ピコピコ音ができる。</h1>
+    <h1 data-l="en">Describe a sound.<br>Get a chiptune patch.</h1>
+    <p data-l="ja">SANA 8BIT VST は無料のチップチューン音源（VST3 / AU / スタンドアローン）です。v3 では画面の右にいる SANA に「ボス戦の熱いリードにして！」と頼むと、案を 3 つ作ってくれます。聴き比べて、気に入ったら決定するだけ。</p>
+    <p data-l="en">SANA 8BIT VST is a free chiptune synth (VST3 / AU / Standalone). In v3, ask SANA on the right — "a hot lead for a boss battle" — and get three proposals. Audition them and keep the one you like.</p>
+    <div class="bezel" style="max-width: 960px">
+      <video id="demo" controls playsinline preload="metadata" poster="media/poster_ja.jpg" src="media/demo_ja.mp4"></video>
+    </div>
+    <div class="caption" data-l="ja">実際の AI サーバーの答えを、そのまま録画しています（音つき）。</div>
+    <div class="caption" data-l="en">Recorded from the app with a real answer from the AI server (with sound).</div>
+    <p style="margin-top: 22px">
+      <a class="btn" href="#download"><span data-l="ja">体験版をダウンロード</span><span data-l="en">Download the beta</span></a>
+      <a class="btn sub" href="https://github.com/m-masaki72/SANA_8BIT_VST"><span data-l="ja">GitHub で見る</span><span data-l="en">View on GitHub</span></a>
+    </p>
+  </div>
+
+  <section>
+    <h2><span data-l="ja">できること</span><span data-l="en">What it does</span></h2>
+    <div class="grid">
+      <div class="card">
+        <h3 data-l="ja">SANA に頼む</h3><h3 data-l="en">Ask SANA</h3>
+        <p data-l="ja">「もっと明るく」「エコーを少し」など、ことばで頼むと案を 3 つ。番号を押して聴き比べ、「戻す」でいつでも元の音へ。</p>
+        <p data-l="en">Ask in plain words ("brighter", "a little echo") and get three proposals. Click a number to audition; Undo always gets you back.</p>
+      </div>
+      <div class="card">
+        <h3 data-l="ja">形のタイルで波形づくり</h3><h3 data-l="en">Shape tiles</h3>
+        <p data-l="ja">音量・音程・波形・アルペジオを、行ごとのステップで描きます。タイルを押せば定番の形がすぐ入ります。</p>
+        <p data-l="en">Draw volume, pitch, wave and arpeggio as per-row steps. Click a tile for a classic shape.</p>
+      </div>
+      <div class="card">
+        <h3 data-l="ja">ゲーム機らしい回路</h3><h3 data-l="en">Chip circuits</h3>
+        <p data-l="ja">NES / GameBoy / PSG / C64 風の回路、コーラス、エコー、リバーブ。2 レイヤーを重ねて厚い音にも。</p>
+        <p data-l="en">NES / Game Boy / PSG / C64-style circuits, chorus, echo and reverb. Stack two layers for a thicker sound.</p>
+      </div>
+      <div class="card">
+        <h3 data-l="ja">80 のプリセット</h3><h3 data-l="en">80 presets</h3>
+        <p data-l="ja">リード・ベース・ドラム・効果音など 7 つのカテゴリ。自分の音もプリセットとして保存できます。</p>
+        <p data-l="en">Lead, bass, drums, SFX and more in 7 categories. Save your own sounds as presets too.</p>
+      </div>
+    </div>
+    <div class="bezel" style="margin-top: 24px">
+      <img id="shot" src="media/screen_ja.png" alt="SANA 8BIT VST v3" width="960" height="620" loading="lazy">
+    </div>
+  </section>
+
+  <section id="download">
+    <h2><span data-l="ja">ダウンロード（体験版）</span><span data-l="en">Download (beta)</span></h2>
+    <p class="note" data-l="ja">体験版です。不具合やご意見は <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a> へどうぞ。無料・オープンソース（AGPLv3）です。</p>
+    <p class="note" data-l="en">This is a beta. Please report bugs and ideas on <a href="https://github.com/m-masaki72/SANA_8BIT_VST/issues">GitHub Issues</a>. Free and open source (AGPLv3).</p>
+    <table>
+      <tr>
+        <th>Windows</th>
+        <td>
+          <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-3.0.0-Windows-x64-Setup.exe"><span data-l="ja">インストーラー（.exe）</span><span data-l="en">Installer (.exe)</span></a>
+          · <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-Windows-x64.zip">zip</a>
+          <div class="note" data-l="ja">VST3 とスタンドアローン（64bit）。署名していないので SmartScreen が出たら「詳細情報」→「実行」。</div>
+          <div class="note" data-l="en">VST3 and Standalone (64-bit). Not code-signed: if SmartScreen warns, click "More info" → "Run anyway".</div>
+        </td>
+      </tr>
+      <tr>
+        <th>macOS</th>
+        <td>
+          <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-3.0.0-macOS-Universal.pkg"><span data-l="ja">インストーラー（.pkg）</span><span data-l="en">Installer (.pkg)</span></a>
+          · <a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/download/v3.0.0-beta1/SANA_8bit_VST-macOS-Universal.zip">zip</a>
+          <div class="note" data-l="ja">VST3 / AU / スタンドアローン（Apple Silicon・Intel）。署名・公証していないので、右クリック →「開く」、または「システム設定 → プライバシーとセキュリティ → このまま開く」。</div>
+          <div class="note" data-l="en">VST3 / AU / Standalone (Apple Silicon and Intel). Not signed or notarized: right-click → "Open", or System Settings → Privacy &amp; Security → "Open Anyway".</div>
+        </td>
+      </tr>
+      <tr>
+        <th data-l="ja">すべてのファイル</th><th data-l="en">All files</th>
+        <td><a href="https://github.com/m-masaki72/SANA_8BIT_VST/releases/tag/v3.0.0-beta1"><span data-l="ja">リリースページ（変更点）</span><span data-l="en">Release page (what's new)</span></a></td>
+      </tr>
+    </table>
+  </section>
+
+  <section>
+    <h2><span data-l="ja">使いかた</span><span data-l="en">Getting started</span></h2>
+    <ol data-l="ja">
+      <li>DAW で SANA_8bit_VST を読み込むか、スタンドアローンを起動します。</li>
+      <li>上の PRESET で好きな音を選ぶか、右の SANA に「〜な音にして」と書いて「送る」。</li>
+      <li>案の番号を押して聴き比べ、「これにする」で決定。「ポルタメントはどこ？」のように聞くと場所も教えてくれます。</li>
+    </ol>
+    <ol data-l="en">
+      <li>Load SANA_8bit_VST in your DAW, or start the Standalone app.</li>
+      <li>Pick a sound with PRESET at the top, or write what you want to SANA on the right and press Send.</li>
+      <li>Click the proposal numbers to audition, then Keep. Ask "where is portamento?" and SANA shows you.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span data-l="ja">AI とプライバシー</span><span data-l="en">AI and privacy</span></h2>
+    <ul data-l="ja">
+      <li>サーバーに送るのは「送る」を押したときだけ：頼んだ文（200 文字まで）、範囲、今の音の設定（JSON）、匿名のランダム ID（1 日の回数制限だけに使います）。録音・プロジェクト・ファイル名は送りません。</li>
+      <li>サーバーは Anthropic の Claude API で案を作って返します。頼んだ文や音は保存しません。</li>
+      <li>1 台あたり 1 日 30 回まで。質問への答え、プロンプトのコピー／JSON の貼り付け、その他すべての機能はオフラインで使えます。</li>
+    </ul>
+    <ul data-l="en">
+      <li>Only <b>Send</b> contacts a server. It sends your request (up to 200 characters), the scope, the current sound as preset JSON and an anonymous random ID used only for the daily limit. No audio, projects or file names.</li>
+      <li>The server asks Anthropic's Claude API for the proposals and returns them. It does not store your request or the sound.</li>
+      <li>30 requests per install and day. Answers to questions, Copy prompt / Paste JSON and everything else work offline.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span data-l="ja">SANA 8BIT VST · 無料・オープンソース（AGPLv3）· </span>
+    <span data-l="en">SANA 8BIT VST · free and open source (AGPLv3) · </span>
+    <a href="https://github.com/m-masaki72/SANA_8BIT_VST">GitHub</a>
+    <br><span data-l="ja">紹介動画の解説の声: </span><span data-l="en">Narration voice in the Japanese video: </span><a href="https://voicevox.hiroshiba.jp/">VOICEVOX:四国めたん</a>
+  </footer>
+</div>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var video = document.getElementById("demo");
+    var shot = document.getElementById("shot");
+    function setLang(lang) {
+      root.lang = lang;
+      document.querySelectorAll(".lang button").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.dataset.set === lang));
+      });
+      document.title = lang === "ja" ? "SANA 8BIT VST v3 体験版" : "SANA 8BIT VST v3 (beta)";
+      var src = "media/demo_" + lang + ".mp4";
+      if (video.getAttribute("src") !== src) {
+        video.pause();
+        video.setAttribute("poster", "media/poster_" + lang + ".jpg");
+        video.setAttribute("src", src);
+        video.load();
+      }
+      shot.src = "media/screen_" + lang + ".png";
+      try { localStorage.setItem("sana-lang", lang); } catch (e) {}
+    }
+    document.querySelectorAll(".lang button").forEach(function (b) {
+      b.addEventListener("click", function () { setLang(b.dataset.set); });
+    });
+    var saved = null;
+    try { saved = localStorage.getItem("sana-lang"); } catch (e) {}
+    var lang = saved || (/^ja\b/i.test(navigator.language || "") ? "ja" : "en");
+    setLang(lang);
+  })();
+</script>
+</body>
+</html>

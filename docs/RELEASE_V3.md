@@ -10,9 +10,13 @@
 | `bash scripts/build.sh [ターゲット...]` | 手元でビルド（合言葉があれば署名を埋め込む）。既定はテストと Standalone |
 | `bash scripts/test.sh [分類] [--shots 保存先]` | テストだけビルドして回し、失敗と合計だけ出す（`--shots` で GUI の画面 PNG も書く） |
 | `bash scripts/standalone.sh [--no-build]` | Standalone を閉じてビルドし直し、開き直す |
+| `bash scripts/demo_video.sh [ja\|en]` | 約 1 分の紹介動画を作る（`scripts/demo/narration.py` で解説の字幕と声（日本語は VOICEVOX:四国めたん、エンジンは自動で起動）→ テストアプリで本物の画面の絵と音・場面の記録（AI の答えは `build/demo/answer_<lang>.json` にキャッシュ）→ `scripts/demo/compose.py` でズーム・枠・字幕・声を合わせて `site/media/demo_<lang>.mp4` と表紙。見直し用のコマは `build/demo/chk_<lang>_*.png`） |
+| `bash scripts/screenshots.sh` | README と配布ページの画面写真を撮り直す（`ScreenShot/`, `site/media/screen_<lang>.png`） |
+| `bash scripts/update.sh golden\|schema\|icon` | 基準データ（ゴールデン / スキーマ / アイコン）を作り直して差分を見せる |
+| `bash scripts/pages.sh` | 配布ページ `site/` を gh-pages へ出す（普通のコミット、初回は Pages を有効化） |
 | `bash scripts/check.sh` | コミット前の確認（C++ のテスト・clang の警告・サーバーのテスト） |
 | `bash scripts/ci.sh [ブランチ] [--installer]` | CI を回して、終わるまで待って結果を出す |
-| `./release.sh vX.Y.Z` | リリースの下書きを作る |
+| `./release.sh vX.Y.Z [ref] [--check] [--publish] [--prerelease]` | リリースの下書きを作る（インストーラー込み、4 つの添付を確かめる）。`--check` は作らずに確かめるだけ、`--publish` で公開（`--prerelease` で体験版扱い） |
 
 ## 1. PR をマージする
 
