@@ -282,9 +282,11 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
   addChildComponent(_enableLayer);
 
   _steps.onStep = [this](int dir) { changeStepCount(dir); };
-  _steps.minus().setTooltip(L("ステップを減らす（全部の行）", "Fewer steps (every row)"));
-  _steps.plus().setTooltip(L("ステップを増やす（全部の行）", "More steps (every row)"));
+  _steps.minus().setTooltip(L("この行のステップを減らす", "Fewer steps in this row"));
+  _steps.plus().setTooltip(L("この行のステップを増やす", "More steps in this row"));
   _speed.onStep = [this](int dir) { changeSpeed(dir); };
+  _speed.minus().setTooltip(L("この行をゆっくり", "Slower row"));
+  _speed.plus().setTooltip(L("この行を速く", "Faster row"));
   addAndMakeVisible(_steps);
   addAndMakeVisible(_speed);
   _release.onStep = [this](int dir) { changeRelease(dir); };
@@ -294,7 +296,6 @@ WavePage::WavePage(PluginProcessor& p, Places& places)
   for (int l = 0; l < Patch::LAYER_COUNT; ++l) {
     places.add(p.layerParameters()[(size_t)l]->Release, {Screen::Wave, Box::Count, l, L("音量", "Volume"), L("余韻", "Release")});
   }
-  places.add(p.voicingParameters.StepSpeed, {Screen::Wave, Box::Count, -1, L("ステップ", "Steps"), L("速さ", "Speed")});
 
   _bars.onEdit = [this](int step, int value, bool first) { editStep(step, value, first); };
   _bars.onStepClick = [this](int step, Rectangle<int> cell) { showShapeMenu(step, cell); };
@@ -344,8 +345,8 @@ void WavePage::selectRow(RowKind kind) {
 String WavePage::currentRowTitle() const { return rowTitle(_row); }
 
 int WavePage::length() const {
-  const int count = SimpleSteps::stepCount(_data);
-  return count > 0 ? count : SimpleSteps::DEFAULT_STEPS;
+  const auto& row = _data.layers[(size_t)_layer].table.row(_row);
+  return row.isEmpty() ? SimpleSteps::defaultsFor(_row).steps : (int)row.steps.size();
 }
 
 void WavePage::refreshFromPatch() {
@@ -369,9 +370,10 @@ void WavePage::refreshFromPatch() {
   _release.setVisible(_row == RowKind::Volume);
   _once.setEnabled(!empty);
 
-  // 棒に見えている数（この行の長さ。空の行なら全体の長さ）
-  const int count = row.isEmpty() ? SimpleSteps::stepCount(_data) : _bars.count();
-  _steps.setText(count > 0 ? String(count) : String("-"));
+  // この行のステップ数と速さ（空の行は、型を置く・描くときに使う既定を薄く出す）
+  _steps.setText(String(length()));
+  _steps.setEnabled(!empty);
+  _speed.setEnabled(!empty);
   refreshSpeed();
   refreshRelease();
   repaint(_hint);
@@ -398,13 +400,13 @@ void WavePage::refreshTiles(const Patch::Layer& layer) {
 }
 
 void WavePage::refreshSpeed() {
-  const float percent = _processor.voicingParameters.StepSpeed->get();
-  const double base = SimpleSteps::baseStepsPerSecond(_data);
-  if (base > 0.0) {
-    _speed.setText(String(roundToInt(base * (double)percent / 100.0)) + L(" 歩/秒", " steps/s"));
-  } else {
-    _speed.setText(String(roundToInt(percent)) + " %");
+  const auto& row = _data.layers[(size_t)_layer].table.row(_row);
+  if (!row.isEmpty() && row.length.tempoSync) {
+    _speed.setText("1/" + String(row.length.division));  // テンポに合わせる行は 1 小節の何分か
+    return;
   }
+  const int sps = row.isEmpty() ? SimpleSteps::defaultsFor(_row).stepsPerSecond : SimpleSteps::stepsPerSecond(row);
+  _speed.setText(String(sps) + L(" 歩/秒", " steps/s"));
 }
 
 namespace {
@@ -460,7 +462,11 @@ void WavePage::pickTile(int index) {
     if (index < 0 || index >= (int)tiles.size()) {
       return;
     }
+    const bool wasEmpty = layer.table.row(_row).isEmpty();
     SimpleSteps::applyWaveTile(layer, index, length());
+    if (wasEmpty) {
+      SimpleSteps::applyDefaultSpeed(layer.table.rows[(size_t)_row], _row);
+    }
     if (index < SimpleSteps::waveTileCount()) {
       _brush = index;
     }
@@ -475,9 +481,13 @@ void WavePage::pickTile(int index) {
       return;
     }
     auto& row = layer.table.rows[(size_t)_row];
+    const bool wasEmpty = row.isEmpty();
     const auto timing = row.length;
     row = SimpleSteps::makeTile(_row, index, length());
-    row.length = timing;
+    row.length = timing;  // 今の速さのまま。空の行からなら行の既定の速さ
+    if (wasEmpty) {
+      SimpleSteps::applyDefaultSpeed(row, _row);
+    }
     const auto name = L(tiles[(size_t)index].ja, tiles[(size_t)index].en);
     _patch.beginTransaction("Pattern: " + name);
     _patch.setLayerTable(_layer, layer.table);
@@ -502,33 +512,35 @@ void WavePage::setLoops(bool loop) {
 
 void WavePage::changeStepCount(int dir) {
   auto data = _patch.snapshot();
-  if (SimpleSteps::stepCount(data) == 0) {
-    return;  // 全部の行が空（伸ばす行が無い）
+  auto& table = data.layers[(size_t)_layer].table;
+  auto& row = table.rows[(size_t)_row];
+  if (row.isEmpty()) {
+    return;  // 空の行は型を置くか描いてから
   }
-  // 見えている行の数から 1 段動かし、全部の行をその数にそろえる
-  const auto& shown = data.layers[(size_t)_layer].table.row(_row);
-  const int current = shown.isEmpty() ? SimpleSteps::stepCount(data) : (int)shown.steps.size();
+  // 見えている行だけを 1 段動かす（ほかの行はそのまま）
+  const int current = (int)row.steps.size();
   const int next = SimpleSteps::nextStepCount(current, dir);
-  if (next == current && SimpleSteps::stepCount(data) == current) {
+  if (next == current) {
     return;
   }
-  SimpleSteps::setStepCount(data, next);
+  SimpleSteps::setRowStepCount(row, _row, next);
   _patch.beginTransaction("Steps: " + String(next));
-  _patch.setAll(data);
-  if (onStatus) {
-    onStatus(screenTitle(Screen::Wave) + String::fromUTF8(" \xe2\x80\xba ") + L("ステップ = ", "Steps = ") + String(next));
-  }
+  _patch.setLayerTable(_layer, table);
+  status(L("ステップ = ", "Steps = ") + String(next));
   refreshFromPatch();
 }
 
 void WavePage::changeSpeed(int dir) {
-  auto* param = _processor.voicingParameters.StepSpeed;
-  const float next = SimpleSteps::nextSpeed(param->get(), dir);
-  if (exactlyEqual(next, param->get())) {
+  auto data = _patch.snapshot();
+  auto& table = data.layers[(size_t)_layer].table;
+  auto& row = table.rows[(size_t)_row];
+  if (row.isEmpty() || !SimpleSteps::stepRowSpeed(row, dir)) {
     return;
   }
-  setParameter(param, next);  // 「いま触っている」はパラメータのジェスチャーから出る
-  refreshSpeed();
+  _patch.beginTransaction("Step speed");
+  _patch.setLayerTable(_layer, table);
+  refreshFromPatch();
+  status(L("速さ = ", "Speed = ") + _speed.text());
 }
 
 void WavePage::editStep(int step, int value, bool first) {
@@ -536,10 +548,14 @@ void WavePage::editStep(int step, int value, bool first) {
   auto& layer = data.layers[(size_t)_layer];
   auto& row = layer.table.rows[(size_t)_row];
   const int n = length();
+  const bool wasEmpty = row.isEmpty();
   if (_row == RowKind::Wave) {
     if (!SimpleSteps::paintWave(layer, step, SimpleSteps::waveTileShape(_brush), n)) {
       status(L("1 つのレイヤーで使える形は 4 種類までですわ", "Up to 4 shapes per layer"));
       return;
+    }
+    if (wasEmpty) {
+      SimpleSteps::applyDefaultSpeed(row, _row);
     }
     if (first) {
       _patch.beginTransaction("Paint wave");
@@ -549,8 +565,9 @@ void WavePage::editStep(int step, int value, bool first) {
     status(L("ステップ ", "Step ") + String(step + 1));
     return;
   }
-  if (row.isEmpty()) {
+  if (wasEmpty) {
     StepEdit::setLength(row, _row, n);
+    SimpleSteps::applyDefaultSpeed(row, _row);
   }
   if (step < 0 || step >= (int)row.steps.size()) {
     return;
@@ -744,11 +761,11 @@ void LayerFilterPanel::setBrightness(int value, bool first) {
   if (SimpleSteps::brightness(row) == value) {
     return;
   }
-  const int count = SimpleSteps::stepCount(data);
+  const int count = row.isEmpty() ? SimpleSteps::DEFAULT_STEPS : (int)row.steps.size();
   if (first) {
     _patch.beginTransaction("Brightness");
   }
-  SimpleSteps::setBrightness(row, value, count > 0 ? count : SimpleSteps::DEFAULT_STEPS);
+  SimpleSteps::setBrightness(row, value, count);
   _patch.setLayerTable(_layer, table);
   _brightness.setValue((float)value);
   if (onStatus) {
@@ -1196,7 +1213,9 @@ SettingsPage::SettingsPage(PluginProcessor& p, Places& places) {
                              {{p.voicingParameters.VoicingSwitch, L("鳴らし方", "Voicing"), ""},
                               {p.voicingParameters.StepTime, L("ポルタメント", "Portamento"), "sec"},
                               {p.optionsParameters.PitchStandard, L("チューニング", "Tuning"), "Hz"},
-                              {p.optionsParameters.PitchBendRange, L("ベンド幅", "Bend range"), ""}}));
+                              {p.optionsParameters.PitchBendRange, L("ベンド幅", "Bend range"), ""},
+                              // 行ごとの速さ（「波形をつくる」）に全部まとめて掛ける倍率
+                              {p.voicingParameters.StepSpeed, L("全体の速さ", "Step speed"), "%"}}));
   // ポルタメントの時間は、鳴らし方が PORTAMENTO のときだけ効く
   _panels.back()->setCondition(1, [voicing = p.voicingParameters.VoicingSwitch] {
     return voicing->getIndex() == VOICING_PORTAMENTO;

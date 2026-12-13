@@ -1,6 +1,9 @@
 // 簡単にした編集（SimpleSteps: ステップ数・速さ・型・波形・明るさ）と、チャットのヘルプ（Help）のテスト
 #include <JuceHeader.h>
 
+#include <algorithm>
+#include <iterator>
+
 #include "DSP/SimpleSteps.h"
 #include "GUI/Help.h"
 
@@ -20,10 +23,28 @@ class SimpleStepsTests : public UnitTest {
       expectEquals(SimpleSteps::nextStepCount(4, -1), 4);
       expectEquals(SimpleSteps::nextStepCount(10, +1), 16, "an odd count goes to the next choice up");
       expectEquals(SimpleSteps::nextStepCount(10, -1), 8);
-      expectEquals(SimpleSteps::nextSpeed(100.0f, +1), 200.0f);
-      expectEquals(SimpleSteps::nextSpeed(100.0f, -1), 50.0f);
-      expectEquals(SimpleSteps::nextSpeed(400.0f, +1), 400.0f);
-      expectEquals(SimpleSteps::nextSpeed(25.0f, -1), 25.0f);
+      expectEquals(SimpleSteps::nextSpeed(60, +1), 90);
+      expectEquals(SimpleSteps::nextSpeed(60, -1), 45);
+      expectEquals(SimpleSteps::nextSpeed(120, +1), 120);
+      expectEquals(SimpleSteps::nextSpeed(10, -1), 10);
+      expectEquals(SimpleSteps::nextSpeed(50, +1), 60, "a speed between choices goes to the next choice");
+      expectEquals(SimpleSteps::nextDivision(16, +1), 32);
+      expectEquals(SimpleSteps::nextDivision(4, -1), 4);
+
+      Row row;
+      row.steps = {1, 2, 3};
+      expectEquals(SimpleSteps::stepsPerSecond(row), 60, "a new row is one chip frame per step");
+      SimpleSteps::applyDefaultSpeed(row, RowKind::Volume);
+      expectEquals(SimpleSteps::stepsPerSecond(row), SimpleSteps::defaultsFor(RowKind::Volume).stepsPerSecond);
+      expect(SimpleSteps::stepRowSpeed(row, +1));
+      expectEquals(SimpleSteps::stepsPerSecond(row), SimpleSteps::nextSpeed(SimpleSteps::defaultsFor(RowKind::Volume).stepsPerSecond, +1));
+      row.length.ms = 1000.0f / 120.0f;
+      expect(!SimpleSteps::stepRowSpeed(row, +1), "already the fastest");
+      for (const auto kind : SimpleSteps::ROWS) {
+        const auto d = SimpleSteps::defaultsFor(kind);
+        expect(std::find(std::begin(SimpleSteps::STEP_COUNTS), std::end(SimpleSteps::STEP_COUNTS), d.steps) != std::end(SimpleSteps::STEP_COUNTS));
+        expect(std::find(std::begin(SimpleSteps::SPEEDS), std::end(SimpleSteps::SPEEDS), d.stepsPerSecond) != std::end(SimpleSteps::SPEEDS));
+      }
     }
 
     beginTest("Every tile matches itself at every step count");
@@ -45,24 +66,25 @@ class SimpleStepsTests : public UnitTest {
       }
     }
 
-    beginTest("Changing the step count keeps tiles and loops, and skips empty rows");
+    beginTest("Changing a row's step count keeps its tile, loop and speed, and skips empty rows");
     {
-      Patch::Data data;
-      expectEquals(SimpleSteps::stepCount(data), 0);
-      auto& table = data.layers[0].table;
-      table.rows[(size_t)RowKind::Volume] = SimpleSteps::makeTile(RowKind::Volume, 3, 16);  // Tremolo（くり返す）
-      table.rows[(size_t)RowKind::Pitch] = SimpleSteps::makeTile(RowKind::Pitch, 1, 16);
-      table.rows[(size_t)RowKind::Arpeggio].steps = {0, 1, 2, 3, 4, 5};  // 型でない行
-      expectEquals(SimpleSteps::stepCount(data), 16);
-      SimpleSteps::setStepCount(data, 8);
-      expectEquals(SimpleSteps::stepCount(data), 8);
-      expectEquals(SimpleSteps::matchTile(RowKind::Volume, table.row(RowKind::Volume)), 3);
-      expect(SimpleSteps::loops(table.row(RowKind::Volume)));
-      expectEquals(SimpleSteps::matchTile(RowKind::Pitch, table.row(RowKind::Pitch)), 1);
-      expectEquals((int)table.row(RowKind::Arpeggio).steps.size(), 8);
-      expectEquals(table.row(RowKind::Arpeggio).at(7), 5, "the last step is held");
-      expect(table.row(RowKind::Cutoff).isEmpty());
-      expect(data.layers[1].table.row(RowKind::Volume).isEmpty());
+      StepTable::Table table;
+      auto& volume = table.rows[(size_t)RowKind::Volume];
+      volume = SimpleSteps::makeTile(RowKind::Volume, 3, 16);  // Tremolo（くり返す）
+      volume.length.ms = 1000.0f / 30.0f;
+      auto& arp = table.rows[(size_t)RowKind::Arpeggio];
+      arp.steps = {0, 1, 2, 3, 4, 5};  // 型でない行
+      SimpleSteps::setRowStepCount(volume, RowKind::Volume, 8);
+      expectEquals((int)volume.steps.size(), 8);
+      expectEquals(SimpleSteps::matchTile(RowKind::Volume, volume), 3);
+      expect(SimpleSteps::loops(volume));
+      expectEquals(SimpleSteps::stepsPerSecond(volume), 30, "the speed is kept");
+      SimpleSteps::setRowStepCount(arp, RowKind::Arpeggio, 8);
+      expectEquals((int)arp.steps.size(), 8);
+      expectEquals(arp.at(7), 5, "the last step is held");
+      auto& cutoff = table.rows[(size_t)RowKind::Cutoff];
+      SimpleSteps::setRowStepCount(cutoff, RowKind::Cutoff, 8);
+      expect(cutoff.isEmpty());
     }
 
     beginTest("Repeat on and off");

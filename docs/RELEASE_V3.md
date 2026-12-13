@@ -8,6 +8,8 @@
 | `bash server/publish.sh` | サーバーのテスト → `.dev.vars` の API キーと署名の合言葉を Cloudflare と GitHub に登録（合言葉がなければ作る）→ 公開。何度実行してもよい。コードだけなら `--no-secrets` |
 | `bash server/eval.sh` | AI の評価（料金がかかる。およそ $0.5/回） |
 | `bash scripts/build.sh [ターゲット...]` | 手元でビルド（合言葉があれば署名を埋め込む）。既定はテストと Standalone |
+| `bash scripts/test.sh [分類] [--shots 保存先]` | テストだけビルドして回し、失敗と合計だけ出す（`--shots` で GUI の画面 PNG も書く） |
+| `bash scripts/standalone.sh [--no-build]` | Standalone を閉じてビルドし直し、開き直す |
 | `bash scripts/check.sh` | コミット前の確認（C++ のテスト・clang の警告・サーバーのテスト） |
 | `bash scripts/ci.sh [ブランチ] [--installer]` | CI を回して、終わるまで待って結果を出す |
 | `./release.sh vX.Y.Z` | リリースの下書きを作る |

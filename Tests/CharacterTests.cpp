@@ -18,6 +18,61 @@ using sana_gui::Pose;
 namespace {
 String builtInJson() { return String::fromUTF8(BinaryData::lines_json, BinaryData::lines_jsonSize); }
 
+// アプリのアイコン（Resources/icon/sana_icon.png, CMake の ICON_BIG）: ふだんの絵（Idle）を
+// 紫の筐体・緑の画面の決まった色で 1024 px に描き、下に矩形波を添える。テーマには従わない
+Image drawAppIcon() {
+  constexpr int SIZE = 1024;
+  constexpr int PIXEL = 40;
+  constexpr int TOP_ROW = 4;  // 肩のボタンから
+  constexpr int ROWS = 12;    // 筐体の下の縁まで
+  Image image(Image::ARGB, SIZE, SIZE, true);
+  Graphics g(image);
+
+  const auto plate = Rectangle<float>(0.0f, 0.0f, (float)SIZE, (float)SIZE).reduced(8.0f);
+  g.setColour(Colour(0xff1a1530));
+  g.fillRoundedRectangle(plate, 200.0f);
+  g.setColour(Colour(0xff2a2448));
+  g.drawRoundedRectangle(plate.reduced(20.0f), 180.0f, 12.0f);
+
+  const auto colourFor = [](juce_wchar c) -> std::optional<Colour> {
+    switch (c) {
+      case 'o': return Colour(0xff2b1f4f);  // 縁
+      case 'k': return Colour(0xff8c6fd8);  // 筐体
+      case 'n': return Colour(0xffb9a6f2);  // 肩のボタン
+      case 'a': return Colour(0xff3a2c68);  // 十字キー
+      case 'm': return Colour(0xff5b479c);  // ボタン・スピーカー
+      case 's': return Colour(0xff7be08a);  // 画面
+      case 'g': return Colour(0xffc4f7cb);  // 画面の光
+      case 'e': return Colour(0xff1d2b22);  // 顔
+      case 'c': return Colour(0xffe08a70);  // ほお
+      default: return std::nullopt;
+    }
+  };
+  const auto rows = CharacterView::sprite(Pose::Idle, 0);
+  const int waveRows = 3;
+  const int left = (SIZE - PIXEL * CharacterView::SPRITE_SIZE) / 2;
+  const int top = (SIZE - PIXEL * (ROWS + 1 + waveRows)) / 2;
+  for (int y = 0; y < ROWS; ++y) {
+    for (int x = 0; x < CharacterView::SPRITE_SIZE; ++x) {
+      if (const auto colour = colourFor(rows[TOP_ROW + y][x])) {
+        g.setColour(*colour);
+        g.fillRect(left + x * PIXEL, top + y * PIXEL, PIXEL, PIXEL);
+      }
+    }
+  }
+  // 矩形波（高 → 低を 4 歩ずつ）
+  g.setColour(Colour(0xffffab5a));
+  const int waveTop = top + (ROWS + 1) * PIXEL;
+  for (int x = 0; x < CharacterView::SPRITE_SIZE; ++x) {
+    const bool high = (x / 4) % 2 == 0;
+    g.fillRect(left + x * PIXEL, waveTop + (high ? 0 : (waveRows - 1) * PIXEL), PIXEL, PIXEL);
+    if (x % 4 == 0 && x > 0) {
+      g.fillRect(left + x * PIXEL, waveTop, PIXEL, PIXEL * waveRows);
+    }
+  }
+  return image;
+}
+
 std::bitset<128> keys(std::initializer_list<int> notes) {
   std::bitset<128> held;
   for (const int n : notes) {
@@ -270,6 +325,23 @@ class CharacterTests : public UnitTest {
         }
         expect(CharacterView::sprite(pose, 0) != CharacterView::sprite(pose, 1));  // 動く
       }
+    }
+
+    beginTest("The app icon is drawn from the sprite (SANA_UPDATE_ICON=1 rewrites it)");
+    {
+      const auto icon = drawAppIcon();
+      expectEquals(icon.getWidth(), 1024);
+      const auto file =
+          File(SANA_TESTS_DIR).getParentDirectory().getChildFile("Resources").getChildFile("icon").getChildFile("sana_icon.png");
+      if (SystemStats::getEnvironmentVariable("SANA_UPDATE_ICON", {}) == "1") {
+        TemporaryFile temp(file);
+        {
+          FileOutputStream out(temp.getFile());
+          expect(out.openedOk() && PNGImageFormat().writeImageToStream(icon, out));
+        }
+        expect(temp.overwriteTargetFileWithTemporary());
+      }
+      expect(file.existsAsFile());
     }
 
     beginTest("The view only runs while visible and draws every pose");

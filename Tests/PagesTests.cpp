@@ -90,16 +90,17 @@ class PagesTests : public UnitTest {
       expect(patch.undo());
       expect(SimpleSteps::loops(patch.snapshot().layers[0].table.row(RowKind::Volume)));
 
-      const int count = SimpleSteps::stepCount(patch.snapshot());
+      auto volumeSize = [&patch] { return (int)patch.snapshot().layers[0].table.row(RowKind::Volume).steps.size(); };
+      const int count = volumeSize();
       patch.undoManager().clearUndoHistory();
       page.changeStepCount(+1);
       const int next = SimpleSteps::nextStepCount(count, +1);
-      expectEquals(SimpleSteps::stepCount(patch.snapshot()), next);
+      expectEquals(volumeSize(), next);
       expect(page.stepsControl().text() == String(next));
       expectEquals(SimpleSteps::matchTile(RowKind::Volume, patch.snapshot().layers[0].table.row(RowKind::Volume)), 3,
                    "the pattern keeps its shape");
       expect(patch.undo());
-      expectEquals(SimpleSteps::stepCount(patch.snapshot()), count);
+      expectEquals(volumeSize(), count);
       render(page);
     }
 
@@ -229,20 +230,68 @@ class PagesTests : public UnitTest {
       render(bars);
     }
 
-    beginTest("Wave page: the speed stepper moves the step speed parameter");
+    beginTest("Wave page: steps and speed belong to the shown row, empty rows start from the row's defaults");
     {
       PluginProcessor p;
       sana_gui::Places places;
       sana_gui::WavePage page(p, places);
       page.setBounds(0, 0, 570, 420);
-      expectEquals(p.voicingParameters.StepSpeed->get(), 100.0f);
+      auto& patch = p.getPatch();
+      patch.setLayerTable(0, StepTable::Table{});
+      auto rowOf = [&patch](RowKind kind) { return patch.snapshot().layers[0].table.row(kind); };
+
+      // 空の行は既定（行ごとに違う）を出し、◂ ▸ は効かない
+      for (const auto kind : SimpleSteps::ROWS) {
+        page.selectRow(kind);
+        const auto d = SimpleSteps::defaultsFor(kind);
+        expectEquals(page.stepsControl().text(), String(d.steps));
+        expect(page.speedControl().text().startsWith(String(d.stepsPerSecond) + " "), page.speedControl().text());
+        expect(!page.speedControl().isEnabled());
+      }
+      expect(SimpleSteps::defaultsFor(RowKind::Volume).stepsPerSecond != SimpleSteps::defaultsFor(RowKind::Pitch).stepsPerSecond);
+      page.selectRow(RowKind::Arpeggio);
+      page.changeStepCount(+1);
       page.changeSpeed(+1);
-      expectEquals(p.voicingParameters.StepSpeed->get(), 200.0f);
+      expect(rowOf(RowKind::Arpeggio).isEmpty());
+
+      // 型を置くと既定の数・速さで作る
+      page.selectRow(RowKind::Volume);
+      page.pickTile(1);
+      expectEquals((int)rowOf(RowKind::Volume).steps.size(), SimpleSteps::defaultsFor(RowKind::Volume).steps);
+      expectEquals(SimpleSteps::stepsPerSecond(rowOf(RowKind::Volume)), SimpleSteps::defaultsFor(RowKind::Volume).stepsPerSecond);
+      page.selectRow(RowKind::Arpeggio);
+      page.pickTile(1);
+      expectEquals((int)rowOf(RowKind::Arpeggio).steps.size(), SimpleSteps::defaultsFor(RowKind::Arpeggio).steps);
+
+      // 速さとステップ数はこの行だけ（Undo 1 回ずつ）
+      patch.undoManager().clearUndoHistory();
+      const int arpSps = SimpleSteps::stepsPerSecond(rowOf(RowKind::Arpeggio));
+      page.changeSpeed(-1);
+      expectEquals(SimpleSteps::stepsPerSecond(rowOf(RowKind::Arpeggio)), SimpleSteps::nextSpeed(arpSps, -1));
       expect(page.speedControl().text().contains("steps/s"), page.speedControl().text());
-      page.changeSpeed(-1);
-      page.changeSpeed(-1);
-      expectEquals(p.voicingParameters.StepSpeed->get(), 50.0f);
-      expect(places.count(p.voicingParameters.StepSpeed) == 1);
+      expectEquals(SimpleSteps::stepsPerSecond(rowOf(RowKind::Volume)), SimpleSteps::defaultsFor(RowKind::Volume).stepsPerSecond);
+      page.changeStepCount(+1);
+      expectEquals((int)rowOf(RowKind::Arpeggio).steps.size(), SimpleSteps::nextStepCount(SimpleSteps::defaultsFor(RowKind::Arpeggio).steps, +1));
+      expectEquals((int)rowOf(RowKind::Volume).steps.size(), SimpleSteps::defaultsFor(RowKind::Volume).steps, "other rows stay");
+      expect(patch.undo());
+      expect(patch.undo());
+      expectEquals(SimpleSteps::stepsPerSecond(rowOf(RowKind::Arpeggio)), arpSps);
+      expect(!patch.undo());
+
+      // テンポに合わせる行は 1 小節の何分かで動く
+      auto table = patch.snapshot().layers[0].table;
+      auto& synced = table.rows[(size_t)RowKind::Arpeggio];
+      synced.length.tempoSync = true;
+      synced.length.division = 16;
+      patch.setLayerTable(0, table);
+      page.refreshFromPatch();
+      expectEquals(page.speedControl().text(), String("1/16"));
+      page.changeSpeed(+1);
+      expectEquals(rowOf(RowKind::Arpeggio).length.division, 32);
+      expect(rowOf(RowKind::Arpeggio).length.tempoSync);
+
+      // 全体の倍率は「設定」画面へ
+      expectEquals(places.count(p.voicingParameters.StepSpeed), 0);
     }
 
     beginTest("Wave page: the release stepper moves the shown layer's release");
@@ -588,7 +637,7 @@ class PagesTests : public UnitTest {
       const auto data = p.getPatch().snapshot();
       const int next = SimpleSteps::nextStepCount(4, +1);
       expectEquals((int)data.layers[0].table.row(RowKind::Pitch).steps.size(), next);
-      expectEquals((int)data.layers[0].table.row(RowKind::Volume).steps.size(), next, "every row follows");
+      expectEquals((int)data.layers[0].table.row(RowKind::Volume).steps.size(), 16, "the other rows keep their count");
 
       // L2 がオフなら「オンにする」が出て、押すとオン（Undo 1 回）
       sana_test::setParam(p, "L2_LAYER_ENABLE", 0.0f);

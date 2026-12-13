@@ -145,14 +145,66 @@ std::vector<int> usedSlots(const Row& wave) {
 }  // namespace
 
 //==============================================================================
-int stepCount(const Patch::Data& data) {
-  int count = 0;
-  for (const auto& layer : data.layers) {
-    for (const auto& row : layer.table.rows) {
-      count = juce::jmax(count, (int)row.steps.size());
+RowDefault defaultsFor(RowKind kind) {
+  switch (kind) {
+    case RowKind::Volume: return {16, 30};    // 約 0.5 秒の音量の形
+    case RowKind::Pitch: return {16, 60};     // 音程は細かく
+    case RowKind::Wave: return {8, 60};       // 形の切り替えは鳴り始めの短い間
+    case RowKind::Arpeggio: return {8, 60};   // 1 フレームごとの速いアルペジオ
+    case RowKind::Cutoff: break;
+  }
+  return {DEFAULT_STEPS, 60};
+}
+
+namespace {
+template <typename T, size_t N>
+int nextChoice(const T (&choices)[N], double value, int dir) {
+  const int n = (int)N;
+  int nearest = 0;
+  for (int i = 1; i < n; ++i) {
+    if (std::abs(std::log((double)choices[i] / value)) < std::abs(std::log((double)choices[nearest] / value))) {
+      nearest = i;
     }
   }
-  return count;
+  // 段の間にいるなら、動かす向きの次の段へ
+  if (dir > 0 && (double)choices[nearest] > value * 1.001) {
+    return (int)choices[nearest];
+  }
+  if (dir < 0 && (double)choices[nearest] < value * 0.999) {
+    return (int)choices[nearest];
+  }
+  return (int)choices[juce::jlimit(0, n - 1, nearest + dir)];
+}
+}  // namespace
+
+int stepsPerSecond(const Row& row) { return row.length.tempoSync ? 0 : juce::roundToInt(1.0 / row.length.seconds(0.0)); }
+
+int nextSpeed(int sps, int dir) { return nextChoice(SPEEDS, (double)juce::jmax(1, sps), dir); }
+
+int nextDivision(int division, int dir) { return nextChoice(DIVISIONS, (double)juce::jmax(1, division), dir); }
+
+bool stepRowSpeed(Row& row, int dir) {
+  auto& length = row.length;
+  if (length.tempoSync) {
+    const int next = nextDivision(length.division, dir);
+    if (next == length.division) {
+      return false;
+    }
+    length.division = next;
+    return true;
+  }
+  const double now = 1.0 / length.seconds(0.0);
+  const int next = nextChoice(SPEEDS, now, dir);
+  if (std::abs((double)next - now) < 0.01) {
+    return false;
+  }
+  length.ms = 1000.0f / (float)next;
+  return true;
+}
+
+void applyDefaultSpeed(Row& row, RowKind kind) {
+  row.length = StepTable::StepLength{};
+  row.length.ms = 1000.0f / (float)defaultsFor(kind).stepsPerSecond;
 }
 
 int nextStepCount(int count, int dir) {
@@ -173,62 +225,28 @@ int nextStepCount(int count, int dir) {
   return STEP_COUNTS[juce::jlimit(0, n - 1, nearest + dir)];
 }
 
-void setStepCount(Patch::Data& data, int count) {
+void setRowStepCount(Row& row, RowKind kind, int count) {
   count = juce::jlimit(1, StepTable::STEP_MAX, count);
-  for (auto& layer : data.layers) {
-    for (int k = 0; k < StepTable::ROW_COUNT; ++k) {
-      const auto kind = (RowKind)k;
-      auto& row = layer.table.rows[(size_t)k];
-      if (row.isEmpty() || (int)row.steps.size() == count) {
-        continue;
-      }
-      const auto length = row.length;
-      const bool loop = loops(row);
-      const int tile = kind == RowKind::Wave ? -1 : matchTile(kind, row);
-      if (tile >= 0) {  // 空の行は飛ばしたので「なし」は来ない
-        row = makeTile(kind, tile, count);
-        if (loops(row) != loop) {
-          setLoops(row, kind, loop);
-        }
-      } else {
-        // 最後のステップをのばすか切る。行全体のループは新しい長さでも行全体にする
-        const int oldLast = row.lastIndex();
-        StepEdit::setLength(row, kind, count);
-        if (loop && row.loopStart == 0 && (row.loopEnd == oldLast || row.loopEnd < 0)) {
-          setLoops(row, kind, true);
-        }
-      }
-      row.length = length;
+  if (row.isEmpty() || (int)row.steps.size() == count) {
+    return;
+  }
+  const auto length = row.length;
+  const bool loop = loops(row);
+  const int tile = kind == RowKind::Wave ? -1 : matchTile(kind, row);
+  if (tile >= 0) {  // 空の行は飛ばしたので「なし」は来ない
+    row = makeTile(kind, tile, count);
+    if (loops(row) != loop) {
+      setLoops(row, kind, loop);
+    }
+  } else {
+    // 最後のステップをのばすか切る。行全体のループは新しい長さでも行全体にする
+    const int oldLast = row.lastIndex();
+    StepEdit::setLength(row, kind, count);
+    if (loop && row.loopStart == 0 && (row.loopEnd == oldLast || row.loopEnd < 0)) {
+      setLoops(row, kind, true);
     }
   }
-}
-
-float nextSpeed(float percent, int dir) {
-  const int n = (int)std::size(SPEEDS);
-  int nearest = 0;
-  for (int i = 1; i < n; ++i) {
-    if (std::abs(std::log(SPEEDS[i] / percent)) < std::abs(std::log(SPEEDS[nearest] / percent))) {
-      nearest = i;
-    }
-  }
-  if (dir > 0 && SPEEDS[nearest] > percent * 1.001f) {
-    return SPEEDS[nearest];
-  }
-  if (dir < 0 && SPEEDS[nearest] < percent * 0.999f) {
-    return SPEEDS[nearest];
-  }
-  return SPEEDS[juce::jlimit(0, n - 1, nearest + dir)];
-}
-
-double baseStepsPerSecond(const Patch::Data& data) {
-  for (const auto& layer : data.layers) {
-    for (const auto& row : layer.table.rows) {
-      if (!row.isEmpty()) {
-        return row.length.tempoSync ? 0.0 : 1.0 / row.length.seconds(0.0);
-      }
-    }
-  }
-  return 1.0 / StepTable::StepLength{}.seconds(0.0);
+  row.length = length;
 }
 
 bool loops(const Row& row) { return row.hasLoop(); }

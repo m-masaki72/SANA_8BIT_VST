@@ -28,9 +28,15 @@ if [ -z "$id" ]; then
 fi
 echo "run: $id  https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner)/actions/runs/$id"
 
-while [ "$(gh run view "$id" --json status --jq .status)" != "completed" ]; do
+# gh の案内文（stderr）は毎回同じなので捨てる
+while [ "$(gh run view "$id" --json status --jq .status 2>/dev/null)" != "completed" ]; do
   sleep 60
 done
-gh run view "$id" --json conclusion,jobs --jq '.conclusion, (.jobs[] | "  " + .name + ": " + .conclusion)'
-gh run view "$id" --log 2>/dev/null | grep -E "Total: [0-9]+ test cases|\[FAIL\]|!!!|error C|error:" | head -20 || true
-[ "$(gh run view "$id" --json conclusion --jq .conclusion)" = "success" ]
+gh run view "$id" --json conclusion,jobs --jq '.conclusion, (.jobs[] | "  " + .name + ": " + .conclusion)' 2>/dev/null
+if [ "$(gh run view "$id" --json conclusion --jq .conclusion 2>/dev/null)" = "success" ]; then
+  gh run view "$id" --log 2>/dev/null | grep -oE "Total: [0-9]+ test cases.*" | head -4 || true
+  exit 0
+fi
+# 失敗したジョブのログから、落ちたテストとコンパイルエラーだけを出す
+gh run view "$id" --log-failed 2>/dev/null | grep -E "Total: [0-9]+ test cases|\[FAIL\]|!!!|error C|error:" | cut -c1-300 | head -30 || true
+exit 1
