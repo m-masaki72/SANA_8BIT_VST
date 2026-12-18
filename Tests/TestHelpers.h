@@ -10,7 +10,11 @@
 
 namespace sana_test {
 
+// ホストに出していないパラメータ（v2 のつまみ）も探す
 inline RangedAudioParameter* findParam(AudioProcessor& processor, const String& paramID) {
+  if (auto* plugin = dynamic_cast<PluginProcessor*>(&processor)) {
+    return plugin->findParameter(paramID);
+  }
   for (auto* p : processor.getParameters()) {
     if (auto* ranged = dynamic_cast<RangedAudioParameter*>(p)) {
       if (ranged->paramID == paramID) {

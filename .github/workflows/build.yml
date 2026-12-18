@@ -15,24 +15,48 @@ on:
         default: true
         type: boolean
       validate:
-        description: 'Run unit tests and pluginval / auval'
+        description: 'Run unit tests and pluginval / auval (and the installer install/uninstall test)'
+        required: false
+        default: true
+        type: boolean
+      build_installer:
+        description: 'Build the installers (Windows: Inno Setup, macOS: unsigned .pkg)'
         required: false
         default: true
         type: boolean
       release_tag:
-        description: 'Create a draft GitHub Release with this tag (e.g. v2.1.0). Empty = no release'
+        description: 'Create a draft GitHub Release with this tag (e.g. v3.0.0). Empty = no release'
         required: false
         default: ''
         type: string
 
 env:
-  # JUCE 7.0.9 は macOS 15 SDK でビルド不可（CGWindowListCreateImage 廃止）のため 7系の最新に固定
-  JUCE_VERSION: 7.0.14-security
+  # JUCE 8 系の最新（ローカルの ./JUCE と揃える）
+  JUCE_VERSION: 8.0.17-security
   PLUGIN_TARGET: SANA_8bit_VST
   TEST_TARGET: SANA_8bit_Tests
   PLUGINVAL_STRICTNESS: 5
 
 jobs:
+  # AI サーバー（server/）の型検査とテスト（モックの Claude API。API キーは使わない）
+  server:
+    if: ${{ inputs.validate }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: server/package-lock.json
+    - run: npm ci
+    - run: npm run typecheck
+    - run: npm test
+
   build-windows:
     if: ${{ inputs.build_windows }}
     runs-on: windows-latest
@@ -49,7 +73,9 @@ jobs:
       run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
 
     - name: Configure CMake
-      run: cmake -B build -A x64   # ランナーにある最新の Visual Studio を自動選択
+      env:
+        SANA_APP_SECRET: ${{ secrets.SANA_APP_SECRET }}   # AI サーバーへの署名の合言葉（未設定なら署名なしのビルド）
+      run: cmake -B build -A x64 -DSANA_WARNINGS_AS_ERRORS=ON   # ランナーにある最新の Visual Studio を自動選択
 
     - name: Build
       run: cmake --build build --config Release --parallel
@@ -66,7 +92,7 @@ jobs:
       run: |
         vst3=$(find build -path "*Release/VST3*" -maxdepth 5 -name "*.vst3" -type d | head -n 1)
         curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
-        unzip -q -o pluginval.zip -d pluginval
+        7z x -y -opluginval pluginval.zip > /dev/null  # Windows のランナーには unzip が無いことがある
         ./pluginval/pluginval.exe --strictness-level "$PLUGINVAL_STRICTNESS" --skip-gui-tests \
           --validate-in-process --timeout-ms 300000 --validate "$vst3"
 
@@ -77,7 +103,7 @@ jobs:
         cp -r "$art"/VST3/*.vst3 dist/VST3/
         cp "$art"/Standalone/*.exe dist/Standalone/
         cp -r PreBuilds/WAVE_FORM_SAMPLES dist/
-        cp LICENSE README.md dist/
+        cp LICENSE README.md THIRD_PARTY_NOTICES.txt dist/
 
     - name: Upload Windows artifacts
       uses: actions/upload-artifact@v4
@@ -85,10 +111,39 @@ jobs:
         name: SANA_8bit_VST-Windows-x64
         path: dist/
 
+    # バージョンは CMakeLists.txt の project(... VERSION x.y.z) から取る（手で二重管理しない）
+    - name: Build installer
+      if: ${{ inputs.build_installer }}
+      run: |
+        iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+        if [ ! -f "$iscc" ]; then
+          choco install innosetup -y --no-progress
+        fi
+        version=$(grep -oE '^project\([A-Za-z0-9_]+ VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')
+        echo "installer version: $version"
+        MSYS_NO_PATHCONV=1 "$iscc" /Q "/DAppVersion=$version" "/DDistDir=$(cygpath -w "$PWD/dist")" \
+          "/DOutputDir=$(cygpath -w "$PWD/dist-installer")" installer/windows/SANA_8bit_VST.iss
+        ls -la dist-installer
+
+    - name: Test installer (install / upgrade / uninstall)
+      if: ${{ inputs.build_installer && inputs.validate }}
+      run: bash installer/windows/test_installer.sh "$(ls dist-installer/*-Setup.exe | head -n 1)" dist
+
+    - name: Upload Windows installer
+      if: ${{ inputs.build_installer }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: SANA_8bit_VST-Windows-x64-Setup
+        path: dist-installer/*.exe
+
   build-macos:
     if: ${{ inputs.build_macos }}
     runs-on: macos-latest
     timeout-minutes: 45
+    # juceaide はネストした CMake でビルドされ CMAKE_OSX_DEPLOYMENT_TARGET が渡らない。
+    # ホスト(macOS 15+)基準だと CGWindowListCreateImage が「廃止」でエラーになるため環境変数で下げる
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "10.13"
 
     steps:
     - name: Checkout repository
@@ -98,7 +153,9 @@ jobs:
       run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git JUCE
 
     - name: Configure CMake (Universal Binary)
-      run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      env:
+        SANA_APP_SECRET: ${{ secrets.SANA_APP_SECRET }}
+      run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DSANA_WARNINGS_AS_ERRORS=ON
 
     - name: Build
       run: cmake --build build --config Release --parallel -- -quiet
@@ -144,7 +201,7 @@ jobs:
         cp -R "$art"/AU/*.component dist/AU/
         cp -R "$art"/Standalone/*.app dist/Standalone/
         cp -R PreBuilds/WAVE_FORM_SAMPLES dist/
-        cp LICENSE README.md dist/
+        cp LICENSE README.md THIRD_PARTY_NOTICES.txt dist/
 
     # .app/.component の実行属性・シンボリックリンクを保つため zip で固めてからアップロード
     - name: Zip macOS bundles
@@ -156,6 +213,26 @@ jobs:
         name: SANA_8bit_VST-macOS-Universal
         path: SANA_8bit_VST-macOS-Universal.zip
 
+    # 署名・公証なし（Apple Developer アカウントが必要なため）。中身のバンドルは ad-hoc 署名済み
+    - name: Build installer
+      if: ${{ inputs.build_installer }}
+      run: |
+        version=$(grep -oE '^project\([A-Za-z0-9_]+ VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')
+        echo "installer version: $version"
+        bash installer/macos/build_pkg.sh dist "$version" dist-installer
+        ls -la dist-installer
+
+    - name: Test installer (install / upgrade / uninstall)
+      if: ${{ inputs.build_installer && inputs.validate }}
+      run: bash installer/macos/test_pkg.sh "$(ls dist-installer/*.pkg | head -n 1)" dist
+
+    - name: Upload macOS installer
+      if: ${{ inputs.build_installer }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: SANA_8bit_VST-macOS-Universal-Installer
+        path: dist-installer/*.pkg
+
   release:
     if: ${{ inputs.release_tag != '' && !cancelled() && !failure() }}
     needs: [build-windows, build-macos]
@@ -165,6 +242,11 @@ jobs:
       contents: write
 
     steps:
+    - name: Checkout release notes
+      uses: actions/checkout@v4
+      with:
+        sparse-checkout: docs/release_notes
+
     - name: Download artifacts
       uses: actions/download-artifact@v4
       with:
@@ -180,8 +262,16 @@ jobs:
           (cd artifacts/SANA_8bit_VST-Windows-x64 && zip -qr ../../SANA_8bit_VST-Windows-x64.zip .)
           files+=(SANA_8bit_VST-Windows-x64.zip)
         fi
+        for f in artifacts/SANA_8bit_VST-Windows-x64-Setup/*.exe artifacts/SANA_8bit_VST-macOS-Universal-Installer/*.pkg; do
+          if [ -f "$f" ]; then files+=("$f"); fi
+        done
         if [ -f artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip ]; then
           files+=(artifacts/SANA_8bit_VST-macOS-Universal/SANA_8bit_VST-macOS-Universal.zip)
         fi
+        # docs/release_notes/<tag>.md があれば本文にし、自動の変更一覧をその後に付ける
+        notes=()
+        if [ -f "docs/release_notes/$TAG.md" ]; then
+          notes=(--notes-file "docs/release_notes/$TAG.md")
+        fi
         gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-          --target "$GITHUB_SHA" --draft --generate-notes --title "$TAG"
+          --target "$GITHUB_SHA" --draft --generate-notes "${notes[@]}" --title "$TAG"

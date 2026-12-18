@@ -1,0 +1,3 @@
+# プラグインとサーバーで同じ文字列として読むので LF に固定する
+schema/* text eol=lf
+Tests/ai_eval/** text eol=lf

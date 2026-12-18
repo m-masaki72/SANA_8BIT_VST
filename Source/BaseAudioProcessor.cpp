@@ -75,7 +75,7 @@ double BaseAudioProcessor::getTailLengthSeconds() const {
   return 0.0;
 }
 
-void BaseAudioProcessor::changeProgramName(int index, const String& newName) {
+void BaseAudioProcessor::changeProgramName(int /*index*/, const String& /*newName*/) {
 }
 
 void BaseAudioProcessor::releaseResources() {

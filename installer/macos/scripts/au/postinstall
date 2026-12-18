@@ -1,0 +1,4 @@
+#!/bin/sh
+# AU のキャッシュを作り直させ、DAW が新しい AU をすぐ認識するようにする（失敗してもインストールは成功扱い）
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0

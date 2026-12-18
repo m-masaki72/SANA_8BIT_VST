@@ -2,7 +2,6 @@
 
 #include "TestHelpers.h"
 #include "DSP/AmpEnvelope.h"
-#include "DSP/ColorEnvelope.h"
 
 using State = AmpEnvelope::AMPENV_STATE;
 
@@ -28,7 +27,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Starts in WAIT and stays silent");
     {
-      AmpEnvelope env(0.01f, 0.01f, 0.5f, 0.01f, 1.0f);
+      AmpEnvelope env(0.01f, 0.01f, 0.5f, 0.01f);
       expect(env.getState() == State::WAIT);
       expectEquals(env.getValue(), 0.0f);
       expect(env.isReleaseEnded());
@@ -37,7 +36,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Attack rises monotonically to 1 within the attack time");
     {
-      AmpEnvelope env(0.02f, 0.02f, 0.5f, 0.02f, 0.0f);
+      AmpEnvelope env(0.02f, 0.02f, 0.5f, 0.02f);
       env.attackStart();
       expect(env.getState() == State::ATTACK);
       float prev = -1.0f;
@@ -59,7 +58,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Decay settles on the sustain level");
     {
-      AmpEnvelope env(0.01f, 0.03f, 0.4f, 0.01f, 0.0f);
+      AmpEnvelope env(0.01f, 0.03f, 0.4f, 0.01f);
       env.attackStart();
       expect(cycleUntil(env, State::SUSTAIN, sr, 1000) > 0);
       expectWithinAbsoluteError(env.getValue(), 0.4f, 1e-6f);
@@ -73,7 +72,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Release falls from the current level to zero");
     {
-      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f, 0.0f);
+      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f);
       env.attackStart();
       cycleUntil(env, State::SUSTAIN, sr, 1000);
       env.releaseStart();
@@ -88,14 +87,14 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("releaseStart while not holding is ignored");
     {
-      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f, 0.0f);
+      AmpEnvelope env(0.01f, 0.01f, 0.6f, 0.05f);
       env.releaseStart();
       expect(env.getState() == State::WAIT);
     }
 
     beginTest("Re-attack during release continues from the current level");
     {
-      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f, 0.0f);
+      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f);
       env.attackStart();
       cycleUntil(env, State::SUSTAIN, sr, 10000);
       env.releaseStart();
@@ -112,24 +111,15 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Attack from silence starts at zero");
     {
-      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f, 0.0f);
+      AmpEnvelope env(0.1f, 0.01f, 1.0f, 0.1f);
       env.attackStart();
       env.cycle(sr);
       expectEquals(env.getValue(), 0.0f);
     }
 
-    beginTest("WAIT turns into ECHO after the echo time");
-    {
-      AmpEnvelope env(0.01f, 0.01f, 1.0f, 0.01f, 0.25f);
-      expect(!env.isEchoEnded());
-      const int n = cycleUntil(env, State::ECHO, sr, 10000);
-      expect(std::abs(n - 250) <= 1, "echo wait took " + String(n) + " samples");
-      expect(env.isEchoEnded());
-    }
-
     beginTest("Zero times are clamped to a minimum (no division by zero)");
     {
-      AmpEnvelope env(0.0f, 0.0f, 0.5f, 0.0f, 0.0f);
+      AmpEnvelope env(0.0f, 0.0f, 0.5f, 0.0f);
       env.attackStart();
       const int toSustain = cycleUntil(env, State::SUSTAIN, sr, 100);
       expect(toSustain > 0 && toSustain <= 4, "took " + String(toSustain));
@@ -141,12 +131,12 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Sustain is clamped to [0, 1]");
     {
-      AmpEnvelope hi(0.001f, 0.001f, 3.0f, 0.001f, 0.0f);
+      AmpEnvelope hi(0.001f, 0.001f, 3.0f, 0.001f);
       hi.attackStart();
       cycleUntil(hi, State::SUSTAIN, sr, 100);
       expectEquals(hi.getValue(), 1.0f);
 
-      AmpEnvelope lo(0.001f, 0.001f, -1.0f, 0.001f, 0.0f);
+      AmpEnvelope lo(0.001f, 0.001f, -1.0f, 0.001f);
       lo.attackStart();
       cycleUntil(lo, State::SUSTAIN, sr, 100);
       expectEquals(lo.getValue(), 0.0f);
@@ -154,7 +144,7 @@ class AmpEnvelopeTests : public UnitTest {
 
     beginTest("Values stay within [0, 1] through a full cycle");
     {
-      AmpEnvelope env(0.013f, 0.021f, 0.37f, 0.017f, 0.01f);
+      AmpEnvelope env(0.013f, 0.021f, 0.37f, 0.017f);
       bool ok = true;
       env.attackStart();
       for (int i = 0; i < 200; ++i) {
@@ -169,115 +159,4 @@ class AmpEnvelopeTests : public UnitTest {
   }
 };
 
-class ColorEnvelopeTests : public UnitTest {
- public:
-  ColorEnvelopeTests() : UnitTest("ColorEnvelope", "DSP") {}
-
-  void runTest() override {
-    PluginProcessor processor;
-    auto& osc = processor.chipOscParameters;
-    const float sr = 1000.0f;
-    *osc.ColorDuration = 0.0095f;  // 1kHz で10サンプルごとに次のステップ（浮動小数の累積誤差に余裕を持たせる）
-
-    auto stepsOf = [&](const String& type, int steps) {
-      *osc.ColorType = OSC_COLOR_TYPES.indexOf(type);
-      ColorEnvelope env(&osc);
-      env.clear();
-      std::vector<float> values;
-      for (int s = 0; s < steps; ++s) {
-        values.push_back(env.getManipulateAngle());
-        for (int i = 0; i < 10; ++i) {
-          env.cycle(sr);
-        }
-      }
-      return values;
-    };
-    auto semitone = [](float d) { return std::pow(2.0f, d / 12.0f) - 1.0f; };
-
-    beginTest("NONE never changes the pitch");
-    {
-      bool ok = true;
-      for (auto v : stepsOf("NONE", 30)) {
-        ok = ok && v == 0.0f;
-      }
-      expect(ok);
-    }
-
-    beginTest("ARP_Octave alternates between +12 and 0 semitones");
-    {
-      const auto v = stepsOf("ARP_Octave", 6);
-      expectWithinAbsoluteError(v[0], 1.0f, 1e-6f);
-      expectEquals(v[1], 0.0f);
-      expectWithinAbsoluteError(v[2], 1.0f, 1e-6f);
-      expectEquals(v[3], 0.0f);
-    }
-
-    beginTest("ARP_4th / ARP_5th use 5 and 7 semitones");
-    {
-      expectWithinAbsoluteError(stepsOf("ARP_4th", 1)[0], semitone(5), 1e-5f);
-      expectWithinAbsoluteError(stepsOf("ARP_5th", 1)[0], semitone(7), 1e-5f);
-    }
-
-    beginTest("ARP_Major cycles 4, 7, 0");
-    {
-      const auto v = stepsOf("ARP_Major", 6);
-      expectWithinAbsoluteError(v[0], semitone(4), 1e-5f);
-      expectWithinAbsoluteError(v[1], semitone(7), 1e-5f);
-      expectEquals(v[2], 0.0f);
-      expectWithinAbsoluteError(v[3], semitone(4), 1e-5f);
-    }
-
-    beginTest("ARP_Major7th cycles 4, 7, 11, 0");
-    {
-      const auto v = stepsOf("ARP_Major7th", 5);
-      expectWithinAbsoluteError(v[0], semitone(4), 1e-5f);
-      expectWithinAbsoluteError(v[1], semitone(7), 1e-5f);
-      expectWithinAbsoluteError(v[2], semitone(11), 1e-5f);
-      expectEquals(v[3], 0.0f);
-    }
-
-    beginTest("Looping ARP keeps going after 12 steps");
-    {
-      const auto v = stepsOf("ARP_Octave", 30);
-      expectWithinAbsoluteError(v[24], 1.0f, 1e-6f);
-      expectEquals(v[25], 0.0f);
-    }
-
-    beginTest("ORC_HIT types play once and do not loop");
-    {
-      const auto hit = stepsOf("ORC_HIT", 40);
-      expectWithinAbsoluteError(hit[0], semitone(12), 1e-5f);
-      bool rest = true;
-      for (size_t i = 1; i < hit.size(); ++i) {
-        rest = rest && hit[i] == 0.0f;
-      }
-      expect(rest, "ORC_HIT looped");
-
-      const auto hit2 = stepsOf("ORC_HIT2", 40);
-      expectWithinAbsoluteError(hit2[0], semitone(24), 1e-4f);
-      expectWithinAbsoluteError(hit2[1], semitone(12), 1e-5f);
-      expectEquals(hit2[39], 0.0f);
-
-      const auto hit3 = stepsOf("ORC_HIT3", 40);
-      expectWithinAbsoluteError(hit3[0], semitone(-2), 1e-5f);
-      expectWithinAbsoluteError(hit3[1], semitone(-1), 1e-5f);
-      expectEquals(hit3[39], 0.0f);
-    }
-
-    beginTest("clear() restarts the sequence");
-    {
-      *osc.ColorType = OSC_COLOR_TYPES.indexOf("ARP_Octave");
-      ColorEnvelope env(&osc);
-      env.clear();
-      for (int i = 0; i < 10; ++i) {
-        env.cycle(sr);
-      }
-      expectEquals(env.getManipulateAngle(), 0.0f);
-      env.clear();
-      expectWithinAbsoluteError(env.getManipulateAngle(), 1.0f, 1e-6f);
-    }
-  }
-};
-
 static AmpEnvelopeTests ampEnvelopeTests;
-static ColorEnvelopeTests colorEnvelopeTests;

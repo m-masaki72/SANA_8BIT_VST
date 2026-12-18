@@ -1,0 +1,29 @@
+{
+  "about": "Fixed lines for the SANA character (V3 plan section 3.2). One list per event and language; a line is picked at random, never the same twice in a row. Keep lines short: they appear in a small speech bubble.",
+  "ja": {
+    "hello": ["ピコッ！今日も鳴らそう", "準備オッケー！", "どんな音にする？"],
+    "thinking": ["うーん、考え中…", "ピコピコ計算中…", "いい音、探してるよ"],
+    "done": ["できたよ！聴いてみて", "3 つ作ってみた！"],
+    "chordMajor": ["明るい和音！", "キラキラしてる！", "いいハーモニー！"],
+    "chordMinor": ["せつない響き…", "マイナー、いいね", "しんみりするね"],
+    "fast": ["指、速っ！", "ピロピロピロ！", "ノってるね！"],
+    "clip": ["わっ、音が割れてる！", "ちょっと大きすぎかも", "ボリューム注意！"],
+    "sleep": ["すやぁ…", "Zzz…"],
+    "wake": ["はっ！おかえり", "起きた！続きやろ"],
+    "limit": ["今日はもう AI が休憩中", "また明日ね。JSON 貼り付けは使えるよ"],
+    "error": ["あれ、つながらない…", "サーバーが返事しないみたい"]
+  },
+  "en": {
+    "hello": ["Beep! Let's make sounds", "Ready when you are!", "What shall we play?"],
+    "thinking": ["Hmm, thinking...", "Crunching bits...", "Looking for a nice sound"],
+    "done": ["Done! Have a listen", "I made three for you!"],
+    "chordMajor": ["Bright chord!", "So sparkly!", "Nice harmony!"],
+    "chordMinor": ["A sad little chord...", "Minor, I like it", "So moody..."],
+    "fast": ["Fast fingers!", "Pew pew pew!", "You're on fire!"],
+    "clip": ["Whoa, it's clipping!", "That's a bit loud", "Watch the volume!"],
+    "sleep": ["Zzz...", "Snooze..."],
+    "wake": ["Oh! You're back", "I'm awake! Let's go"],
+    "limit": ["The AI is resting for today", "See you tomorrow. Paste JSON still works"],
+    "error": ["Hmm, can't connect...", "The server isn't answering"]
+  }
+}

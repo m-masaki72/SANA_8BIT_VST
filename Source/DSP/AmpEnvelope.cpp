@@ -12,6 +12,8 @@
 // ヘッダファイルをインクルードする。
 #include "AmpEnvelope.h"
 
+#include <JuceHeader.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -23,18 +25,16 @@ const float DECAY_MIN = 0.001f;
 const float RELEASE_MIN = 0.001f;
 }  // namespace
 
-AmpEnvelope::AmpEnvelope(float attackTime, float decayTime, float sustain,
-                         float releaseTime, float echoTime)
-    : _attackTime(attackTime),
+AmpEnvelope::AmpEnvelope(float attackTime, float decayTime, float sustain, float releaseTime)
+    : _ampState(AMPENV_STATE::WAIT),
+      _attackTime(attackTime),
       _decayTime(decayTime),
       _sustainValue(sustain),
       _releaseTime(releaseTime),
-      _echoTime(echoTime),
-      _sampleRate(0.0f),
       _value(0.0f),
       _valueOnReleaseStart(0.0f),
       _timer(0.0f),
-      _ampState(AMPENV_STATE::WAIT) {
+      _sampleRate(0.0f) {
   checkVarRange();
 }
 
@@ -44,16 +44,20 @@ AmpEnvelope::AMPENV_STATE AmpEnvelope::getState() { return _ampState; }
 
 float AmpEnvelope::getValue() { return _value; }
 
-void AmpEnvelope::setParameters(float attackTime, float decayTime,
-                                float sustain, float releaseTime,
-                                float echoTime) {
+void AmpEnvelope::setParameters(float attackTime, float decayTime, float sustain, float releaseTime) {
   _attackTime = attackTime;
   _decayTime = decayTime;
   _sustainValue = sustain;
   _releaseTime = releaseTime;
-  _echoTime = echoTime;
 
   checkVarRange();
+  updateIncrements();
+}
+
+void AmpEnvelope::updateIncrements() {
+  _attackInc = 1.0f / (_sampleRate * _attackTime);
+  _decayInc = 1.0f / (_sampleRate * _decayTime);
+  _releaseInc = 1.0f / (_sampleRate * (_releaseTime));
 }
 
 // 各パラメータの値を定数で記述した最大値・最小値の範囲に収める。
@@ -122,18 +126,17 @@ bool AmpEnvelope::isReleaseEnded() {
   return _ampState == AmpEnvelope::AMPENV_STATE::WAIT;
 }
 
-bool AmpEnvelope::isEchoEnded() {
-  return _ampState == AmpEnvelope::AMPENV_STATE::ECHO;
-}
-
 // エンベロープの計算処理を1サンプル分進める。この計算処理を実行することで変数の値が更新される。
 void AmpEnvelope::cycle(float sampleRate) {
-  _sampleRate = sampleRate;
+  if (!juce::exactlyEqual(sampleRate, _sampleRate)) {
+    _sampleRate = sampleRate;
+    updateIncrements();
+  }
   switch (_ampState) {
     // Attack状態時の更新処理
     case AMPENV_STATE::ATTACK:
       _value = _timer * (2.0f - _timer);
-      _timer += 1.0f / (_sampleRate * _attackTime);
+      _timer += _attackInc;
       if (_timer >= 1.0f) {
         _value = AMP_MAX;
         _timer = 0.0f;
@@ -144,7 +147,7 @@ void AmpEnvelope::cycle(float sampleRate) {
     case AMPENV_STATE::DECAY:
       _value = (1.0f - _sustainValue) * (_timer - 1.0f) * (_timer - 1.0f) +
                _sustainValue;
-      _timer += 1.0f / (_sampleRate * _decayTime);
+      _timer += _decayInc;
       if (_timer >= 1.0f) {
         _value = _sustainValue;
         _timer = 0.0f;
@@ -159,7 +162,7 @@ void AmpEnvelope::cycle(float sampleRate) {
     // Release状態時の更新処理
     case AMPENV_STATE::RELEASE:
       _value = (_valueOnReleaseStart) * (_timer - 1.0f) * (_timer - 1.0f);
-      _timer += 1.0f / (_sampleRate * (_releaseTime));
+      _timer += _releaseInc;
       if (_timer >= 1.0f) {
         _value = AMP_MIN;
         _timer = 0.0f;
@@ -169,10 +172,6 @@ void AmpEnvelope::cycle(float sampleRate) {
     // Wait状態時の更新処理
     case AMPENV_STATE::WAIT:
       _value = AMP_MIN;
-      _timer += 1.0f / (_sampleRate * _echoTime);
-      if (_timer >= 1.0f) {
-        _ampState = AMPENV_STATE::ECHO;
-      }
       break;
   }
 }
