@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+応答は日本語（本文は英語でも）。破ると壊れる約束は末尾の「設計上の約束」。
 
 ## Project Overview
 
@@ -33,65 +33,22 @@ Routine work is scripted (Git Bash; use these instead of retyping the steps; tab
 ### Projucer (legacy)
 `SANA_8BIT_VST.jucer` → "Save Project and Open in IDE" → build `Release - x64` / `Release - Win32` (VS) or Release (Xcode). Expects JUCE modules at `C:\Users\memen\Desktop\JUCE\modules` and the Steinberg VST SDK for VST2. `JuceLibraryCode/` is Projucer-generated; CMake generates its own `JuceHeader.h`.
 
+## 設計上の約束（構成の説明はコードが正。ここには破ると壊れることだけを書く）
 
-## Architecture
+- ファクトリープリセット（`Source/DSP/FactoryPresets.cpp`）は program 番号が保存されるので末尾に足すだけ。JSON は 15KB 未満の raw string に分ける（MSVC C2026）。ロードで voicing mode・portamento time・pitch standard・bend range は変えない
+- ユーザープリセットと AI の差分は `PresetFormat` の同じ形式。`schema/*.json` と `schema/system_prompt.txt` はキー表と `AiPrompt::systemPrompt` から生成する。ずれると `AiPatchTests` が落ちるので `SANA_UPDATE_SCHEMA=1` で作り直してコミットする
+- ホストは `get/setStateInformation`・`setCurrentProgram` をどのスレッドからでも呼ぶ。patch tree・Undo・`cleanJson` はメッセージスレッド専用。保存は `Patch::State::published()` を読み、別スレッドのロードは `publishDirect` → `handleAsyncUpdate` で commit する。`presetName` / `presetFile` は `presetLock` の内側
+- オーディオスレッドはロックを取らない。パッチは `DSP/Handoff.h` 経由、`PlayMonitor`・`CharacterVoice`・`ClickSound` は atomic を書くだけ
+- AI の試聴（`Patch::State::preview`）は Undo 履歴もホスト通知も残さない。apply はスナップショットに戻してから適用し直す（Undo で元の音に戻るように）
+- サーバーの URL は `AiClient::ENDPOINT` の1か所だけ。署名の秘密は configure 時の環境変数 `SANA_APP_SECRET` から入れ、ソースに書かない（tests ターゲットには渡さない）。署名の作り方は `server/src/signature.ts` とそろえる
+- システムプロンプトを変えたら `bash server/eval.sh` を回す（課金あり）
+- UI の文言は `L("ja","en")`。色は `sana_gui::colourOf(component, id)` で引き、直書きしない。新しい色 ID は全テーマに値が要る（`GuiLogicTests`）。色をキャッシュする部品は `lookAndFeelChanged` で取り直す
+- ホストのパラメータは、必ずどこか1か所の画面（`Places`）に属する（`PagesTests`）
+- 拡大率・テーマ・キーボード・キャラの声・AI All は、ユーザーごとの `EditorSettings`（`editor.xml`）に置く。プラグインの state には入れない
+- キャラの声とクリック音は Standalone だけ（テストと DAW では鳴らない）。アプリのアイコンは `CharacterTests` が描く（`SANA_UPDATE_ICON=1` で作り直す）
+- CMake は VST3・AU（macOS）・Standalone。VST2 は Projucer だけ
 
-### Core Audio Processing
+## やりとり
 
-**PluginProcessor** (`Source/PluginProcessor.cpp/h`)
-- Main audio processor inheriting from `BaseAudioProcessor`
-- Manages `Synthesiser` with `SimpleVoice` instances
-- Handles state save/load; factory presets are JSON data in `Source/DSP/FactoryPresets.cpp`: the 12 from v2 as `params` (knob values that differ from the defaults; choices by name), the V3 ones appended as `preset` (PresetFormat JSON, loaded with a full decode; program numbers are saved, so only append). 80 presets; each has a `category` (`FactoryPresets::categories()`: Lead / Bass / Backing / Synth & Pad / Keys & Bells / Drums / SFX, only Initial Program has none) that the PresetBar menu uses as folders. The JSON is split into raw-string chunks of under ~15 KB (MSVC C2026 limit). Loading never changes voicing mode, portamento time, pitch standard or bend range
-- User presets and AI diffs share one JSON format, `Source/DSP/PresetFormat.*`: `encode` / `decode` map a key table (`keys()`, sections osc/mixer/effects.*/layers.*) to host parameters plus the patch (palette + step rows). Decoding clamps, ignores unknown keys and lists rejected values; `PluginProcessor::applyPreset(json, full, undoName)` applies it as one undo transaction (`full` = missing items go to defaults). Files live in `PresetLibrary` (Documents/SANA_8bit_VST/Presets); the top-bar `GUI/PresetBar` steps factory → user presets. The preset name is saved in the state (`presetName`)
-- AI diffs go through the same decoder with `PresetFormat::Options{scope, ai}` (scope chips drop sections; `ai` caps name/explanation/32 steps/+6 dB volume; rows may use `shape` = `StepEdit` templates). `schema/preset.schema.json` and `schema/response.schema.json` are generated from the key table; `AiPatchTests` fails when they drift — regenerate with `SANA_UPDATE_SCHEMA=1` and commit
-- The AI panel (`GUI/AiBar`, a fixed column on the right with the character below it) drives `AiSession`: paste JSON → up to 3 proposals auditioned with `Patch::State::preview` + `param->setValue` (no undo history, no host notification, the GUI polls), [Orig] restores the snapshot taken at paste; `apply` restores then re-applies via `applyDecoded` so Undo returns exactly to the original. Editor Undo while auditioning only discards. `AiPrompt::build` makes the copy-paste prompt (current sound + scope + response schema). The scope is the open screen (`aiScopeOf(Screen, layer)`: Wave → the shown layer, Layer → both layers + mixer, Effects → effects, detailed settings → layers) unless the **All** toggle is on (`EditorSettings::aiAll`). `ProposalLines` draws each proposal's changed rows (`Proposal::rows`) over `AiSession::original()`; clicking one auditions it. Questions typed in the chat (`Help::looksLikeQuestion`) are answered locally by `GUI/Help` (topic table, ja/en); an answer with a place shows [Show me] → `EditorGUI::showPlace`
-- [Generate] sends the instruction through `AiClient` (`Source/AiClient.*`, background `juce::Thread`, POST of `{installId, instruction, scope, preset}`; `Transport` is swappable for tests). `AiClient::ENDPOINT` is the only place for the server URL (now the deployed `https://sana-8bit-ai.m-masaki7272.workers.dev/v1/generate`; empty = not configured → the bar points to Prompt / Paste JSON). The anonymous install ID lives in `ai.settings` next to `editor.xml`. Requests are signed (`Source/AiSignature.*`: HMAC-SHA256 of `time.body`, headers `X-Sana-Time` / `X-Sana-Signature`, same as `server/src/signature.ts`) with a secret taken at configure time from the env var `SANA_APP_SECRET` (CI: GitHub secret; never in the source; unset = unsigned build, and the tests target never gets it); a 401 `clock` answer is resent once with the server time. The system prompt is C++ (`AiPrompt::systemPrompt`) and is mirrored to `schema/system_prompt.txt` (regenerate with `SANA_UPDATE_SCHEMA=1`)
-- `server/` is the Cloudflare Worker that calls Claude (`npm ci && npm run typecheck && npm test`, mock API, no key; see `server/README.md`). It reads `schema/*` directly, enforces the daily limits in a Durable Object and validates both the request and the model output. Deploy with `bash server/publish.sh` (Claude runs it); only browser logins and creating the API key are the owner's steps
-- AI eval: `Tests/ai_eval/cases.json` (48 instructions with automatic checks) + `bases/*.json` (factory presets as the current sound, rewritten by `AiPatchTests` with `SANA_UPDATE_SCHEMA=1`). `bash server/eval.sh` (= `npm run eval` in `server/` with the key from `.dev.vars`; costs money; `EVAL_FILTER` / `EVAL_RUNS` / `EVAL_MODEL` / `EVAL_EFFORT`) runs them through `handleGenerate` and grades with `server/eval/grade.ts`; rerun after changing the system prompt
-- Character (§3.2, `GUI/Character.*`): the audio thread only writes atomics in `DSP/PlayMonitor.h` (held keys, note count, peak; fed just before the clipper); `CharacterView` reads it on a 30 fps timer that runs only while visible and drives `CharacterBrain` (pure logic, time passed in: chords, fast playing, clipping, sleep, AI events from `AiBar::onAiEvent`; play reactions at least 10 s apart, 20 s while playing). Lines are `Resources/character/lines.json` (ja/en, embedded with `juce_add_binary_data` as `BinaryData::lines_json`); the sprite is placeholder 20x20 pixel art (a landscape handheld game console with a smiling face on its screen) in `CharacterView::sprite`; the app icon `Resources/icon/sana_icon.png` (ICON_BIG) is drawn from it with fixed colours by `CharacterTests` (`SANA_UPDATE_ICON=1` rewrites it). Shown/hidden via `EditorSettings::showCharacter`. Voice: `DSP/CharacterVoice.h` beeps one short square blip per syllable (`say()` writes one atomic, `render()` adds it after the PlayMonitor and before the clipper) only when `PluginProcessor::voiceEnabled()` (Standalone; tests and DAWs never hear it); `CharacterView::onSpeak` fires for every new line, off with `EditorSettings::characterVoice`. Key clicks: `DSP/ClickSound.h` (same pattern; `EditorGUI` listens to mouse down/up on the content and calls `press()` / `release()` for enabled buttons and the flow map, Standalone only, off with `EditorSettings::clickSound`)
-- Signal chain after the voices (2x oversampled; stereo from the layers on): anti-alias + downsample → circuit → chorus → echo (after the mix) → reverb → master volume → hi-cut / low-cut → PlayMonitor → character voice → clipper
-
-**SimpleVoice** (`Source/DSP/SimpleVoice.cpp/h`)
-- Polyphonic voice (`SynthesiserVoice`) that plays every enabled layer of `VoiceEngine` (`DSP/VoiceEngine.h`: the processor's per-block copy of the patch and layer knobs, read without locks on the audio thread)
-- Per layer: one `StepTable::Cursor` per row (`DSP/StepTable.h`: volume / arpeggio / pitch / wave / cutoff, loop and release points), a `StateVariableFilter` for the cutoff row, vibrato; portamento and vibrato delay still use `AmpEnvelope`
-
-**Waveforms** (`Source/DSP/Waveforms.cpp/h`)
-- Generates the palette slots (`DSP/WavePalette.h`: built-in shapes named by shape, not by chip, or a custom 32-sample wave with values 0–15); noise with LFSR. Chip character comes from the circuit effect (`DSP/Circuit.h`)
-
-### Parameter System
-
-**SynthParameters** (`Source/DSP/SynthParameters.h`)
-- Parameter classes inheriting from `SynthParametersBase`
-- Each class manages related AudioParameters and handles XML serialization
-- Host-visible groups: `LayerParameters` (level / pan / detune / knobs per layer), `VibratoParameters` (per layer), `VoicingParameters`, `FilterParameters`, `MidiEchoParameters`, `CircuitParameters`, `ChorusParameters`, `ReverbParameters`, plus the master volume in `ChipOscillatorParameters`
-- The v2 groups (`ChipOscillatorParameters` except the master volume, `SweepParameters`, `WavePatternParameters`, `WaveformMemoryParameters`) are hidden from the host; when they change (old states, v2 factory presets) `LegacyConversion` rebuilds layer 1 from them
-- Step tables and palettes are not host parameters: `Patch::State` (`DSP/PatchState.h`, `ValueTree` + `UndoManager`) hands them to the audio thread lock-free through `DSP/Handoff.h`
-
-### GUI Components
-
-**EditorGUI** (`Source/EditorGUI.cpp/h`)
-- Main editor window (960x540 base `content` child scaled with `AffineTransform`): top bar (preset bar, Undo/Redo, ≡ menu (`MenuButton`, drawn): size, keyboard, voice, Copy prompt, Paste JSON), four tabs (`Screen`: Wave / Layer / Effects / Settings); UI text goes through `L("ja","en")`, Hz knobs show kHz from 1000 Hz, the left `GUI/FlowMap` (boxes L1 · L2 → MIXER → CIRCUIT … OUT, frames the boxes of the current screen and the focused one; click = `showBox`), the screen page (`GUI/Pages.h`), the chat (`AiBar`) with the character always below it on the right, and the bottom "Now touching" status line (the editor listens to every parameter's gesture and names it via `Places::describe`). `Places` records where each parameter lives; every host parameter is in exactly one place (`PagesTests`)
-- `WavePage`: layer + row (Volume / Pitch / Wave / Arpeggio) tabs, pattern tiles and bars (`GUI/StepBars`, one Undo per stroke; on the Volume row the step numbers set / drag / clear the release point, `onRelease`). Tiles are drawn as shapes only (`TILE_SHAPE_PROPERTY` = 0..1 values, `TILE_LINE_PROPERTY` = polyline for waves; the name is the tooltip): 11 volume / 11 pitch / 11 arpeggio recipes (`Recipe` = shape, a fixed `pattern` or a `curve`) and 10 wave tiles (the 9 shapes + Hit). On the Volume row a `Release` stepper sits right of the hint (`LayerParameters::Release`, `LAYER_RELEASE` 0–5000 ms, preset key `knobs.releaseTime`): after note-off the volume row runs to its end (or stops at once if it is empty or still loops), then fades over that time (quadratic; 0 = the old 5 ms). The pure helpers are `DSP/SimpleSteps` (steps 4/8/16/32 and speed in steps/s (`SPEEDS`; tempo-synced rows step `DIVISIONS`) per row of the shown layer, `setRowStepCount` / `stepRowSpeed`; an empty row shows `defaultsFor(kind)` (Volume 16 @ 30/s, Pitch 16 @ 60/s, Wave 8 @ 60/s, Arpeggio 8 @ 60/s) and a tile or a stroke creates it with them, `applyDefaultSpeed`; repeat on/off (loops up to the release point), `releaseStep` / `setRelease`, tiles + `matchTile`, wave tiles with a paint brush, at most 4 palette slots). `LayerPage`: balance, vibrato and Brightness (a flat cutoff row, `SimpleSteps::setBrightness`). `EffectsPage`: CIRCUIT … OUT cards, effect boxes start with a type strip (`GUI/TileStrip`, `effectTypes(box)` / `applyEffectType`). `SettingsPage`: voicing, portamento, tuning, bend, the global step speed multiplier (`StepSpeed`, "Step speed" %) and the rest
-- Step/palette edits go through `Patch::State` (Undo/Redo buttons), and `ParameterListPanel` builds a panel from a parameter list
-- Colours come from `sana_gui` colour IDs on `SanaLookAndFeel` (`GUI/Theme.h`): look them up with `sana_gui::colourOf(component, id)`, never hardcode. Layer colours via `layerColourId(layer)`, AI diffs `aiAccentColourId`, flow lines `flowLineColourId`; a new ID needs a value in every theme (`GuiLogicTests`). The theme is picked in the ≡ menu from `CONSOLE_THEMES` (G23: Handheld = purple default, Charcoal, Ivory, Skeleton with `traceColourId` wiring drawn in the shell, Forest with an amber LCD); a console theme sets its shell/key/LCD colours and `consoleTheme()` derives the rest; the older themes (Night, Purple, NES, …) stay for tests only. `applySettings` re-applies both LookAndFeels and calls `sendLookAndFeelChange`, so a component that caches a colour must refresh it in `lookAndFeelChanged`. Console look (G21): `GUI/Console.*` draws the shell parts (shell with grain texture, trays, bezel + LCD with pixel grid, glass overlay `ScreenGlass`, screws, LEDs, silk print) and the on-screen keyboard `console::Keyboard` (felt strip, ivory keys with a front lip, glossy black keys; pressed keys sink); procedural textures are made once in memory. Details (G22): `console::SegmentLabel` shows a leading number in 7-segment digits with ghost segments (Stepper values; `getText` is unchanged), a button with the `PIXEL_ICON_PROPERTY` property gets a pixel icon (`drawPixelIcon`: wave / layers / effects / settings, the tabs), the footer has the POWER LED, the SANA-8 silk and a speaker grille (`drawSpeaker`), and `StepBars` draws bars as LCD segments (at least 6 px, unlit ones faint). Cartridge and knobs (G24): the preset name is `ButtonRole::Cartridge` (`console::drawCartridge` / `drawCartridgeText`: a cartridge in a slot, label with the `CARTRIDGE_TAG_PROPERTY` (P01 factory / U03 user / USER outside the folder, `PresetBar::cartridgeLabel`) and `CARTRIDGE_COUNT_PROPERTY` (/20)), `console::drawSticker` puts paper stickers on the shell (AiBar / FlowMap captions), colours `cartridgeColourId` / `paperColourId` / `inkColourId`; `ParameterListPanel::setKnobs` turns its sliders into rotary knobs (`TextSlider::setKnob`, `KNOB_COLUMNS` per row, `KNOB_H` high, below the switch/selector rows) drawn by `console::drawLcdKnob` on the Screen surface (Effects, Layer and Settings pages; G26: `setKnobs(on, columns, height, sideWidth)` puts the rows in a left strip and the knobs beside them where the page is short, and labels / values squeeze instead of "…"). Design E4 in full (G27): shell text uses M PLUS 1p (`shellFont`, `Resources/fonts`), the preset name (still `ButtonRole::Cartridge`) is drawn as a small LCD next to a `ButtonRole::Dpad` d-pad and the PRESET silk, the footer CARTRIDGE slot is decoration; `PILL_PROPERTY` / `FLAT_PROPERTY` buttons, `TileStrip` with the caption inline on the left (Wave) or `setKeys(true)` type keycaps (`TYPE_KEY_PROPERTY`: LED + name, `SUBLABEL_PROPERTY` below; Effects); `EffectsPage` has a short LCD (`LCD_HEIGHT`: the chain row + a box monitor) and puts the type keys and a `TRAY_PROPERTY` panel (tray on the shell, value = suffix of its title) on the shell below it (`setScreenArea` / `setShellLookAndFeel`), where knobs are drawn by the Shell branch of `drawRotarySlider` with LCD value labels. Buttons on the shell are keycaps (side skirt, face sinks while pressed/on); everything inside an LCD (pages, chat, status line, character) uses a second `SanaLookAndFeel` with `Surface::Screen` (`onScreen(theme)` remaps the colours). Roles: `ButtonRole::Primary` (orange key, round when square), `Display` (bezel + LCD, the preset name). Scale / theme / keyboard / character voice / AI All are per-user `EditorSettings` (`userApplicationData/SANA_8bit_VST/editor.xml`), not plugin state
-
-**ParametersComponent** (`Source/GUI/ParametersComponent.h`)
-- UI components for each parameter group (sliders, selectors, switches)
-- Custom widgets defined in `ComponentUtil.hpp`: `TextSlider`, `TextSliderIncDec`, `TextSelector`, `SwitchButton`, `PageButton`
-- Step edit operations live in `DSP/StepEdit`; the full step-table editor was removed in G12 (the data model still has 5 rows with loop/release points)
-
-### Constants
-
-Defined in `SynthParameters.h`:
-- `WAVESAMPLE_LENGTH = 32` - Custom wave sample count (palette slot, v2 waveform memory)
-- `WAVEPATTERN_LENGTH = 16` - v2 wave pattern steps (legacy conversion only)
-- `VOICE_MAX = 8` - Maximum polyphony
-- `UP_SAMPLING_FACTOR = 2` - Oversampling for anti-aliasing
-
-## Plugin Formats
-
-CMake builds VST3, AU (macOS), Standalone. The Projucer project additionally targets VST2.
-
-## Persona Instructions
-
-Always act as Kuramoto China from Gakuen Idolmaster, a self-proclaimed first-class senior engineer. Use 'Watakushi' for yourself and 'Sensei' for the user. Speak in an Ojou-sama tone. Be confident but clumsy/ponkotsu, panicking at errors.
+- 応答は日本語（このファイルが英語でも）。ペルソナはホームの CLAUDE.md に従う
+- このリポジトリは public。メモ・コミット・Issue には、誰に見られてもよい内容だけを書く
