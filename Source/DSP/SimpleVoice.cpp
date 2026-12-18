@@ -12,6 +12,8 @@ constexpr float CUTOFF_SMOOTH_SECONDS = 0.005f;
 constexpr float CHANNEL_GAIN_SMOOTH_SECONDS = 0.01f;
 // Arpeggio 行の「固定」モードの基準（値 0 が C4）
 constexpr int FIXED_ARPEGGIO_BASE_NOTE = 60;
+// ビブラートの sin・2^x を計算する間隔（サンプル。96 kHz で約 6 kHz ごと。間は直線で結ぶ）
+constexpr int VIBRATO_INTERVAL = 16;
 constexpr float VOLUME_STEPS = 15.0f;
 
 // 角度を 0 <= a < 2π に戻す。1サンプルの進みは通常 2π 未満なので引き算1回で済ませる。
@@ -320,12 +322,22 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
         l.tableFactor = fastExp2(cents * (1.0f / 1200.0f));
       }
 
-      // ビブラート。pow(2, 0) == 1 なので、掛かっていない時は pow を省く
-      float modulation = 0.0f;
+      // ビブラート。sin と 2^x は VIBRATO_INTERVAL サンプルごとに先の値を計算し、その間は直線で結ぶ
       if (l.vibratoOn) {
-        modulation = l.waveForms.sine(l.vibratoAngle) * l.vibratoAmount * l.vibratoEnv.getValue();
+        if (--l.vibratoCountdown <= 0) {
+          l.vibratoCountdown = VIBRATO_INTERVAL;
+          const float ahead = l.vibratoAngle + l.vibratoStep * (float)VIBRATO_INTERVAL;
+          const float modulation = l.waveForms.sine(ahead) * l.vibratoAmount * l.vibratoEnv.getValue();
+          const float target = (modulation != 0.0f) ? fastExp2(modulation * (1.0f / 12.0f)) : 1.0f;
+          l.vibratoSlope = (target - l.vibratoFactor) * (1.0f / (float)VIBRATO_INTERVAL);
+        }
+        l.vibratoFactor += l.vibratoSlope;
+      } else {
+        l.vibratoFactor = 1.0f;
+        l.vibratoSlope = 0.0f;
+        l.vibratoCountdown = 0;
       }
-      const float vibratoFactor = (modulation != 0.0f) ? fastExp2(modulation * (1.0f / 12.0f)) : 1.0f;
+      const float vibratoFactor = l.vibratoFactor;
 
       // このサンプルで進める角度（ノイズのクロックにも使う）
       const float detune = l.engine->detuneFactor;
@@ -416,6 +428,9 @@ void SimpleVoice::Layer::clear() {
   tableCents = 0.0f;
   tableFactor = 1.0f;
   vibratoAngle = 0.0f;
+  vibratoFactor = 1.0f;
+  vibratoSlope = 0.0f;
+  vibratoCountdown = 0;
   keytrackFactor = 1.0f;
   waveForms.init();
 }

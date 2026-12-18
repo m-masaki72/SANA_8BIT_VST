@@ -60,6 +60,9 @@ class SimpleVoice : public SynthesiserVoice {
     // ビブラート（レイヤーごと）
     AmpEnvelope vibratoEnv{0.0f, 0.1f, 1.0f, 0.1f};
     float vibratoAngle = 0.0f;
+    float vibratoFactor = 1.0f;  // 今のピッチの倍率（間引いて計算した値を直線で結ぶ）
+    float vibratoSlope = 0.0f;
+    int vibratoCountdown = 0;
 
     Waveforms waveForms;
     float currentAngle = 0.0f;
