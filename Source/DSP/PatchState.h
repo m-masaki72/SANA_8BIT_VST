@@ -96,6 +96,12 @@ class State : private juce::ValueTree::Listener {
   const juce::ValueTree& tree() const { return _tree; }
   Data snapshot() const { return fromValueTree(_tree); }
 
+  // どのスレッドからでも: 最後にオーディオスレッドへ渡した中身のコピー（ホストの保存用。tree() はメッセージスレッド専用）
+  Data published() const;
+  // どのスレッドからでも: ツリーは変えずにオーディオスレッドへ直接渡す（ホストのスレッドからの読込。
+  // ツリーはあとでメッセージスレッドの load で揃える）
+  void publishDirect(const Data& data);
+
   // オーディオスレッドから、ブロックの頭で 1 回
   const Data* acquire() { return _handoff.acquire(); }
 
@@ -111,6 +117,8 @@ class State : private juce::ValueTree::Listener {
   juce::ValueTree _tree;
   juce::UndoManager _undo;
   Handoff<Data> _handoff;
+  mutable juce::CriticalSection _publishedLock;  // _published と、渡す順番の保護
+  Data _published;
   bool _publishing = true;  // まとめて書き換える間は止め、最後に 1 回だけ渡す
 };
 

@@ -204,8 +204,19 @@ void GestureUndo::parameterGestureChanged(int parameterIndex, bool gestureIsStar
 
 void State::publish() {
   if (_publishing) {
-    _handoff.publish(std::make_unique<Data>(fromValueTree(_tree)));
+    publishDirect(fromValueTree(_tree));
   }
+}
+
+void State::publishDirect(const Data& data) {
+  const juce::ScopedLock sl(_publishedLock);
+  _published = data;
+  _handoff.publish(std::make_unique<Data>(data));
+}
+
+Data State::published() const {
+  const juce::ScopedLock sl(_publishedLock);
+  return _published;
 }
 
 }  // namespace Patch

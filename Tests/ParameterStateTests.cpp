@@ -1,5 +1,7 @@
 #include <JuceHeader.h>
 
+#include <thread>
+
 #include "DSP/FactoryPresets.h"
 #include "TestHelpers.h"
 
@@ -410,6 +412,47 @@ class ParameterStateTests : public UnitTest {
       const auto reset = p.presetJson("x");
       expectEquals(reset["effects"]["circuit"]["model"].toString(), String("None"));
       expect(!(bool)reset["layers"]["L2"]["enable"]);
+    }
+
+    beginTest("A host may load state and programs from another thread: the sound and the saved state change at once");
+    {
+      int gbBass = -1;
+      for (int i = 0; i < FactoryPresets::count(); ++i) {
+        if (FactoryPresets::getName(i) == "GB Bass") {
+          gbBass = i;
+        }
+      }
+      PluginProcessor source;
+      source.setCurrentProgram(gbBass);
+      MemoryBlock saved;
+      source.getStateInformation(saved);
+
+      auto patchOf = [](const MemoryBlock& state) {
+        const auto xml = AudioProcessor::getXmlFromBinary(state.getData(), (int)state.getSize());
+        return ValueTree::fromXml(*xml->getChildByName("PATCH"));
+      };
+
+      PluginProcessor p;
+      std::thread([&] { p.setStateInformation(saved.getData(), (int)saved.getSize()); }).join();
+      // ツリー（GUI・Undo）はまだ触らない。音と、すぐ後の保存はもう新しい中身
+      expect(!p.getPatch().tree().isEquivalentTo(source.getPatch().tree()));
+      MemoryBlock again;
+      p.getStateInformation(again);
+      expect(patchOf(again).isEquivalentTo(patchOf(saved)));
+      expectEquals(p.getPresetName(), String("GB Bass"));
+      // メッセージスレッドでツリーを揃える
+      MessageManager::getInstance()->runDispatchLoopUntil(50);
+      expect(p.getPatch().tree().isEquivalentTo(source.getPatch().tree()));
+      expect(!p.isModified());
+      expect(!p.getPatch().undoManager().canUndo());
+
+      PluginProcessor fresh;
+      std::thread([&] { p.setCurrentProgram(0); }).join();
+      expect(Patch::toValueTree(p.getPatch().published()).isEquivalentTo(fresh.getPatch().tree()));
+      expectEquals(p.getPresetName(), FactoryPresets::getName(0));
+      MessageManager::getInstance()->runDispatchLoopUntil(50);
+      expect(p.getPatch().tree().isEquivalentTo(fresh.getPatch().tree()));
+      expect(!p.isModified());
     }
   }
 };

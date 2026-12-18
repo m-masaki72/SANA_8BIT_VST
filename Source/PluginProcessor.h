@@ -1,6 +1,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+
+#include <optional>
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
 #include "DSP/Circuit.h"
@@ -65,8 +67,14 @@ class PluginProcessor : public BaseAudioProcessor,
 
   // 音色の名前（ファクトリープリセットの名前か、自作の音色の名前）。状態に保存する。
   // 自作の音色のファイルは ◀▶ の位置を決めるためだけに持つ（保存しない）
-  String getPresetName() const { return presetName; }
-  File getPresetFile() const { return presetFile; }
+  String getPresetName() const {
+    const ScopedLock sl(presetLock);
+    return presetName;
+  }
+  File getPresetFile() const {
+    const ScopedLock sl(presetLock);
+    return presetFile;
+  }
   // 読んだ・保存した音色として覚え直す（以後の変更で isModified になる）
   void setPresetSource(const String& name, const File& file);
   // 最後に読んだ・保存した時から音が変わったか（音色名の「*」と、切り替える前の確認に使う）
@@ -125,7 +133,7 @@ class PluginProcessor : public BaseAudioProcessor,
   MidiBuffer emptyMidi;
 
   // preset index
-  std::int32_t currentProgIndex = 0;
+  std::atomic<std::int32_t> currentProgIndex{0};
 
   // アップサンプリング用の作業バッファ（オーディオスレッドで確保しないようメンバに持つ）
   // 内部はステレオ（L/R）。出力のチャンネル数に関わらず 2ch で処理する
@@ -194,10 +202,20 @@ class PluginProcessor : public BaseAudioProcessor,
   LegacyConversion::Knobs readKnobs();
   // v2 のつまみをレイヤー 1 に写す（base のレイヤー 2 はそのまま）
   Patch::Data knobsPatch(Patch::Data base);
+  // 同じ変換で、convertedKnobs を書かない（どのスレッドからでも）
+  Patch::Data convertKnobs(Patch::Data base);
   void syncPatchWithKnobs();
   void parameterValueChanged(int parameterIndex, float newValue) override;
   void parameterGestureChanged(int, bool) override {}
-  void handleAsyncUpdate() override { syncPatchWithKnobs(); }
+  void handleAsyncUpdate() override;
+
+  // ホストの読込（setStateInformation / setCurrentProgram）の仕上げ。どのスレッドからでも呼べる。
+  // パッチのツリー・Undo・cleanJson はメッセージスレッドのものなので、別のスレッドからは
+  // 音（オーディオスレッドへ）と名前だけ先に変え、残りは handleAsyncUpdate で揃える
+  void finishLoad(Patch::Data data, const String& name);
+  void commitLoad(const Patch::Data& data);
+  CriticalSection pendingLock;
+  std::optional<Patch::Data> pendingLoad;
 
   Patch::State patch;
   // GUI のつまみの操作を Undo の 1 操作にする（パラメータを全部足した後で作る）
@@ -205,6 +223,8 @@ class PluginProcessor : public BaseAudioProcessor,
   // 最後に読んだ・保存した時の音（共通形式の JSON 文字列）
   String cleanJson;
   void markClean();
+  // ホストの保存（getStateInformation）がどのスレッドからでも読むので、ロックで守る
+  mutable CriticalSection presetLock;
   String presetName;
   File presetFile;
   // voiceEngine に写したパッチ（オーディオスレッドだけが触る）

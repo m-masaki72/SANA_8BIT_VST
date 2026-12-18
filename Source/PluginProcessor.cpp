@@ -142,7 +142,7 @@ int PluginProcessor::getCurrentProgram() {
 
 void PluginProcessor::setCurrentProgram(int index) {
   // 自作の音色を読んだ後は、同じ番号でもファクトリーの音色に戻す
-  if (currentProgIndex != index || presetFile != File()) {
+  if (currentProgIndex.load() != index || getPresetFile() != File()) {
     loadFactoryPreset(index);
   }
 }
@@ -163,7 +163,9 @@ void PluginProcessor::loadFactoryPreset(int index) {
     const auto v3 = FactoryPresets::getPreset(index);
     PresetFormat::Result decoded;
     if (v3.isObject()) {
-      decoded = decodePreset(v3, PresetFormat::Options{true, PresetFormat::SCOPE_ALL, false});
+      // full なので今のパッチは使わない（ホストのスレッドからも呼ばれるので、ツリーを読まない）
+      decoded = PresetFormat::decode(v3, Patch::Data(), PresetFormat::Options{true, PresetFormat::SCOPE_ALL, false},
+                                     [this](const String& id) { return findParameter(id); });
       jassert(decoded.ok && decoded.rejected.isEmpty());  // テストで確認している
       // 演奏の設定は v2 のプリセットと同じく変えない
       const std::initializer_list<const AudioProcessorParameter*> keep{
@@ -175,23 +177,69 @@ void PluginProcessor::loadFactoryPreset(int index) {
         }
       }
     }
-    *presetsParameters.ProgramIndex = currentProgIndex = index;
+    *presetsParameters.ProgramIndex = index;
+    currentProgIndex.store(index);
     knobBridgeSuspended.store(false);
-    if (v3.isObject()) {
-      convertedKnobs = readKnobs();  // プリセットのパッチが正（既定に戻したつまみは写さない）
-      patch.load(decoded.patch);
-    } else {
-      patch.load(knobsPatch(Patch::Data()));
-    }
-    presetName = FactoryPresets::getName(index);
+    // V3 はプリセットのパッチが正（既定に戻したつまみは写さない）。v2 はつまみから変換する
+    finishLoad(v3.isObject() ? decoded.patch : convertKnobs(Patch::Data()), FactoryPresets::getName(index));
+  }
+}
+
+namespace {
+// メッセージスレッドか（メッセージスレッドの無いテスト・コマンドラインもそう扱う）
+bool onMessageThread() {
+  const auto* mm = MessageManager::getInstanceWithoutCreating();
+  return mm == nullptr || mm->isThisTheMessageThread();
+}
+}  // namespace
+
+void PluginProcessor::finishLoad(Patch::Data data, const String& name) {
+  {
+    const ScopedLock sl(presetLock);
+    presetName = name;
     presetFile = File();
   }
+  if (onMessageThread()) {
+    {
+      const ScopedLock sl(pendingLock);
+      pendingLoad.reset();  // 別のスレッドからの、まだ揃えていない読込より新しい
+    }
+    commitLoad(data);
+    return;
+  }
+  // 音はすぐ変える（直後のオフラインレンダリング・getStateInformation もこの中身になる）
+  patch.publishDirect(data);
+  {
+    const ScopedLock sl(pendingLock);
+    pendingLoad = std::move(data);
+  }
+  triggerAsyncUpdate();
+}
+
+void PluginProcessor::commitLoad(const Patch::Data& data) {
+  convertedKnobs = readKnobs();
+  patch.load(data);
   markClean();
 }
 
+void PluginProcessor::handleAsyncUpdate() {
+  std::optional<Patch::Data> load;
+  {
+    const ScopedLock sl(pendingLock);
+    load.swap(pendingLoad);
+  }
+  if (load.has_value()) {
+    commitLoad(*load);
+  }
+  syncPatchWithKnobs();
+}
+
 void PluginProcessor::setPresetSource(const String& name, const File& file) {
-  presetName = name;
-  presetFile = file;
+  {
+    const ScopedLock sl(presetLock);
+    presetName = name;
+    presetFile = file;
+  }
   markClean();
 }
 
@@ -226,6 +274,7 @@ PresetFormat::Result PluginProcessor::applyPreset(const var& json, bool full, co
   auto result = decodePreset(json, options);
   applyDecoded(result, undoName);
   if (result.ok && full && result.name.isNotEmpty()) {
+    const ScopedLock sl(presetLock);
     presetName = result.name;
   }
   return result;
@@ -388,8 +437,9 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
   for (auto* group : allParameterGroups()) {
     group->saveParameters(*xml);
   }
-  xml->addChildElement(patch.tree().createXml().release());
-  xml->setAttribute(PRESET_NAME_ATTRIBUTE, presetName);
+  // ホストはどのスレッドからでも呼ぶので、ツリーではなくオーディオスレッドへ渡した中身を保存する
+  xml->addChildElement(Patch::toValueTree(patch.published()).createXml().release());
+  xml->setAttribute(PRESET_NAME_ATTRIBUTE, getPresetName());
 
   copyXmlToBinary(*xml, destData);
 }
@@ -409,20 +459,15 @@ void PluginProcessor::setStateInformation(const void* data,
         group->loadParameters(*xmlState);
       }
       knobBridgeSuspended.store(false);
-      if (const auto* patchXml = xmlState->getChildByName(Patch::patchType().toString())) {
-        patch.load(ValueTree::fromXml(*patchXml));
-        convertedKnobs = readKnobs();  // 保存したパッチが正（つまみは写さない）
-      } else {
-        // パッチの無い状態（v1〜v3）は、つまみから変換する
-        patch.load(knobsPatch(Patch::Data()));
-      }
-    }
+      // 保存したパッチが正（つまみは写さない）。パッチの無い状態（v1〜v3）は、つまみから変換する
+      const auto* patchXml = xmlState->getChildByName(Patch::patchType().toString());
+      auto loaded = patchXml != nullptr ? Patch::fromValueTree(ValueTree::fromXml(*patchXml)) : convertKnobs(Patch::Data());
 
-    // Preset用のパラメータを更新（変数をローカルintで保存しないとシンセ終了時にフリーズする
-    currentProgIndex = presetsParameters.ProgramIndex->get();
-    presetName = xmlState->getStringAttribute(PRESET_NAME_ATTRIBUTE, FactoryPresets::getName(currentProgIndex));
-    presetFile = File();
-    markClean();
+      const int program = presetsParameters.ProgramIndex->get();
+      currentProgIndex.store(program);
+      finishLoad(std::move(loaded),
+                 xmlState->getStringAttribute(PRESET_NAME_ATTRIBUTE, FactoryPresets::getName(program)));
+    }
   }
 }
 
@@ -487,8 +532,12 @@ void PluginProcessor::addVoice(Synthesiser& target) {
 
 Patch::Data PluginProcessor::knobsPatch(Patch::Data base) {
   convertedKnobs = readKnobs();
+  return convertKnobs(std::move(base));
+}
+
+Patch::Data PluginProcessor::convertKnobs(Patch::Data base) {
   auto& first = base.layers[0];
-  LegacyConversion::convert(convertedKnobs, first.table, first.palette, first.dcBlock);
+  LegacyConversion::convert(readKnobs(), first.table, first.palette, first.dcBlock);
   return base;
 }
 
