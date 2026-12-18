@@ -340,6 +340,66 @@ class ProcessorTests : public UnitTest {
       mono.releaseResources();
       expectLessThan(maxDiff, 1e-6f);
     }
+
+    beginTest("CC#7 / CC#11 follow the GM2 curve per MIDI channel");
+    {
+      expectEquals(ChannelVolume::gainOf(127, 127), 1.0f);
+      expectEquals(ChannelVolume::gainOf(0, 127), 0.0f);
+      expectWithinAbsoluteError(ChannelVolume::gainOf(64, 127), 0.2540f, 1e-3f);
+      expectWithinAbsoluteError(ChannelVolume::gainOf(64, 64), 0.0645f, 1e-3f);
+
+      ChannelVolume t;
+      expectEquals(t.gain(1), 1.0f);
+      expect(t.handle(1, ChannelVolume::VOLUME, 64));
+      expect(t.handle(1, ChannelVolume::EXPRESSION, 0));
+      expect(!t.handle(1, 1, 100), "other controllers are not ours");
+      expect(!t.handle(17, ChannelVolume::VOLUME, 0));
+      expectEquals(t.gain(1), 0.0f);
+      expectEquals(t.gain(2), 1.0f, "other channels keep full volume");
+      t.handle(1, ChannelVolume::RESET_ALL_CONTROLLERS, 0);
+      expectWithinAbsoluteError(t.gain(1), ChannelVolume::gainOf(64, 127), 1e-6f, "reset keeps Volume, restores Expression");
+      t.reset();
+      expectEquals(t.gain(1), 1.0f);
+    }
+
+    beginTest("CC#7 / CC#11 change the loudness of notes, without clicks");
+    {
+      const auto cc = [](int pos, int channel, int number, int value) {
+        return Fixture::Event{pos, MidiMessage::controllerEvent(channel, number, value)};
+      };
+      const auto noteOnCh = [](int pos, int channel, int note) {
+        return Fixture::Event{pos, MidiMessage::noteOn(channel, note, 1.0f)};
+      };
+      const auto loudness = [this](std::vector<Fixture::Event> events) {
+        Fixture f;
+        events.push_back(Fixture::noteOn(f.seconds(0.01), 57));
+        const auto out = f.render(f.seconds(0.3), events);
+        expect(allFinite(out));
+        return rms(out, 0, f.seconds(0.1), f.seconds(0.3));
+      };
+      const float full = loudness({});
+      expectGreaterThan(full, 0.01f);
+      expectWithinAbsoluteError(loudness({cc(0, 1, 7, 127), cc(0, 1, 11, 127)}), full, full * 1e-4f,
+                                "127 is the same as no CC");
+      expectLessThan(loudness({cc(0, 1, 7, 0)}), full * 1e-3f, "CC#7 = 0 is silent");
+      expectLessThan(loudness({cc(0, 1, 11, 0)}), full * 1e-3f, "CC#11 = 0 is silent");
+      const float half = loudness({cc(0, 1, 7, 64)});
+      expectWithinAbsoluteError(half / full, ChannelVolume::gainOf(64, 127), 0.05f, "CC#7 = 64 follows the curve");
+      expectWithinAbsoluteError(loudness({cc(0, 2, 7, 0)}), full, full * 1e-4f, "a CC on channel 2 leaves channel 1");
+
+      // 鳴っている途中の CC: 小さくなり、段差でプチッと鳴らない
+      Fixture f;
+      const int at = f.seconds(0.15);
+      const auto out = f.render(f.seconds(0.3), {noteOnCh(0, 1, 57), cc(at, 1, 7, 0)});
+      expectLessThan(rms(out, 0, at + f.seconds(0.08), f.seconds(0.3)), full * 1e-3f);
+      float maxStep = 0.0f, maxStepBefore = 0.0f;
+      for (int i = 1; i < out.getNumSamples(); ++i) {
+        const float d = std::abs(out.getSample(0, i) - out.getSample(0, i - 1));
+        auto& m = i < at - 16 ? maxStepBefore : maxStep;
+        m = std::max(m, d);
+      }
+      expectLessThan(maxStep, maxStepBefore * 1.01f + 1e-6f, "no jump larger than the waveform's own edges");
+    }
   }
 };
 

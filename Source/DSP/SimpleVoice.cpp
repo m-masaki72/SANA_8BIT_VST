@@ -8,6 +8,8 @@ const float TWO_PI = MathConstants<float>::twoPi;
 constexpr double SMOOTH_SECONDS = 0.005;
 // Cutoff 行の値の変化をつなぐ時間
 constexpr float CUTOFF_SMOOTH_SECONDS = 0.005f;
+// CC#7 / CC#11 の変化をつなぐ時間（値が飛んでもプチッと鳴らない）
+constexpr float CHANNEL_GAIN_SMOOTH_SECONDS = 0.01f;
 // Arpeggio 行の「固定」モードの基準（値 0 が C4）
 constexpr int FIXED_ARPEGGIO_BASE_NOTE = 60;
 constexpr float VOLUME_STEPS = 15.0f;
@@ -31,10 +33,12 @@ inline float wrapAngle(float a) {
 }  // namespace
 
 SimpleVoice::SimpleVoice(const VoiceEngine* engine, std::array<VibratoParameters*, ENGINE_LAYERS> vibratoParams,
-                         VoicingParameters* voicingParams, OptionsParameters* optionsParams)
+                         VoicingParameters* voicingParams, OptionsParameters* optionsParams,
+                         const ChannelVolume* channelVolume)
     : _engine(engine),
       _voicingParamsPtr(voicingParams),
       _optionsParamsPtr(optionsParams),
+      _channelVolume(channelVolume),
       portaEnv(voicingParams->StepTime->get(), 0.0f, 1.0f, 0.0f) {
   for (size_t i = 0; i < layers.size(); ++i) {
     layers[i].engine = &engine->layers[i];
@@ -50,6 +54,7 @@ void SimpleVoice::setCurrentPlaybackSampleRate(double newRate) {
     l.cutoffSmoother.prepare((float)newRate, CUTOFF_SMOOTH_SECONDS);
   }
   smoothSamples = std::max(1, (int)std::lround(newRate * SMOOTH_SECONDS));
+  channelGain.prepare((float)newRate, CHANNEL_GAIN_SMOOTH_SECONDS);
 }
 
 bool SimpleVoice::canPlaySound(SynthesiserSound* sound) {
@@ -70,6 +75,16 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   clear();
 
   noteVelocity = std::max(0.01f, velocity);
+
+  // CC#7 / CC#11 は鳴り始めの値から（なめらかにするのは鳴っている間の変化だけ）
+  midiChannel = 1;
+  for (int ch = 1; ch <= ChannelVolume::CHANNELS; ++ch) {
+    if (isPlayingChannel(ch)) {
+      midiChannel = ch;
+      break;
+    }
+  }
+  channelGain.reset(_channelVolume != nullptr ? _channelVolume->gain(midiChannel) : 1.0f);
 
   pitchBend = ((float)currentPitchWheelPosition - 8192.0f) / 8192.0f;
   noteNumber = midiNoteNumber;
@@ -262,6 +277,9 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     l.vibratoStep = (vib->VibratoSpeed->get() / sampleRate) * TWO_PI;
   }
   const bool stereo = outputBuffer.getNumChannels() >= 2;
+  // CC#7 / CC#11（Synthesiser が CC の位置でブロックを分けるので、ブロックの頭で読めばよい）
+  const float channelTarget = _channelVolume != nullptr ? _channelVolume->gain(midiChannel) : 1.0f;
+  const bool useChannelGain = !exactlyEqual(channelTarget, 1.0f) || !exactlyEqual(channelGain.current(), 1.0f);
 
   while (--numSamples >= 0) {
     const float portaAmount = (isPortaMode && portaAngleDelta > 0.0f) ? 1.0f - portaEnv.getValue() : 0.0f;
@@ -353,6 +371,12 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     if (!anyLayerActive()) {
       endVoice();
       break;
+    }
+
+    if (useChannelGain) {
+      const float g = channelGain.next(channelTarget);
+      outL *= g;
+      outR *= g;
     }
 
     // バッファ書き込み（1ch なら L と R の平均）

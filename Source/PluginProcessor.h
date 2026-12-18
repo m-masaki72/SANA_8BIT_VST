@@ -4,6 +4,7 @@
 #include "BaseAudioProcessor.h"
 #include "DSP/DspUtils.h"
 #include "DSP/Circuit.h"
+#include "DSP/ChannelVolume.h"
 #include "DSP/CharacterVoice.h"
 #include "DSP/ClickSound.h"
 #include "DSP/Chorus.h"
@@ -116,8 +117,10 @@ class PluginProcessor : public BaseAudioProcessor,
   void updateVoiceEngine();
 
   // POLY 用 / MONO・PORTAMENTO 用。ボイスは prepareToPlay で確保し、切替時に作り直さない
-  Synthesiser polySynth;
-  Synthesiser monoSynth;
+  // MIDI の CC#7 / CC#11（2 つのシンセで共有。シンセより先に作る）
+  ChannelVolume channelVolume;
+  ChannelVolumeSynth polySynth{channelVolume};
+  ChannelVolumeSynth monoSynth{channelVolume};
   bool wasPolyMode = true;
   MidiBuffer emptyMidi;
 

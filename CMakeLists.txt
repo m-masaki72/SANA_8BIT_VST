@@ -81,6 +81,7 @@ set(PLUGIN_SOURCES
     Source/DSP/PlayMonitor.h
     Source/DSP/CharacterVoice.h
     Source/DSP/ClickSound.h
+    Source/DSP/ChannelVolume.h
     Source/DSP/PresetFormat.cpp
     Source/DSP/PresetFormat.h
     Source/DSP/SynthParameters.cpp

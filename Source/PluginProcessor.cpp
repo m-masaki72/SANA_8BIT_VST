@@ -250,6 +250,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int32_t samplesPerBlock) 
     }
   }
   wasPolyMode = isPolyMode();
+  channelVolume.reset();
 
   dsp::ProcessSpec spec = dsp::ProcessSpec();
   spec.sampleRate = sampleRate;
@@ -477,7 +478,7 @@ void PluginProcessor::publishSteps(Synthesiser& synth) noexcept {
 
 void PluginProcessor::addVoice(Synthesiser& target) {
   target.addVoice(new SimpleVoice(&voiceEngine, {&vibratoParameters, &vibrato2Parameters}, &voicingParameters,
-                                  &optionsParameters));
+                                  &optionsParameters, &channelVolume));
 }
 
 Patch::Data PluginProcessor::knobsPatch(Patch::Data base) {

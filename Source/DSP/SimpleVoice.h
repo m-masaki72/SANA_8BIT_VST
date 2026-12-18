@@ -5,6 +5,7 @@
 #include <array>
 
 #include "AmpEnvelope.h"
+#include "ChannelVolume.h"
 #include "SimpleSound.h"
 #include "StateVariableFilter.h"
 #include "StepTable.h"
@@ -17,7 +18,8 @@
 class SimpleVoice : public SynthesiserVoice {
  public:
   SimpleVoice(const VoiceEngine* engine, std::array<VibratoParameters*, ENGINE_LAYERS> vibratoParams,
-              VoicingParameters* voicingParams, OptionsParameters* optionsParams);
+              VoicingParameters* voicingParams, OptionsParameters* optionsParams,
+              const ChannelVolume* channelVolume = nullptr);
 
   ~SimpleVoice() override = default;
 
@@ -104,6 +106,10 @@ class SimpleVoice : public SynthesiserVoice {
   const VoiceEngine* _engine;
   VoicingParameters* _voicingParamsPtr;
   OptionsParameters* _optionsParamsPtr;
+  // MIDI の CC#7 / CC#11（nullptr なら掛けない）
+  const ChannelVolume* _channelVolume;
+  int midiChannel = 1;
+  ValueSmoother channelGain;
 
   std::array<Layer, ENGINE_LAYERS> layers;
 
