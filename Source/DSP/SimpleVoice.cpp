@@ -64,7 +64,7 @@ bool SimpleVoice::canPlaySound(SynthesiserSound* sound) {
 void SimpleVoice::startNote(int midiNoteNumber, float velocity,
                             SynthesiserSound* sound,
                             int currentPitchWheelPosition) {
-  // 押している間は受け付けない（ボイススチールでは先に stopNote でリリースされる）
+  // 押している間は受け付けない（念のため。ボイススチールでは Synthesiser が先に stopNote を呼ぶので、ここには来ない）
   if (isHeld) {
     return;
   }
@@ -72,6 +72,10 @@ void SimpleVoice::startNote(int midiNoteNumber, float velocity,
   if (soundForPlay == nullptr) {
     return;
   }
+  // ボイススチール: 前の音の最後の値から短く 0 へ戻す段差を足し、切り替わりでプチッと鳴らさない
+  declickL = lastOutL;
+  declickR = lastOutR;
+  declickRemaining = (exactlyEqual(declickL, 0.0f) && exactlyEqual(declickR, 0.0f)) ? 0 : smoothSamples;
   clear();
 
   noteVelocity = std::max(0.01f, velocity);
@@ -234,6 +238,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     return;
   }
   if (!anyLayerActive()) {
+    lastOutL = lastOutR = 0.0f;
     endVoice();
     return;
   }
@@ -369,6 +374,7 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
     }
 
     if (!anyLayerActive()) {
+      lastOutL = lastOutR = 0.0f;  // 鳴り切った（フェードで 0 になっている）
       endVoice();
       break;
     }
@@ -378,6 +384,14 @@ void SimpleVoice::renderNextBlock(AudioBuffer<float>& outputBuffer,
       outL *= g;
       outR *= g;
     }
+    if (declickRemaining > 0) {
+      const float k = (float)declickRemaining / (float)smoothSamples;
+      outL += declickL * k;
+      outR += declickR * k;
+      --declickRemaining;
+    }
+    lastOutL = outL;
+    lastOutR = outR;
 
     // バッファ書き込み（1ch なら L と R の平均）
     if (stereo) {

@@ -7,6 +7,10 @@
 
 namespace {
 const float MIN_DELTA = 0.0001f;
+// 残響時間の見積もり（getTailLengthSeconds）: 離した後に音量の行が鳴り切るまでの目安と、リバーブの響き
+constexpr double VOLUME_ROW_TAIL_SECONDS = 1.0;
+constexpr double REVERB_TAIL_MIN_SECONDS = 0.5;
+constexpr double REVERB_TAIL_SIZE_SECONDS = 4.5;
 }
 
 // This creates new instances of the plugin..
@@ -624,9 +628,20 @@ void PluginProcessor::processEcho(AudioBuffer<float>& stereo, int numSamples) {
   }
 }
 
-// ホストに知らせる残響時間: リリース + (エコー有効なら エコー間隔 × 回数)
+// ホストに知らせる残響時間: 有効なレイヤーの余韻のいちばん長いもの + 音量の行の残りの目安
+// + (エコー有効なら エコー間隔 × 回数) + (リバーブがあれば 大きさに応じた響き)
+// パッチ（ValueTree）はホストのどのスレッドからでも呼ばれうるので読まず、つまみだけで見積もる
 double PluginProcessor::getTailLengthSeconds() const {
-  double tail = chipOscParameters.Release->get();
+  double release = 0.0;
+  for (const auto* layer : {&layer1Parameters, &layer2Parameters}) {
+    if (layer->Enable->get()) {
+      release = std::max(release, (double)layer->Release->get() / 1000.0);
+    }
+  }
+  double tail = release + VOLUME_ROW_TAIL_SECONDS;
+  if (reverbParameters.Mix->get() > 0.0f) {
+    tail += REVERB_TAIL_MIN_SECONDS + REVERB_TAIL_SIZE_SECONDS * (double)reverbParameters.Size->get() / 100.0;
+  }
   if (midiEchoParameters.IsEchoEnable->get()) {
     tail += (double)midiEchoParameters.EchoDuration->get() * (double)midiEchoParameters.EchoRepeat->get();
   }

@@ -400,6 +400,36 @@ class ProcessorTests : public UnitTest {
       }
       expectLessThan(maxStep, maxStepBefore * 1.01f + 1e-6f, "no jump larger than the waveform's own edges");
     }
+
+    beginTest("A stolen voice starts the next note without a click");
+    {
+      for (const auto* voicing : {"MONO", "POLY"}) {
+        Fixture f;
+        setParam(f.processor, "OSC_WAVE_TYPE", (float)OSC_WAVE_TYPES.indexOf("Pure_Sine"));
+        setParam(f.processor, "VOICING_TYPE", (float)VOICING_SWITCH.indexOf(voicing));
+        // MONO は 2 音目で、POLY は 9 音目でボイスを奪う（どれも押したまま）
+        std::vector<Fixture::Event> events;
+        const int notes = String(voicing) == "MONO" ? 1 : VOICE_MAX;
+        for (int n = 0; n < notes; ++n) {
+          events.push_back(Fixture::noteOn(0, 45 + n * 2));
+        }
+        const int at = f.seconds(0.2) + 37;  // 波形の途中
+        events.push_back(Fixture::noteOn(at, 76));
+        const auto out = f.render(f.seconds(0.3), events);
+        float steady = 0.0f, around = 0.0f;
+        for (int i = 1; i < out.getNumSamples(); ++i) {
+          const float d = std::abs(out.getSample(0, i) - out.getSample(0, i - 1));
+          // 定常の段差は奪う前と後（高い音ほど大きい）の両方で測る
+          if ((i > f.seconds(0.1) && i < at - 64) || i >= at + 256) {
+            steady = std::max(steady, d);
+          } else if (i >= at - 4 && i < at + 64) {
+            around = std::max(around, d);
+          }
+        }
+        expectGreaterThan(steady, 0.0f);
+        expectLessThan(around, steady * 3.0f, String(voicing) + ": no jump where the voice is stolen");
+      }
+    }
   }
 };
 

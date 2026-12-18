@@ -127,4 +127,9 @@ class SimpleVoice : public SynthesiserVoice {
 
   // 段差をつなぐ・フェードアウトのサンプル数
   int smoothSamples = 1;
+
+  // ボイススチールのデクリック: 最後に出した値と、次の音の頭に足して 0 へ戻す段差（clear では消さない）
+  float lastOutL = 0.0f, lastOutR = 0.0f;
+  float declickL = 0.0f, declickR = 0.0f;
+  int declickRemaining = 0;
 };

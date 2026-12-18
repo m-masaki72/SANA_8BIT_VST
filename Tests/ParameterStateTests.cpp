@@ -289,16 +289,25 @@ class ParameterStateTests : public UnitTest {
       expect(!b.wavePatternParameters.LoopEnabled->get());
     }
 
-    beginTest("Tail length = release (+ echo duration x repeat when enabled)");
+    beginTest("Tail length = longest enabled layer release + volume row + echo + reverb");
     {
       PluginProcessor p;
-      setParam(p, "AMPENV_RELEASE", 1.5f);
+      setParam(p, "REVERB_MIX", 0.0f);
+      setParam(p, "ECHO_ENABLE", 0.0f);
+      setParam(p, "LAYER_RELEASE", 1500.0f);
+      setParam(p, "L2_LAYER_RELEASE", 3000.0f);
+      setParam(p, "L2_LAYER_ENABLE", 0.0f);
+      setParam(p, "AMPENV_RELEASE", 4.0f);  // v2 の隠したつまみは数えない
+      expectWithinAbsoluteError(p.getTailLengthSeconds(), 1.5 + 1.0, 1e-3);
+      setParam(p, "L2_LAYER_ENABLE", 1.0f);
+      expectWithinAbsoluteError(p.getTailLengthSeconds(), 3.0 + 1.0, 1e-3, "the longer release of an enabled layer");
       setParam(p, "ECHO_DURATION", 0.5f);
       setParam(p, "ECHO_REPEAT", 3.0f);
-      setParam(p, "ECHO_ENABLE", 0.0f);
-      expectWithinAbsoluteError(p.getTailLengthSeconds(), 1.5, 1e-3);
       setParam(p, "ECHO_ENABLE", 1.0f);
-      expectWithinAbsoluteError(p.getTailLengthSeconds(), 3.0, 1e-3);
+      expectWithinAbsoluteError(p.getTailLengthSeconds(), 4.0 + 1.5, 1e-3);
+      setParam(p, "REVERB_SIZE", 100.0f);
+      setParam(p, "REVERB_MIX", 30.0f);
+      expectWithinAbsoluteError(p.getTailLengthSeconds(), 5.5 + 5.0, 1e-3, "a big reverb adds its decay");
     }
 
     beginTest("Selecting a preset updates the program index; getCurrentProgram has no side effects");
