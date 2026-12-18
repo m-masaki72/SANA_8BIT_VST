@@ -24,6 +24,7 @@ PAD = 0.5              # 字幕を声より長く出す（秒）
 ORANGE = (255, 171, 90)
 CREDIT = "VOICEVOX:四国めたん"
 PAGE_URL = "m-masaki72.github.io/SANA_8BIT_VST"
+TWEET = os.environ.get("SANA_DEMO_STORY") == "tweet"
 
 
 def smooth(t):
@@ -118,7 +119,7 @@ def wrap(draw, text, font, max_width):
     return lines
 
 
-def draw_subtitle(img, text, font, alpha):
+def draw_subtitle(img, text, font, alpha, centre=False):
     if not text or alpha <= 0:
         return
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -126,7 +127,7 @@ def draw_subtitle(img, text, font, alpha):
     rows = wrap(d, text, font, OUT_W - 220)
     line_h = font.size + 14
     box_h = line_h * len(rows) + 30
-    top = OUT_H - box_h - 34
+    top = (OUT_H - box_h) // 2 if centre else OUT_H - box_h - 34
     widths = [d.textlength(r, font=font) for r in rows]
     box_w = max(widths) + 70
     left = (OUT_W - box_w) / 2
@@ -169,6 +170,9 @@ def draw_outro(img, alpha, icon, title_font, small_font, lang):
     layer.alpha_composite(ic, ((OUT_W - size) // 2, 190))
     title = "SANA 8BIT VST v3"
     sub = "体験版 配布中" if lang == "ja" else "Free beta out now"
+    if TWEET:
+        sub = "無料｜VST3・AU・単体起動"
+        title = "SANA 8BIT VST"
     for text, font, y, colour in ((title, title_font, 390, (255, 255, 255)), (sub, title_font, 470, ORANGE),
                                   (PAGE_URL, small_font, 570, (201, 191, 238))):
         w = d.textlength(text, font=font)
@@ -226,10 +230,12 @@ def main():
         for f in range(frame, end):
             subtitles[f] = (lines.get(key, {}).get("sub", ""), f - frame, end - f)
 
+    hook_end = next((f for f, k in scenes if k == "presets"), 0)
     outro_start = next((f for f, k in scenes if k == "outro"), total)
     outro_card = outro_start + int((narration.get("outro", 2.0) + PAD) * fps)
 
-    sub_font = ImageFont.truetype(font_path, 38)
+    sub_font = ImageFont.truetype(font_path, 56 if TWEET else 38)
+    hook_font = ImageFont.truetype(font_path, 92)
     credit_font = ImageFont.truetype(font_path, 22)
     title_font = ImageFont.truetype(font_path, 64)
     small_font = ImageFont.truetype(font_path, 34)
@@ -267,7 +273,9 @@ def main():
         sub = subtitles[frame]
         if sub is not None and frame < outro_card:
             text, since, left = sub
-            draw_subtitle(img, text, sub_font, min(smooth(since / 6), smooth(left / 6)))
+            hook = TWEET and frame < hook_end
+            fade_in = 1.0 if hook else smooth(since / 6)  # 最初のコマから読めるように
+            draw_subtitle(img, text, hook_font if hook else sub_font, min(fade_in, smooth(left / 6)), hook)
         draw_outro(img, smooth((frame - outro_card) / 15), icon, title_font, small_font, lang)
         if lang == "ja":
             d = ImageDraw.Draw(img)

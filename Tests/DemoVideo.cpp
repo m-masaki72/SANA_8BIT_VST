@@ -81,6 +81,20 @@ void pump(int times) {
   }
 }
 
+// Twitter 用の話の伴奏: 16 分音符 32 個（2 小節）のくり返し
+constexpr int LOOP_STEPS = 32;
+struct Note {
+  int step, note, length;
+};
+struct Track {
+  PluginProcessor* processor = nullptr;
+  std::unique_ptr<PluginProcessor> own;  // 伴奏の楽器（主役はエディターの processor）
+  std::vector<Note> notes;
+  float gain = 1.0f;
+  int held = -1;
+  int offFrame = 0;
+};
+
 struct Recorder {
   Recorder(PluginProcessor& p, EditorGUI& e, const File& f) : processor(p), editor(e), frames(f) {}
 
@@ -92,6 +106,9 @@ struct Recorder {
   int frame = 0;
   std::vector<std::pair<int, int>> pending;  // (コマ, ノート: 正 = 押す / 負 = 離す)
   Array<var> events;                         // 場面の表（compose.py が読む）
+  std::vector<Track> tracks;
+  bool looping = false;
+  int loopStart = 0;
   String sceneKey;
   int sceneStart = 0;
 
@@ -133,6 +150,7 @@ struct Recorder {
   }
 
   void step() {
+    stepLoop();
     auto& keys = processor.getKeyboardState();
     for (auto it = pending.begin(); it != pending.end();) {
       if (it->first <= frame) {
@@ -150,6 +168,18 @@ struct Recorder {
     block.clear();
     MidiBuffer midi;
     processor.processBlock(block, midi);
+    // 伴奏を足す
+    for (auto& track : tracks) {
+      if (track.own != nullptr) {
+        AudioBuffer<float> part(2, SAMPLES_PER_FRAME);
+        part.clear();
+        MidiBuffer none;
+        track.own->processBlock(part, none);
+        for (int ch = 0; ch < 2; ++ch) {
+          block.addFrom(ch, 0, part, ch, 0, SAMPLES_PER_FRAME, track.gain);
+        }
+      }
+    }
     const int at = audio.getNumSamples();
     audio.setSize(2, at + SAMPLES_PER_FRAME, true, true, true);
     for (int ch = 0; ch < 2; ++ch) {
@@ -164,6 +194,39 @@ struct Recorder {
     FileOutputStream out(file);
     PNGImageFormat().writeImageToStream(img, out);
     ++frame;
+  }
+
+  // ループの今の位置を鳴らす
+  void stepLoop() {
+    const int pos = (frame - loopStart) % (LOOP_STEPS * STEP_FRAMES);
+    for (auto& track : tracks) {
+      auto& keys = track.processor->getKeyboardState();
+      if (track.held >= 0 && (!looping || frame >= track.offFrame)) {
+        keys.noteOff(1, track.held, 0.0f);
+        track.held = -1;
+      }
+      if (!looping || pos % STEP_FRAMES != 0) {
+        continue;
+      }
+      for (const auto& n : track.notes) {
+        if (n.step == pos / STEP_FRAMES) {
+          keys.noteOn(1, n.note, 0.9f);
+          track.held = n.note;
+          track.offFrame = frame + n.length * STEP_FRAMES - 1;
+        }
+      }
+    }
+  }
+  void startLoop() {
+    looping = true;
+    loopStart = frame;
+  }
+  void stopLoop() { looping = false; }
+  // ループの頭まで進める
+  void alignLoop() {
+    while ((frame - loopStart) % (LOOP_STEPS * STEP_FRAMES) != 0) {
+      step();
+    }
   }
 
   void wait(double seconds) {
@@ -196,6 +259,141 @@ struct Recorder {
     wait(0.6);
   }
 };
+// ファクトリープリセットを名前で読む
+bool loadByName(PluginProcessor& p, const String& name) {
+  for (int i = 0; i < p.getNumPrograms(); ++i) {
+    if (p.getProgramName(i) == name) {
+      p.setCurrentProgram(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+// Twitter 用の話（約 35 秒）: 曲づくりの途中で音作りに困る → ことばで頼む → 曲に混ぜたまま聴き比べ
+void tweetStory(UnitTest& test, Recorder& rec, EditorGUI& editor, sana_gui::AiBar& bar, WaitableEvent& release) {
+  auto& processor = rec.processor;
+  const auto addBacking = [&](const String& preset, std::vector<Note> notes, float gain) {
+    Track t;
+    t.own = std::make_unique<PluginProcessor>();
+    t.processor = t.own.get();
+    t.own->setPlayConfigDetails(0, 2, SAMPLE_RATE, SAMPLES_PER_FRAME);
+    t.own->prepareToPlay(SAMPLE_RATE, SAMPLES_PER_FRAME);
+    test.expect(loadByName(*t.own, preset), preset);
+    t.notes = std::move(notes);
+    t.gain = gain;
+    rec.tracks.push_back(std::move(t));
+  };
+  std::vector<Note> kick, snare, hat, bass;
+  for (int s = 0; s < LOOP_STEPS; s += 2) {
+    hat.push_back({s, 72, 1});
+    bass.push_back({s, s < 16 ? 45 : 41, 1});  // Am → F
+  }
+  for (int s = 0; s < LOOP_STEPS; s += 8) {
+    kick.push_back({s, 48, 2});
+    snare.push_back({s + 4, 60, 2});
+  }
+  addBacking("Punch Kick", kick, 0.8f);
+  addBacking("Tight Snare", snare, 0.55f);
+  addBacking("Noise Hihat", hat, 0.3f);
+  addBacking("Pluck Bass", bass, 0.6f);
+  Track lead;
+  lead.processor = &processor;
+  lead.notes = {{0, 76, 6}, {6, 74, 2}, {8, 72, 4}, {12, 71, 4}, {16, 72, 6}, {22, 69, 2}, {24, 76, 4}, {28, 79, 4}};
+  rec.tracks.push_back(std::move(lead));
+
+  auto& input = bar.instructionEditor();
+  const auto chat = rec.rectOf(bar);
+
+  // 1. 素の四角い波がループに乗っている
+  editor.showScreen(sana_gui::Screen::Wave);
+  rec.startLoop();
+  rec.scene("hook", rec.full());
+  rec.wait(3.2);
+  rec.fill();
+
+  // 2. プリセットを送り続ける
+  rec.scene("presets", rec.full());
+  for (const auto* name : {"Voice Lead", "Saw Screamer", "Lo-Fi Lead", "Trill Lead", "Sine Whistle", "Riser Lead"}) {
+    test.expect(loadByName(processor, name), name);
+    rec.wait(0.8);
+  }
+  rec.fill();
+  processor.setCurrentProgram(0);
+
+  // 3. どこを触ればいいのか
+  rec.scene("knobs", rec.full());
+  for (const auto screen : {sana_gui::Screen::Layer, sana_gui::Screen::Effects, sana_gui::Screen::Settings,
+                            sana_gui::Screen::Effects, sana_gui::Screen::Layer}) {
+    editor.showScreen(screen);
+    rec.wait(0.7);
+  }
+  rec.fill();
+
+  // 4. 音を止めて、ことばで頼む
+  rec.stopLoop();
+  editor.showScreen(sana_gui::Screen::Wave);
+  rec.scene("ask", chat, rec.rectOf(input));
+  rec.wait(0.5);
+  rec.type(input, String::fromUTF8("主役になる、切ないリード"));
+  test.expect(bar.send(input.getText()));
+  rec.fill();
+  rec.wait(0.8);
+  release.signal();
+  test.expect(bar.client().waitForResult(AiClient::TIMEOUT_MS + 5000), "no answer from the AI server");
+  pump(20);
+  bar.pollClient();
+  test.expect(bar.session().size() > 0, bar.statusText());
+
+  // 5. 同じループのまま順に聴き比べる
+  auto& lines = bar.proposalLines();
+  rec.startLoop();
+  rec.scene("proposals", chat, rec.rectOf(lines));
+  rec.fill();
+  rec.alignLoop();
+  for (int i = 0; i < bar.session().size(); ++i) {
+    bar.select(i);
+    rec.scene("p" + String(i + 1), rec.full(), rec.rectIn(lines, lines.proposalBounds(i)));
+    rec.wait(3.2);
+  }
+
+  // 6. 決めて、自分の手で仕上げる
+  bar.select(0);
+  rec.scene("apply", rec.full(), rec.rectOf(bar.applyButton()));
+  rec.wait(1.0);
+  bar.applySelected();
+  rec.mark({});
+  editor.showScreen(sana_gui::Screen::Effects);
+  pump(5);
+  if (auto* effects = findFirstOf<sana_gui::EffectsPage>(editor)) {
+    effects->selectBox(sana_gui::Box::Reverb);
+    rec.mark(rec.rectOf(*effects));
+  }
+  for (auto* param : processor.getParameters()) {
+    auto* ranged = dynamic_cast<RangedAudioParameter*>(param);
+    if (ranged != nullptr && ranged->getParameterID() == "REVERB_MIX") {
+      const float from = ranged->getValue();
+      for (int i = 1; i <= 30; ++i) {
+        ranged->setValueNotifyingHost(jlimit(0.0f, 1.0f, from + 0.35f * (float)i / 30.0f));
+        rec.step();
+      }
+    }
+  }
+  if (auto* undo = findButton(editor, sana_gui::L("戻す", "Undo"))) {
+    rec.mark(rec.rectOf(*undo));
+  }
+  rec.wait(1.0);
+  rec.fill();
+
+  // 7. 締め
+  editor.showScreen(sana_gui::Screen::Wave);
+  rec.alignLoop();
+  rec.scene("outro", rec.full());
+  rec.wait(3.2);
+  rec.fill();
+  rec.stopLoop();
+  rec.wait(1.0);
+}
 }  // namespace
 
 class DemoVideo : public UnitTest {
@@ -272,6 +470,9 @@ class DemoVideo : public UnitTest {
       const auto question = ja ? String::fromUTF8("エコーはどこ？") : String("Where is the echo?");
       const auto chat = rec.rectOf(*bar);
 
+      if (SystemStats::getEnvironmentVariable("SANA_DEMO_STORY", {}) == "tweet") {
+        tweetStory(*this, rec, editor, *bar, release);
+      } else {
       // 1. 素の音
       editor.showScreen(sana_gui::Screen::Wave);
       rec.scene("intro", rec.full());
@@ -361,6 +562,7 @@ class DemoVideo : public UnitTest {
       rec.play(1.2);
       rec.fill();
       rec.wait(1.0);
+      }
 
       // 音と場面の表を書く
       const auto wav = dir.getChildFile("audio_" + lang + ".wav");

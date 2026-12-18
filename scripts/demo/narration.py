@@ -43,6 +43,20 @@ JA = [
      "サナ エイトビット ブイエスティー、ただいま体験版を、無料配布中です。ぜひ遊んでください！"),
 ]
 
+# Twitter 用（SANA_DEMO_STORY=tweet、日本語だけ）。字幕は大きく短く
+TWEET = [
+    ("hook", "音作り、困ってませんか？", "音作り、困ってませんか？"),
+    ("presets", "プリセット送りが止まらない…", "なんか違う、で、プリセットを送り続けたり。"),
+    ("knobs", "どのつまみを触ればいい？", "どこを触ればいいか、わからなかったり。"),
+    ("ask", "それ、言葉で頼めます", "それ、言葉で頼めます。"),
+    ("proposals", "案は3つ。曲を流したまま聴き比べ", "案は三つ。曲を流したまま、聴き比べ。"),
+    ("p1", None, None),
+    ("p2", None, None),
+    ("p3", None, None),
+    ("apply", "仕上げは自分の手で。いつでも戻せる", "決めたら、あとは自分で調整。いつでも戻せます。"),
+    ("outro", "体験版、無料配布中！", "サナ エイトビット ブイエスティー、無料配布中です。"),
+]
+
 EN = [
     ("intro", "SANA 8BIT VST is a free synth for retro game sounds. First, the plain square wave."),
     ("ask", "Ask SANA on the right for the sound you want, in your own words."),
@@ -104,8 +118,14 @@ def main():
     voice_dir = os.path.join(directory, "voice")
     os.makedirs(voice_dir, exist_ok=True)
     seconds, lines = {}, {}
+    tweet = os.environ.get("SANA_DEMO_STORY") == "tweet"
     if lang == "ja":
-        for key, sub, say in JA:
+        for key, sub, say in TWEET if tweet else JA:
+            if tweet and key in ("p1", "p2", "p3"):  # 声なし。曲を聴かせる
+                i = int(key[1:]) - 1
+                name = names[i] if i < len(names) else ""
+                lines[key] = {"sub": f"案{i + 1}「{name}」" if name else f"案{i + 1}", "wav": None}
+                continue
             if key in ("p1", "p2", "p3"):
                 i = int(key[1:]) - 1
                 name = names[i] if i < len(names) else ""
