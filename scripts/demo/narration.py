@@ -39,8 +39,8 @@ JA = [
     ("effects", "決めた音は、いつものつまみでそのまま細かく直せます。", None),
     ("where", "つまみの場所がわからなければ、SANA に聞いてみましょう。", "つまみの場所がわからなければ、サナに聞いてみましょう。"),
     ("showme", "「画面を出す」を押すと、その場所まで案内してくれます。", "画面を出す、を押すと、その場所まで案内してくれます。"),
-    ("outro", "SANA 8BIT VST、ただいま体験版を無料配布中です。ぜひ遊んでください！",
-     "サナ エイトビット ブイエスティー、ただいま体験版を、無料配布中です。ぜひ遊んでください！"),
+    ("outro", "SANA 8BIT VST、無料で配布中です。ぜひ遊んでください！",
+     "サナ エイトビット ブイエスティー、無料で、配布中です。ぜひ遊んでください！"),
 ]
 
 # Twitter 用（SANA_DEMO_STORY=tweet、日本語だけ）。字幕は大きく短く
@@ -54,7 +54,7 @@ TWEET = [
     ("p2", None, None),
     ("p3", None, None),
     ("apply", "仕上げは自分の手で。いつでも戻せる", "決めたら、あとは自分で調整。いつでも戻せます。"),
-    ("outro", "体験版、無料配布中！", "サナ エイトビット ブイエスティー、無料配布中です。"),
+    ("outro", "無料配布中！", "サナ エイトビット ブイエスティー、無料配布中です。"),
 ]
 
 EN = [
@@ -69,7 +69,7 @@ EN = [
     ("effects", "The result is plain knobs you can keep tweaking."),
     ("where", "Lost? Ask SANA where something is."),
     ("showme", "Show me takes you right there."),
-    ("outro", "SANA 8BIT VST: the free beta is out now!"),
+    ("outro", "SANA 8BIT VST: free to download now!"),
 ]
 
 

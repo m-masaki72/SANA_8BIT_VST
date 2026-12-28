@@ -169,7 +169,7 @@ def draw_outro(img, alpha, icon, title_font, small_font, lang):
     ic.putalpha(Image.eval(ic.getchannel("A"), lambda v: int(v * alpha)))
     layer.alpha_composite(ic, ((OUT_W - size) // 2, 190))
     title = "SANA 8BIT VST v3"
-    sub = "体験版 配布中" if lang == "ja" else "Free beta out now"
+    sub = "無料配布中" if lang == "ja" else "Free download"
     if TWEET:
         sub = "無料｜VST3・AU・単体起動"
         title = "SANA 8BIT VST"
