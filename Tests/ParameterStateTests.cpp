@@ -440,9 +440,16 @@ class ParameterStateTests : public UnitTest {
       p.getStateInformation(again);
       expect(patchOf(again).isEquivalentTo(patchOf(saved)));
       expectEquals(p.getPresetName(), String("GB Bass"));
-      // メッセージスレッドでツリーを揃える
-      MessageManager::getInstance()->runDispatchLoopUntil(50);
-      expect(p.getPatch().tree().isEquivalentTo(source.getPatch().tree()));
+      // メッセージスレッドでツリーを揃える。macOS は最初のイベント処理が遅いので、決まった時間ではなく揃うまで待つ
+      auto dispatchUntilTreeIs = [&](const ValueTree& expected) {
+        const auto start = Time::getMillisecondCounter();
+        while (!p.getPatch().tree().isEquivalentTo(expected) && Time::getMillisecondCounter() - start < 5000) {
+          MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        logMessage("tree committed after " + String(Time::getMillisecondCounter() - start) + " ms");
+        return p.getPatch().tree().isEquivalentTo(expected);
+      };
+      expect(dispatchUntilTreeIs(source.getPatch().tree()));
       expect(!p.isModified());
       expect(!p.getPatch().undoManager().canUndo());
 
@@ -450,8 +457,7 @@ class ParameterStateTests : public UnitTest {
       std::thread([&] { p.setCurrentProgram(0); }).join();
       expect(Patch::toValueTree(p.getPatch().published()).isEquivalentTo(fresh.getPatch().tree()));
       expectEquals(p.getPresetName(), FactoryPresets::getName(0));
-      MessageManager::getInstance()->runDispatchLoopUntil(50);
-      expect(p.getPatch().tree().isEquivalentTo(fresh.getPatch().tree()));
+      expect(dispatchUntilTreeIs(fresh.getPatch().tree()));
       expect(!p.isModified());
     }
   }
