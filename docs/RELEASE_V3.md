@@ -65,5 +65,6 @@
 | [Generate] が失敗する | `npx wrangler tail` でログを見る。`upstream` ならキーか Anthropic 側、`bad_output` が続くならわたくしに |
 | 「This build of SANA can't use the AI server」と出る | ログが `unsigned_missing` なら合言葉なしのビルド（GitHub の secret を確かめる）、`unsigned_bad` ならサーバーとビルドの合言葉が違う |
 | 合言葉が抜かれたらしい | `server/.dev.vars` の `SANA_APP_SECRET` の行を消して `bash server/publish.sh`、新しいビルドを出す（古いビルドの [Generate] は使えなくなる） |
+| macOS のビルドが「not acquired by Runner」で打ち切られる | GitHub の Apple シリコンのマシンの空き不足。`MACOS_RUNNER=macos-26-intel ./release.sh v3.0.0 master` で Intel のマシンを使う（出来上がりは同じ Universal） |
 | 費用が心配 | Console の Usage を見る。サーバーを止めるだけなら `npx wrangler delete`（プラグインは Prompt / Paste JSON で使い続けられる） |
 | キーを替えたい | `server/.dev.vars` を書き換えて `bash server/publish.sh`。古いキーを Console で無効にする |

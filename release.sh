@@ -3,6 +3,7 @@
 # usage: ./release.sh <tag e.g. v3.0.0> [git ref] [--check] [--publish] [--prerelease]
 #   --check       CI は出さず、今あるリリースのファイルだけ確かめる
 #   --publish     そろっていれば下書きを公開する（--prerelease を付けると先行公開 = Pre-release）
+#   MACOS_RUNNER=macos-26-intel ./release.sh ...  macOS のマシンが空かないとき（どちらでも Universal）
 # 本文は docs/release_notes/<tag>.md（あれば）。インストーラー（.exe / .pkg）も必ず作る。
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -30,7 +31,8 @@ version=$(sed -n 's/^project(SANA_8bit_VST VERSION \([0-9.]*\)).*/\1/p' CMakeLis
 
 if [ $check -eq 0 ]; then
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  gh workflow run build.yml --ref "$ref" -f release_tag="$tag" -f build_installer=true
+  gh workflow run build.yml --ref "$ref" -f release_tag="$tag" -f build_installer=true \
+    -f macos_runner="${MACOS_RUNNER:-macos-latest}"
   echo "dispatched: build.yml ref=$ref tag=$tag"
   run=""
   for _ in $(seq 1 20); do
